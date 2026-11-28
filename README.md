@@ -91,6 +91,20 @@ Usage is simple:
 2) For every module you want to use, check the respective configuration in `commands/.../`. **You must make create your own `settings.py` for every module in the `commands/.../` directory you want to use!** This is necessary so the bot can override the default configuration from `defaults.py`.. If you do not want to use a module, the easiest way to disable it is to move the directory somewhere else (or delete it), so it will not be detected on startup.
 3) Start up the `matterbot.py`.
 
+### Running in a container (optional)
+
+A `Dockerfile` and `docker-compose.yml` are included. Instead of editing `config.yaml`, you pass the deployment-specific values as environment variables; `docker-entrypoint.sh` renders them into the config at start-up (into tmpfs, so credentials never end up in an image layer).
+
+1) `cp .env.example .env` and fill it in. The Mattermost host, team, bot username and token are required; everything else is optional.
+2) `docker compose up -d --build`.
+
+Notes:
+- Values go through a YAML config that is parsed as Python literals, so keep quote characters and backslashes out of them.
+- State (`bindmap.json`, `feedmap.json`, the log) lives in the `matterbot-data` volume.
+- Per-module credentials (`commands/<module>/settings.py`) are deliberately not baked into the image. Bind-mount the ones you need (see the comment in `docker-compose.yml`).
+- If your Mattermost or AI endpoint uses a certificate signed by a private CA, put the public root `*.crt` file in `ca/` before building. Files there are git-ignored.
+- The optional AI analyst is configured with the `AI_*` variables (see below).
+
 ## Configuring Matterbot behavior
 
 When doing threat intelligence investigations, it is crucial to observe Operational Security (OPSEC) best practices. Therefore, by default:
@@ -152,12 +166,49 @@ of the channel.
 
 ### Requirements
 
-- **An OpenAI-compatible endpoint serving a model with native function-calling
-  support.** This is a hard requirement: a model that cannot emit tool calls will
-  not work, and there is no text-protocol fallback. Ollama (with a tool-capable
-  model), vLLM, LiteLLM and the cloud APIs all work.
+- **An OpenAI-compatible endpoint.** Ollama, vLLM, LiteLLM and the cloud APIs all
+  work. A model with native function-calling support is the default and the
+  better path. For an endpoint that cannot do it, see
+  [Endpoints without native tool calling](#endpoints-without-native-tool-calling).
 - At least one command module decorated with `@cmdutils.aitool`.
 - No new Python dependency — the client is a thin `requests` wrapper.
+
+### Endpoints without native tool calling
+
+Some endpoints accept a request with tools and quietly drop them: an OpenRouter
+provider that does not support tool calling for the model, or a local server
+started without its tool-call parser. The model then never sees the tool list,
+invents a call, and writes it as text. The bot refuses to post that and logs:
+
+```
+ai: model emitted an unparsed tool call as text in thread ..., round 1 ...
+```
+
+With the default `tool_mode: "auto"` the bot notices this the first time it
+happens, logs it, and switches to prompt mode by itself until it is restarted.
+Set `tool_mode: "prompt"` in the `AI:` block (`AI_TOOL_MODE=prompt` for the
+container) to start there, or `"native"` to never switch. In prompt mode the bot
+writes the tool list into the system prompt and parses
+the model's `<tool_call>` blocks itself, so no endpoint support is needed. Tool
+results go back to the model as `<tool_response>` blocks in a user message.
+
+What does not change: the module allow-lists, the rule that the AI can only query
+indicators an analyst named or approved, and the per-turn and per-thread call
+budgets are enforced in code on every call, whichever way the call arrived.
+
+If the log instead says `no lookup tools offered`, the mode is not the problem:
+the bot had nothing to offer the model on that turn, and the line says why (no
+module marked `@cmdutils.aitool` is loaded, `AI.modules` / `AI.blocked_modules`
+exclude them all, no indicator was recognised in the thread, or no AI-enabled
+module accepts that indicator type).
+
+What to know before switching:
+
+- It relies on the model following the `<tool_call>` convention (Hermes/Qwen
+  style). Models trained for tool use generally do; check with
+  `AI_TOOL_MODE=prompt python3 toolcall_gate.py <model-id>`.
+- Native calling, where it works, is more reliable. Prefer fixing the endpoint
+  (a tool-capable provider, or the server's tool-parser flag) when you can.
 
 ### Enabling it
 

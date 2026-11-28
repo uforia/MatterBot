@@ -167,6 +167,9 @@ class MattermostManager(object):
                     continue
                 self.commands[module_name]['process'] = process
                 self.commands[module_name]['help'] = HELP
+                # Entries restored from the bindmap carry whatever the version
+                # that saved them knew; what the code declares wins.
+                self.commands[module_name].update(cmdutils.declared(process))
         self.binds = sorted(list(set(self.binds)))
 
         # Optional AI analyst. Absent or disabled config => self.ai stays None, the
@@ -188,6 +191,8 @@ class MattermostManager(object):
                 timeout=ai_config.get('timeout', 60),
                 temperature=ai_config.get('temperature', 0),
                 max_tokens=ai_config.get('max_tokens') or None,
+                extra_body=ai_config.get('extra_body') or None,
+                tool_mode=ai_config.get('tool_mode') or 'auto',
             )
             self.ai = ai_analyst.AIAnalyst(
                 config=ai_config,
@@ -202,7 +207,13 @@ class MattermostManager(object):
             # Register the bind so handle_post's word scan matches it. Deliberately
             # NOT written to the bindmap: it belongs to no module.
             self.binds = sorted(set(self.binds + [self.ai.bind]))
-            log.info(f"AI analyst enabled on bind {self.ai.bind} (model {ai_config.get('model')})")
+            ai_modules = sorted(name for name, entry in self.commands.items() if entry.get('aitool'))
+            log.info(f"AI analyst enabled on bind {self.ai.bind} (model {ai_config.get('model')}, "
+                     f"tool mode {llm.tool_mode}, {len(ai_modules)} AI-enabled module(s): "
+                     f"{', '.join(ai_modules) or 'none'})")
+            if not ai_modules:
+                log.warning("AI analyst has no modules it can call: no loaded command module "
+                            "is marked @cmdutils.aitool")
 
     def _recycle_command_executor(self):
         old_executor = self._command_executor

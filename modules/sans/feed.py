@@ -12,7 +12,13 @@
 # <channel>: basically the destination channel in Mattermost, e.g. 'Newsfeed', 'Incident', etc.
 # <content>: the content of the message, MD format possible
 
-import feedparser
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 
 
 
@@ -31,7 +37,7 @@ def query(settings=None):
         except ImportError:
             pass
     items = []
-    feed = feedparser.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
+    feed = feedutils.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
     count = 0
     while count < settings.ENTRIES:
         try:

@@ -55,6 +55,13 @@ class SplitResultTests(unittest.TestCase):
         self.assertEqual([["news", "a"]], src)
 
 
+class ErrorTextTests(unittest.TestCase):
+    def test_control_characters_in_an_error_cannot_break_out_of_a_log_line(self):
+        r = feedutils.result(errors=[("http://x/feed\nforged", "boom\r\nComplete : forged\x1b[2K")])
+        _, errors = feedutils.split_result(r)
+        self.assertEqual([("http://x/feed forged", "boom Complete : forged [2K")], errors)
+
+
 class MalformedErrorTests(unittest.TestCase):
     """Issue #271: a bad error entry must not destroy the posts of the same run.
 

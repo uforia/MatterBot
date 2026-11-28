@@ -263,7 +263,7 @@ class MattermostManager(object):
             pool = None
             try:
                 success = 0
-                failed = 0
+                failures = []
                 self.feedmap = self.load_feedmap()
                 self.modules = self.findModules()
                 self.channels = self.update_channels()
@@ -283,45 +283,63 @@ class MattermostManager(object):
                         future.add_done_callback(self.onComplete)
                         futures.append([module_name, future])
                     for module_name, future in futures:
-                        try:
-                            result = future.result()
-                            self.log.info(f"Complete : {module_name} module ...")
+                        if self.collectResult(module_name, future):
                             success += 1
-                        except TimeoutError as e:
-                            if options.debug:
-                                self.log.error(f"Timeout : {module_name} module ...\nTraceback: {str(e)}\n{traceback.format_exc()}")
-                            else:
-                                self.log.info(f"Timeout  : {module_name} module ...")
-                            failed += 1
-                        except CancelledError as e:
-                            if options.debug:
-                                self.log.error(f"Canceled: {module_name} module ...\nTraceback: {str(e)}\n{traceback.format_exc()}")
-                            else:
-                                self.log.info(f"Canceled : {module_name} module ...")
-                            failed += 1
-                        except Exception as e:
-                            if options.debug:
-                                self.log.error(f"Error   : {module_name} module ...\nTraceback: {str(e)}\n{traceback.format_exc()}")
-                            else:
-                                self.log.info(f"Error    : {module_name} module failed: {type(e).__name__}: {e}")
-                            failed += 1
-                        finally:
-                            if not future.done():
-                                future.cancel()
+                        else:
+                            failures.append(module_name)
             except Exception as e:
                 if options.debug:
                     self.log.error(f"Error   :{str(e)}\nTraceback: {traceback.format_exc()}")
                 else:
                     self.log.error(f"Error   :{str(e)}")
-                failed += 1
+                failures.append('<feed run>')
             finally:
                 if pool is not None:
                     pool.stop()
                     pool.join()
-            self.log.info(f"Finished : {success}/{failed+success} modules ran successfully, sleeping {options.Modules['timer']} seconds ...")
+            self.log.info(run_summary(success, failures, options.Modules['timer']))
             time.sleep(options.Modules['timer'])
 
+    def collectResult(self, module_name, future):
+        """Wait for one module's worker; True if the module ran successfully.
+
+        A worker that returns normally is not thereby a success: runModule
+        catches its own exceptions, so it reports failure by returning False.
+        """
+        try:
+            if future.result() is False:
+                # The worker already logged why, at ERROR.
+                self.log.info(f"Failed   : {module_name} module ...")
+                return False
+            self.log.info(f"Complete : {module_name} module ...")
+            return True
+        except TimeoutError as e:
+            if options.debug:
+                self.log.error(f"Timeout : {module_name} module ...\nTraceback: {str(e)}\n{traceback.format_exc()}")
+            else:
+                self.log.info(f"Timeout  : {module_name} module ...")
+            return False
+        except CancelledError as e:
+            if options.debug:
+                self.log.error(f"Canceled: {module_name} module ...\nTraceback: {str(e)}\n{traceback.format_exc()}")
+            else:
+                self.log.info(f"Canceled : {module_name} module ...")
+            return False
+        except Exception as e:
+            if options.debug:
+                self.log.error(f"Error   : {module_name} module ...\nTraceback: {str(e)}\n{traceback.format_exc()}")
+            else:
+                self.log.info(f"Error    : {module_name} module failed: {type(e).__name__}: {e}")
+            return False
+        finally:
+            if not future.done():
+                future.cancel()
+
     def runModule(self, module_name):
+        # Returns False when the module failed. Nothing may escape as an
+        # exception -- everything below is caught -- so the return value is the
+        # only way the parent process learns that this run was not a success.
+        failed = False
         # Posts are recorded as they are sent; see feedhistory for why.
         history = None
         cache = self.modules[module_name]['cache']
@@ -343,6 +361,8 @@ class MattermostManager(object):
             seeded = 0
             aborted = False
             items = self.callModule(module_name, self.feedmap['MODULES'][module_name]['SETTINGS'])
+            if items is None:  # callModule's signal that the module failed
+                failed = True
             if items:
                 posts = []
                 for newspost in items:
@@ -402,8 +422,8 @@ class MattermostManager(object):
                             else:
                                 self.log.info(f"DbgCache : {module_name} => {channel} => {logcontent} ...")
             # A first run only counts once the feed was actually recorded. A
-            # fetch that failed or returned nothing (callModule folds both into
-            # an empty list -- feedparser never raises) or an aborted seed
+            # fetch that failed (callModule returns None) or returned nothing,
+            # or an aborted seed,
             # leaves the next cycle a first run too, so a feed that was down
             # during its first run is not marked seeded-empty and then posted
             # whole as "new" once it is back. The cost is that a feed is only
@@ -413,9 +433,13 @@ class MattermostManager(object):
             if first_run and items and not aborted and not options.debug:
                 history.complete_first_run()
                 self.log.info(f"Seeded   : {module_name} first run complete, {seeded} item(s) recorded, nothing posted ...")
-            if options.debug:
+            if aborted:
+                # Stopped before every post was recorded: not a success.
+                failed = True
+            if options.debug and not failed:
                 self.log.info(f"Complete : {module_name} module ...")
         except Exception as e:
+            failed = True
             if options.debug:
                 self.log.error(f"Error   : {module_name} ...\nTraceback: {traceback.format_exc()}")
             else:
@@ -423,6 +447,7 @@ class MattermostManager(object):
         finally:
             if history is not None:
                 history.close()
+        return not failed
 
     def callModule(self, module_name, *args, **kwargs):
         spec = None
@@ -458,11 +483,18 @@ class MattermostManager(object):
 
             # Run the module and normalise its return. A module may return the
             # legacy plain list of posts, or a feedutils.FeedResult carrying
-            # both posts and per-source errors. Log any partial errors here,
-            # centrally, so a module never has to swallow them silently, and
-            # hand the posts back to the caller unchanged either way.
+            # both posts and per-source errors. Log the errors here, centrally,
+            # so a module never has to swallow them silently.
+            #
+            # Returns the posts, or None when the module failed: it raised, or
+            # it reported errors and produced no posts. An empty list with no
+            # errors is a module that ran and had nothing to say, which is not
+            # a failure. (A module does not report which sources succeeded, so
+            # "one source down, the others quiet" also lands on None.)
             import feedutils
             items, errors = feedutils.split_result(func(*args, **kwargs))
+            # Errors with no posts at all is not a "partial" result.
+            nothing_worked = bool(errors) and not items
             # Reporting an error must never cost us the posts we already have.
             # split_result() guarantees well-formed pairs, but this loop runs
             # after the module's posts were collected, so a raise here would be
@@ -472,19 +504,34 @@ class MattermostManager(object):
                     source, message = error
                 except (TypeError, ValueError):
                     source, message = feedutils.UNKNOWN_SOURCE, error
-                self.log.info(f"Partial  : {module_name} module: {source}: {message}")
+                if nothing_worked:
+                    self.log.error(f"Failed   : {module_name} module: {source}: {message}")
+                else:
+                    self.log.warning(f"Partial  : {module_name} module: {source}: {message}")
+            if nothing_worked:
+                return None
             return items
         except Exception as e:
             if options.debug:
                 self.log.error(f"Error   :{str(e)}\nTraceback: {traceback.format_exc()}")
             else:
-                self.log.error(f"Error   : {module_name} module call failed: {str(e)}")
+                # The message can quote what a remote server sent; keep it on one line.
+                message = ''.join(c if c.isprintable() else ' ' for c in str(e))
+                self.log.error(f"Error   : {module_name} module call failed: {message}")
             return None
         finally:
             if spec and spec.name in sys.modules:
                 del sys.modules[spec.name]
                 if options.debug:
                     self.log.info(f"Unloaded : {module_name} ({spec.name}) module ...")
+
+
+def run_summary(success, failures, timer):
+    """The line that closes a cycle. Names the modules that failed, so a feed
+    that has gone dark is visible without reading back through the whole log."""
+    total = success + len(failures)
+    named = f", failed: {', '.join(sorted(failures))}" if failures else ""
+    return f"Finished : {success}/{total} modules ran successfully{named}, sleeping {timer} seconds ..."
 
 
 def main(log):

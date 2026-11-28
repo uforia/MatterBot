@@ -13,7 +13,13 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 import re
 
 
@@ -35,9 +41,14 @@ def query(settings=None):
     items = []
     stripchars = '`\\[\\]\'\"'
     regex = re.compile('[%s]' % stripchars)
+    errors = []
     for category in settings.CATEGORIES:
         feedurl = "https://us-cert.cisa.gov/"+category+".xml"
-        feed = feedparser.parse(feedurl, agent='MatterBot RSS Automation 1.0')
+        try:
+            feed = feedutils.parse(feedurl, agent='MatterBot RSS Automation 1.0')
+        except Exception as e:
+            errors.append((feedurl, str(e)))
+            continue
         count = 0
         while count < settings.ENTRIES:
             try:
@@ -53,8 +64,8 @@ def query(settings=None):
                     items.append([channel, content])
                 count+=1
             except IndexError:
-                return items # No more items
-    return items
+                return feedutils.result(items, errors) # No more items
+    return feedutils.result(items, errors)
 
 if __name__ == "__main__":
     print(query())

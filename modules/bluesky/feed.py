@@ -13,8 +13,13 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
-import feedutils
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 import ipaddress
 import re
 import requests
@@ -84,7 +89,7 @@ def query(settings=None):
     for url in settings.URLS:
         try:
             title = url
-            feed = feedparser.parse(settings.URLS[url], agent=user_agent)
+            feed = feedutils.parse(settings.URLS[url], agent=user_agent)
             count = 0
             stripchars = '`\\[\\]\'\"'
             regex = re.compile('[%s]' % stripchars)

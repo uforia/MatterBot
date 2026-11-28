@@ -419,6 +419,11 @@ _BEARER_RE = re.compile(r'(?i)\b(bearer)\s+([A-Za-z0-9._\-]{8,})')
 # sourced and cannot be bypassed by a future call site that forgets it.
 _CLOSING_DELIM_RE = re.compile(r'(?i)</\s*untrusted_tool_result\s*>')
 _FORGED_ROLE_OPEN_RE = re.compile(r'(?i)<(system|user|assistant)\b')
+# In prompt tool mode (see PROMPT_TOOLS_INSTRUCTIONS) tool results travel inside
+# <tool_response> and the model answers with <tool_call>. Module output that
+# carries those tags could close its own wrapper or pose as a call the model
+# made, so they are defanged like the wrapper's own closing tag.
+_FORGED_TOOL_TAG_RE = re.compile(r'(?i)</?\s*(?:tool_call|tool_response|tools)\b')
 
 
 def _defang_tag(match):
@@ -445,6 +450,7 @@ def sanitize_tool_output(text):
     out = _BEARER_RE.sub(lambda m: f'{m.group(1)} {REDACTED}', out)
     out = _CLOSING_DELIM_RE.sub(_defang_tag, out)
     out = _FORGED_ROLE_OPEN_RE.sub(_defang_tag, out)
+    out = _FORGED_TOOL_TAG_RE.sub(_defang_tag, out)
     return out
 
 
@@ -710,6 +716,122 @@ class LLMError(Exception):
 # Worth one retry: the endpoint is busy or briefly down, not wrong.
 _RETRYABLE_STATUS = (429, 500, 502, 503, 504)
 
+# Request fields the client sets itself. `extra_body` may not touch them: the
+# conversation, the tool list and the sampling settings stay the client's, and a
+# `stream` flag would hand back a reply chat() cannot parse.
+_RESERVED_BODY_KEYS = frozenset((
+    'model', 'messages', 'tools', 'tool_choice', 'temperature', 'max_tokens', 'stream'))
+
+
+TOOL_MODES = ('auto', 'native', 'prompt')
+
+# Prompt tool mode: for an endpoint that does not do native tool calling (an
+# OpenRouter provider that drops `tools`, a server started without its tool
+# parser). The tool list is written into the system prompt and the model's
+# <tool_call> blocks are parsed here instead of by the server. The wording is
+# the Hermes/Qwen convention, which is what such models write unprompted.
+PROMPT_TOOLS_INSTRUCTIONS = """# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{tools}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
+<tool_call>
+{{"name": <function-name>, "arguments": <args-json-object>}}
+</tool_call>
+
+Call only the functions listed above, by their exact names."""
+
+# A block the model did not close (cut off by max_tokens) still counts, up to
+# the end of the text.
+_PROMPT_TOOL_CALL_RE = re.compile(r'(?is)<tool_call>(.*?)(?:</tool_call>|\Z)')
+# One reply cannot ask for more calls than this; the per-turn budget in
+# AIAnalyst is the real limit, this only bounds the parsing work.
+_PROMPT_TOOL_CALLS_MAX = 32
+
+
+def render_prompt_tools(messages, tools):
+    """Rewrite a native-shaped conversation for an endpoint without tool support.
+
+    Returns a new list: the tool list is appended to the leading system message
+    (one system message, at index 0, is all a strict chat template accepts), and
+    each run of `role: tool` results becomes a single user message of
+    <tool_response> blocks, since such an endpoint has no tool role either.
+    """
+    instructions = PROMPT_TOOLS_INSTRUCTIONS.format(
+        tools='\n'.join(json.dumps(tool, ensure_ascii=False) for tool in tools))
+    rendered = []
+    for message in messages:
+        role = message.get('role')
+        content = message.get('content') or ''
+        if role == 'tool':
+            block = f'<tool_response>\n{content}\n</tool_response>'
+            if rendered and rendered[-1].get('_tool_results'):
+                rendered[-1]['content'] += '\n' + block
+            else:
+                rendered.append({'role': 'user', 'content': block, '_tool_results': True})
+        else:
+            for call in (message.get('tool_calls') or []) if role == 'assistant' else []:
+                function = (call.get('function') or {}) if isinstance(call, dict) else {}
+                arguments = function.get('arguments')
+                if isinstance(arguments, str):
+                    try:
+                        arguments = json.loads(arguments)
+                    except ValueError:
+                        arguments = {}
+                block = json.dumps({'name': function.get('name'), 'arguments': arguments or {}},
+                                   ensure_ascii=False)
+                content = f'{content}\n<tool_call>\n{block}\n</tool_call>'.strip()
+            rendered.append({'role': role, 'content': content})
+    if rendered and rendered[0]['role'] == 'system':
+        rendered[0]['content'] = f"{rendered[0]['content']}\n\n{instructions}"
+    else:
+        rendered.insert(0, {'role': 'system', 'content': instructions})
+    for message in rendered:
+        message.pop('_tool_results', None)
+    return rendered
+
+
+def parse_prompt_tool_calls(content):
+    """Pull <tool_call> blocks out of a reply. Returns (calls, remaining_text).
+
+    A block that is not a JSON object with a string `name` is skipped, and when
+    no block is usable the text is returned untouched, so the leaked-call check
+    in AIAnalyst still sees it and reports it instead of posting raw markup.
+    Parsing a call here authorises nothing: every call goes through
+    AIAnalyst._run_tool_call(), exactly as a native one does.
+    """
+    calls = []
+    for match in _PROMPT_TOOL_CALL_RE.finditer(content or ''):
+        if len(calls) >= _PROMPT_TOOL_CALLS_MAX:
+            break
+        try:
+            call = json.loads(match.group(1))
+        except ValueError:
+            log.warning('ai: skipping a <tool_call> block that is not valid JSON')
+            continue
+        if not isinstance(call, dict) or not isinstance(call.get('name'), str):
+            log.warning('ai: skipping a <tool_call> block without a function name')
+            continue
+        arguments = call.get('arguments')
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                arguments = None
+        calls.append({
+            'id': f'call_{uuid.uuid4().hex[:24]}',
+            'name': call['name'],
+            'arguments': arguments if isinstance(arguments, dict) else {},
+        })
+    if not calls:
+        return [], content or ''
+    return calls, _PROMPT_TOOL_CALL_RE.sub('', content).strip()
+
 
 class LLMClient(object):
     """Minimal OpenAI-compatible chat-completions client.
@@ -721,13 +843,28 @@ class LLMClient(object):
     """
 
     def __init__(self, base_url, api_key, model, timeout, temperature=0,
-                 max_tokens=None, session=None):
+                 max_tokens=None, extra_body=None, tool_mode='native', session=None):
         self.base_url = (base_url or '').rstrip('/')
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
         self.temperature = temperature
         self.max_tokens = max_tokens
+        # Endpoint-specific request fields, e.g. OpenRouter's `provider` routing.
+        # Rejected at startup rather than dropped per request, so a typo in the
+        # config is an error in the log, not a silent change of where data goes.
+        extra_body = extra_body or {}
+        if not isinstance(extra_body, dict):
+            raise ValueError('AI extra_body must be a mapping')
+        clash = sorted(_RESERVED_BODY_KEYS.intersection(extra_body))
+        if clash:
+            raise ValueError(f'AI extra_body may not set {", ".join(clash)}')
+        self.extra_body = dict(extra_body)
+        if tool_mode not in TOOL_MODES:
+            raise ValueError(f'AI tool_mode must be one of: {", ".join(TOOL_MODES)}')
+        self.tool_mode = tool_mode
+        # Set once an 'auto' client has seen the endpoint ignore native tools.
+        self._prompt_fallback = False
         self._session = session
 
     @property
@@ -737,17 +874,51 @@ class LLMClient(object):
             self._session = requests.Session()
         return self._session
 
+    @property
+    def active_tool_mode(self):
+        """'prompt' or 'native': what the next request with tools will use."""
+        if self.tool_mode == 'prompt' or self._prompt_fallback:
+            return 'prompt'
+        return 'native'
+
     def chat(self, messages, tools):
+        """One model turn. See _chat_once() for the reply shape.
+
+        In 'auto' mode the first reply that carries a tool call as text, with no
+        native call beside it, is the endpoint showing it dropped `tools`. The
+        same request is then repeated in prompt mode, and the client stays there:
+        the endpoint will not start supporting tools halfway through a run.
+        """
+        prompt_tools = bool(tools) and self.active_tool_mode == 'prompt'
+        reply = self._chat_once(messages, tools, prompt_tools)
+        if (tools and not prompt_tools and self.tool_mode == 'auto'
+                and not reply['tool_calls']
+                and (_looks_like_leaked_tool_call(reply['content'])
+                     or (not reply['content'].strip()
+                         and _looks_like_leaked_tool_call(reply['reasoning'])))):
+            log.warning(
+                'ai: the endpoint returned a tool call as text instead of a native '
+                'tool call, so it is not applying the tools it was sent. Switching '
+                'to prompt tool mode until restart (set AI.tool_mode to "prompt" '
+                'to start there, or "native" to disable this).')
+            self._prompt_fallback = True
+            reply = self._chat_once(messages, tools, True)
+        return reply
+
+    def _chat_once(self, messages, tools, prompt_tools):
         """One chat-completions round-trip. Synchronous; the caller threads it."""
-        payload = {
+        payload = dict(self.extra_body)
+        payload.update({
             'model': self.model,
             'messages': messages,
             # Analysis, not prose: we want the same evidence to give the same read.
             'temperature': self.temperature,
-        }
+        })
         if self.max_tokens:
             payload['max_tokens'] = self.max_tokens
-        if tools:
+        if prompt_tools:
+            payload['messages'] = render_prompt_tools(messages, tools)
+        elif tools:
             # An empty `tools` array is rejected outright by some endpoints, so omit
             # the key rather than send [].
             payload['tools'] = tools
@@ -802,8 +973,28 @@ class LLMClient(object):
                 # Some local servers emit reasoning as a list of content blocks.
                 # There is no text to post, but the operator should see why.
                 log.warning('ai: ignoring non-string %s field', key)
+        content = message.get('content')
+        if not isinstance(content, str):
+            content = ''
+        if prompt_tools:
+            if self._normalise_tool_calls(message.get('tool_calls')):
+                # Some servers parse the blocks themselves even with no `tools` sent.
+                return {
+                    'content': content, 'reasoning': reasoning,
+                    'tool_calls': self._normalise_tool_calls(message.get('tool_calls')),
+                    'raw_message': message,
+                }
+            calls, remaining = parse_prompt_tool_calls(content)
+            return {
+                'content': remaining if calls else content,
+                'reasoning': reasoning,
+                'tool_calls': calls,
+                # What the model wrote, markup included: on the next request it
+                # has to see its own call ahead of the <tool_response>.
+                'raw_message': {'role': 'assistant', 'content': content},
+            }
         return {
-            'content': message.get('content') or '',
+            'content': content,
             'reasoning': reasoning,
             'tool_calls': self._normalise_tool_calls(message.get('tool_calls')),
             # The provider's own assistant message, echoed back verbatim on the next
@@ -854,9 +1045,19 @@ class LLMClient(object):
         return normalised
 
 
+# Appended to the system prompt on a turn with nothing to call. Without it the
+# prompt's "You have lookup tools" makes the model invent a call and write it out.
+NO_TOOLS_NOTE = ('No lookup tools are available on this turn. Do not write a tool or '
+                 'function call of any kind. Answer from the conversation, and if a '
+                 'lookup would be needed, say plainly that you cannot run one here.')
+
 DEFAULT_SYSTEM_PROMPT = """You are a threat-intelligence analyst working alongside a human analyst in a chat thread. The thread is the case.
 
-You have lookup tools backed by threat-intel sources. Use them to investigate the indicators the analyst brings you, then answer in an analyst's voice: what the evidence says, what it means, and what you would do next. Be concise and concrete. Do not pad.
+You have lookup tools backed by threat-intel sources. Use them to investigate the indicators the analyst brings you, then answer in an analyst's voice: what the evidence says, what it means, and what you would do next.
+
+Write a chat reply to a busy colleague, not a report. Start with a one-line verdict. Then at most five short bullets with only the evidence that matters for that verdict, and one line on what to do next. Aim for about 150 words. No headings, no section per source, no repeating every field a tool returned, no caveats that do not change the conclusion. A source footer is added for you, so do not list the sources you queried. Propose at most one pivot, in one line.
+
+When the analyst asks you to produce something -- a query, a rule, a summary -- give one version of exactly that, with at most two lines of notes. Do not offer variants or follow-up work they did not ask for.
 
 Rules you must follow:
 
@@ -916,6 +1117,20 @@ _NO_DATA_SENTINEL_RE = re.compile(r'\AThe `[^`]*` module returned no data for `[
 # status cannot be forged by burying the phrase inside an otherwise
 # legitimate multi-field blob.
 _TIMEOUT_NOTICE_MAX_LEN = 200
+# Notices the modules emit instead of a result, in the order they are tested:
+# "CIRCL Passive DNS is not configured. Set `user` and `key` ...", "Error: the
+# AbuseIPDB module requires a valid API key.", "An error occurred in crtsh:\n
+# Error: ...", "CIRCL Passive DNS returned HTTP 500.", "No IPinfo data found
+# for `x`.", "CIRCL Passive DNS: no records for `x`."
+_NOTICE_MAX_LEN = 400
+_NOTICE_MAX_LINES = 3
+_NOTICE_STATUSES = (
+    ('not configured', re.compile(
+        r'(?i)\bnot configured\b|\brequires a valid api key\b|\bauthentication failed\b')),
+    ('failed', re.compile(
+        r'(?i)\berror occurred\b|\brequest failed\b|\breturned HTTP \d{3}\b|\bforbidden\b')),
+    ('no data', re.compile(r'(?i)\bno records for\b|\bno [\w .-]{0,40}data found\b')),
+)
 
 
 def _result_status(result):
@@ -935,6 +1150,14 @@ def _result_status(result):
     if ('\n' not in text and len(text) <= _TIMEOUT_NOTICE_MAX_LEN
             and 'timed out' in text.lower()):
         return 'timed out'
+    # A module's own "I could not do this" notice is its entire output: a line
+    # or two of prose, never a table. Only such a short, table-free result is
+    # read for these phrases, for the same reason as the timeout notice above.
+    if (len(text) <= _NOTICE_MAX_LEN and text.count('\n') < _NOTICE_MAX_LINES
+            and '|' not in text):
+        for status, pattern in _NOTICE_STATUSES:
+            if pattern.search(text):
+                return status
     return 'ok'
 
 
@@ -1001,6 +1224,25 @@ class AIAnalyst(object):
                 continue
             out[name] = entry
         return out
+
+    def _why_no_tools(self, state):
+        """One line for the log: which step left the model with nothing to call."""
+        registry = self._get_registry() or {}
+        decorated = sorted(name for name, entry in registry.items()
+                           if (entry or {}).get('aitool'))
+        allowed = sorted(name for name in self._registry() if name in decorated)
+        types = sorted(set(state.authorized.values()))
+        if not decorated:
+            return (f'none of the {len(registry)} loaded command modules is marked '
+                    '@cmdutils.aitool')
+        if not allowed:
+            return (f'AI.modules / AI.blocked_modules exclude every AI-enabled module '
+                    f'({", ".join(decorated)})')
+        if not types:
+            return ('no indicator was recognised in the thread, so there is nothing '
+                    f'the AI may look up (AI-enabled modules: {", ".join(allowed)})')
+        return (f'no AI-enabled module accepts {", ".join(types)} '
+                f'(AI-enabled modules: {", ".join(allowed)})')
 
     def _prepare_output(self, text, command, query):
         """Redact, then cap. Everything a module returns passes through here."""
@@ -1157,6 +1399,13 @@ class AIAnalyst(object):
         # type actually in play. No indicators anywhere in the case -> no tools, and
         # the model simply talks. It cannot query what nobody has mentioned.
         tools = build_tool_definitions(self._registry(), set(state.authorized.values()))
+        log.info('ai: thread %s: offering %d tool(s) [%s], tool mode %s',
+                 rootid, len(tools),
+                 ', '.join(tool['function']['name'] for tool in tools),
+                 getattr(self.llm, 'active_tool_mode', 'native'))
+        if not tools:
+            log.warning('ai: thread %s: no lookup tools offered -- %s',
+                        rootid, self._why_no_tools(state))
 
         # The authorization context is folded into the leading system turn rather
         # than sent as a second one: strict chat templates reject any system
@@ -1167,6 +1416,8 @@ class AIAnalyst(object):
         context = self._authorization_context(state, pending_before)
         if context:
             system_prompt = f'{system_prompt}\n\n{context}'
+        if not tools:
+            system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]
         messages.extend(state.history)
         messages.append({'role': 'user', 'content': message})
@@ -1196,6 +1447,12 @@ class AIAnalyst(object):
                 # sanitization-adw.md) does not exist yet.
                 content = (reply.get('content') or '').strip()
                 reasoning = (reply.get('reasoning') or '').strip()
+                # In prompt tool mode the system prompt itself spells out the
+                # <tool_call> syntax, so a reasoning model quotes it while
+                # thinking. That is not an attempted call when a real answer
+                # came with it; the content is what gets checked and posted.
+                if content and getattr(self.llm, 'active_tool_mode', 'native') == 'prompt':
+                    reasoning = ''
                 if _looks_like_leaked_tool_call(content) or _looks_like_leaked_tool_call(reasoning):
                     # Neither field is a real answer -- the model attempted a tool
                     # call the backend never executed, so nothing has actually been
@@ -1212,9 +1469,17 @@ class AIAnalyst(object):
                         if _looks_like_leaked_tool_call(value))
                     log.warning(
                         'ai: model emitted an unparsed tool call as text in thread %s, '
-                        'round %d -- backend/model is not tool-calling natively '
-                        '(see toolcall_gate.py): %s',
-                        rootid, round_no, leaked)
+                        'round %d (tool mode %s, %d tool(s) offered) -- %s: %s',
+                        rootid, round_no,
+                        getattr(self.llm, 'active_tool_mode', 'native'), len(tools),
+                        'the model wrote a call although it was offered no tools'
+                        if not tools else
+                        'the call could not be parsed' if getattr(
+                            self.llm, 'active_tool_mode', 'native') == 'prompt' else
+                        'the backend/model is not tool-calling natively (see '
+                        'toolcall_gate.py; AI.tool_mode "auto" or "prompt" works '
+                        'without native support)',
+                        leaked)
                     text = ('I have no answer for this one (the AI backend did not '
                              'execute a tool call it attempted -- this is a backend/model '
                              'configuration issue, not a lookup result).')
@@ -1278,15 +1543,25 @@ class AIAnalyst(object):
         await self.post(ctx['chanid'], text, ctx['rootid'], {PROP_KEY: PROP_PROGRESS})
 
     async def _post_progress(self, ctx, tool_calls):
-        names = []
+        # One entry per indicator, with the sources asked about it: four lookups
+        # of one address used to read "Checking 1.1.1.1, 1.1.1.1, 1.1.1.1, 1.1.1.1".
+        # The module name is the model's own text, so only a real module is shown.
+        known = self._registry()
+        lookups = {}
         for c in tool_calls:
             if not isinstance(c, dict):
                 continue
             args = c.get('arguments')
             q = args.get('query') if isinstance(args, dict) else None
-            if q:
-                names.append(f'`{q}`')
-        named = ', '.join(names)
+            if not isinstance(q, str) or not q:
+                continue
+            modules = lookups.setdefault(q, [])
+            name = c.get('name')
+            if isinstance(name, str) and name in known and name not in modules:
+                modules.append(name)
+        named = '; '.join(
+            f'`{q}` with {", ".join(modules)}' if modules else f'`{q}`'
+            for q, modules in lookups.items())
         if not named:
             return
         await self.post(ctx['chanid'], f'Checking {named}…', ctx['rootid'],
