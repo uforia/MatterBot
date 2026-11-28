@@ -219,7 +219,8 @@ class NoDirectFeedparserCallTests(unittest.TestCase):
 STANDALONE_IMPORT = """try:
     import feedutils
 except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
-    import os, sys
+    import os
+    import sys
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import feedutils
 """
