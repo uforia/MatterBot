@@ -710,6 +710,12 @@ class LLMError(Exception):
 # Worth one retry: the endpoint is busy or briefly down, not wrong.
 _RETRYABLE_STATUS = (429, 500, 502, 503, 504)
 
+# Request fields the client sets itself. `extra_body` may not touch them: the
+# conversation, the tool list and the sampling settings stay the client's, and a
+# `stream` flag would hand back a reply chat() cannot parse.
+_RESERVED_BODY_KEYS = frozenset((
+    'model', 'messages', 'tools', 'tool_choice', 'temperature', 'max_tokens', 'stream'))
+
 
 class LLMClient(object):
     """Minimal OpenAI-compatible chat-completions client.
@@ -721,13 +727,23 @@ class LLMClient(object):
     """
 
     def __init__(self, base_url, api_key, model, timeout, temperature=0,
-                 max_tokens=None, session=None):
+                 max_tokens=None, extra_body=None, session=None):
         self.base_url = (base_url or '').rstrip('/')
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
         self.temperature = temperature
         self.max_tokens = max_tokens
+        # Endpoint-specific request fields, e.g. OpenRouter's `provider` routing.
+        # Rejected at startup rather than dropped per request, so a typo in the
+        # config is an error in the log, not a silent change of where data goes.
+        extra_body = extra_body or {}
+        if not isinstance(extra_body, dict):
+            raise ValueError('AI extra_body must be a mapping')
+        clash = sorted(_RESERVED_BODY_KEYS.intersection(extra_body))
+        if clash:
+            raise ValueError(f'AI extra_body may not set {", ".join(clash)}')
+        self.extra_body = dict(extra_body)
         self._session = session
 
     @property
@@ -739,12 +755,13 @@ class LLMClient(object):
 
     def chat(self, messages, tools):
         """One chat-completions round-trip. Synchronous; the caller threads it."""
-        payload = {
+        payload = dict(self.extra_body)
+        payload.update({
             'model': self.model,
             'messages': messages,
             # Analysis, not prose: we want the same evidence to give the same read.
             'temperature': self.temperature,
-        }
+        })
         if self.max_tokens:
             payload['max_tokens'] = self.max_tokens
         if tools:

@@ -188,6 +188,7 @@ class MattermostManager(object):
                 timeout=ai_config.get('timeout', 60),
                 temperature=ai_config.get('temperature', 0),
                 max_tokens=ai_config.get('max_tokens') or None,
+                extra_body=ai_config.get('extra_body') or None,
             )
             self.ai = ai_analyst.AIAnalyst(
                 config=ai_config,
