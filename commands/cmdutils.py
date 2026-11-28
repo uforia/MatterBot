@@ -27,6 +27,7 @@ Kept import-light (stdlib only) so it runs under the dependency-free test
 runner, like feedutils on the feeds side.
 """
 
+import copy
 import ipaddress
 import re
 
@@ -188,6 +189,34 @@ def declared(process):
         'accepts': normalise_accepts(getattr(process, 'accepts', None)),
         'aitool': bool(getattr(process, 'aitool', False)),
     }
+
+
+# Registry keys set from the code on every start, never saved: `process` is a
+# function, and `help` is reloaded from the module's defaults/settings.
+RUNTIME_KEYS = ('help', 'process')
+
+
+def bindmap_entries(commands):
+    """The command registry as saved to bindmap.json: without the runtime-only keys."""
+    return {
+        name: copy.deepcopy({k: v for k, v in entry.items() if k not in RUNTIME_KEYS})
+        for name, entry in commands.items()
+    }
+
+
+def drop_unloaded(commands):
+    """Remove registry entries whose module was not loaded on this start.
+
+    bindmap.json keeps an entry for every module it has ever seen. One whose
+    command.py is gone (removed, renamed, or skipped at load) never gets a
+    `process` or `help`: running it raised KeyError, and so did saving the
+    bindmap, which then failed on every bind change. Returns the removed names.
+    """
+    stale = sorted(name for name, entry in commands.items()
+                   if not callable((entry or {}).get('process')))
+    for name in stale:
+        del commands[name]
+    return stale
 
 
 def aitool(func):

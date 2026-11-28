@@ -9,6 +9,7 @@ Stdlib-only, like the module under test, so it runs under the dependency-free
 `python -m unittest` CI runner.
 """
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -285,3 +286,39 @@ class ShippedAcceptsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BindmapTests(unittest.TestCase):
+    """Saving the bindmap must not depend on every saved entry having been loaded."""
+
+    @staticmethod
+    def _process(*args):
+        return None
+
+    def _registry(self):
+        return {
+            'crtsh': {'binds': ['@crtsh', '@ioc'], 'chans': ['soc'], 'accepts': ['domain'],
+                      'aitool': True, 'help': {'DEFAULT': {'desc': 'x'}}, 'process': self._process},
+            # Saved by an earlier start; its command.py is gone, so it was never loaded.
+            'oldmodule': {'binds': ['@old', '@ioc'], 'chans': ['soc']},
+        }
+
+    def test_an_entry_never_loaded_is_dropped(self):
+        commands = self._registry()
+        self.assertEqual(cmdutils.drop_unloaded(commands), ['oldmodule'])
+        self.assertEqual(list(commands), ['crtsh'])
+
+    def test_bindmap_entries_survive_an_entry_without_help_or_process(self):
+        # The shipped bug: `del entry['help']` raised KeyError for such an entry,
+        # so the bindmap was never saved again.
+        saved = cmdutils.bindmap_entries(self._registry())
+        self.assertEqual(saved['oldmodule'], {'binds': ['@old', '@ioc'], 'chans': ['soc']})
+        self.assertEqual(saved['crtsh'], {'binds': ['@crtsh', '@ioc'], 'chans': ['soc'],
+                                          'accepts': ['domain'], 'aitool': True})
+        json.dumps(saved)
+
+    def test_the_saved_copy_does_not_share_lists_with_the_registry(self):
+        commands = self._registry()
+        saved = cmdutils.bindmap_entries(commands)
+        saved['crtsh']['binds'].append('@x')
+        self.assertEqual(commands['crtsh']['binds'], ['@crtsh', '@ioc'])
