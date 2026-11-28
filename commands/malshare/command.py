@@ -135,6 +135,7 @@ def _format(query_hash, query_kind, payload, max_sources):
 
 
 @cmdutils.handles(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:

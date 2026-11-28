@@ -164,6 +164,7 @@ def _format_response(resource, endpoint, data, max_tags, max_judgments):
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:

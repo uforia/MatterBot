@@ -31,6 +31,7 @@ settings = SimpleNamespace(**_settings_dict)
 
 # IPv4 only: the module validates with a v4 regex and does not handle IPv6.
 @cmdutils.handles(cmdutils.IP)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         params = params[0].replace('[.]','.')
