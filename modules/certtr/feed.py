@@ -13,7 +13,13 @@
 # <content>: the content of the message, MD format possible
 
 from argostranslate import package, translate
-import feedparser
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 
 def query(settings=None):
     if settings:
@@ -31,7 +37,7 @@ def query(settings=None):
             pass
     items = []
     # for URL in settings.URLS:
-    feed = feedparser.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
+    feed = feedutils.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
     from_lan = "tr"
     to_lan = "en"
     if settings.TRANSLATION:

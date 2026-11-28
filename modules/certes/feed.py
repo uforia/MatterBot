@@ -13,7 +13,13 @@
 # <content>: the content of the message, MD format possible
 
 from argostranslate import package, translate
-import feedparser
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 
 def query(settings=None):
     if settings:
@@ -41,8 +47,13 @@ def query(settings=None):
             package.update_package_index()
             packageSelection = next(filter(lambda x: x.from_code == from_lan and x.to_code == to_lan, package.get_available_packages()))
             package.install_from_path(packageSelection.download())
+    errors = []
     for URL in settings.URLS:
-        feed = feedparser.parse(URL, agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36")
+        try:
+            feed = feedutils.parse(URL, agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36")
+        except Exception as e:
+            errors.append((URL, str(e)))
+            continue
         count = 0
         while count < settings.ENTRIES:
             try:
@@ -62,7 +73,7 @@ def query(settings=None):
                 # A malformed or blocked entry (e.g. an anti-bot 403 page parsed
                 # as junk) must not discard the items already collected.
                 continue
-    return items
+    return feedutils.result(items, errors)
 
 if __name__ == "__main__":
     print(query())

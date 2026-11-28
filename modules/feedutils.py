@@ -25,6 +25,15 @@ FeedResult = namedtuple('FeedResult', ['items', 'errors'])
 UNKNOWN_SOURCE = '<unknown source>'
 
 
+# C0/C1 controls and the Unicode line separators.
+_CONTROL_RX = re.compile('[\x00-\x1f\x7f-\x9f\u2028\u2029]+')
+
+
+def one_line(text):
+    """str(text) with control characters blanked, so it cannot break out of a log line."""
+    return _CONTROL_RX.sub(' ', str(text))
+
+
 def normalise_errors(errors):
     """Coerce a module's `errors` into a list of (source, message) string pairs.
 
@@ -50,7 +59,9 @@ def normalise_errors(errors):
             source, message = UNKNOWN_SOURCE, ', '.join(str(part) for part in entry)
         else:
             source, message = UNKNOWN_SOURCE, entry
-        normalised.append((str(source), str(message)))
+        # Both halves can carry text a remote server chose (an exception
+        # message quoting a header) and both are written to the log.
+        normalised.append((one_line(source), one_line(message)))
     return normalised
 
 
@@ -76,6 +87,61 @@ def split_result(value):
     if value is None:
         return [], []
     return list(value), []
+
+
+class FeedFetchError(Exception):
+    """A feed could not be fetched, or what came back was not a feed."""
+
+
+_MAX_REASON = 200
+
+
+def fetch_failure(feed):
+    """Return a short reason if a feedparser result is a failed fetch, else None.
+
+    feedparser.parse() never raises when the fetch itself fails. A 403, a 404,
+    a refused connection and a DNS failure all return an ordinary result with
+    no entries, which a module then reads as "nothing new". This tells those
+    apart from a feed that is genuinely empty.
+
+    Only a result with no entries can be a failure: whatever did arrive is
+    kept. And `bozo` alone is not one -- feedparser sets it for harmless things
+    too (a declared encoding that does not match the bytes) -- so an empty
+    result is a failure only when the server answered with an error status, or
+    feedparser could not recognise the response as any feed format at all.
+    """
+    if feed.get('entries'):
+        return None
+    status = feed.get('status')
+    if isinstance(status, int) and status >= 400:
+        return f"HTTP {status}"
+    if feed.get('version'):
+        return None
+    cause = feed.get('bozo_exception')
+    if cause is None:
+        return "response is not a feed"
+    # Built from what the server sent (a Content-Type value, a redirect
+    # target), so a line break in it would let a feed server write log lines.
+    return one_line(f"{type(cause).__name__}: {cause}")[:_MAX_REASON]
+
+
+def parse(source, **kwargs):
+    """feedparser.parse(), except that a failed fetch raises FeedFetchError.
+
+    Use this instead of calling feedparser directly. In a module that collects
+    per-source errors, the existing `except Exception as e: errors.append(...)`
+    picks the failure up; in a module that does not, it reaches the main loop,
+    which logs it and counts the module as failed.
+
+    The reason never repeats the URL: the caller already knows which source it
+    asked for, and a feed URL can carry a token.
+    """
+    import feedparser  # imported lazily so feedutils stays importable without it (stdlib-only test runner)
+    feed = feedparser.parse(source, **kwargs)
+    reason = fetch_failure(feed)
+    if reason:
+        raise FeedFetchError(reason)
+    return feed
 
 
 def load_settings(settings=None, defaults_module='defaults', overrides_module='settings'):

@@ -13,7 +13,13 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 import os
 import re
 import sys
@@ -43,10 +49,15 @@ def query(settings=None):
             pass
     items = []
     year = datetime.now().year
+    errors = []
     for i, URL in enumerate(settings.URLS):
         if i == 1:
             URL = URL + f"{year}/"
-        feed = feedparser.parse(URL, agent='MatterBot RSS Automation 1.0')
+        try:
+            feed = feedutils.parse(URL, agent='MatterBot RSS Automation 1.0')
+        except Exception as e:
+            errors.append((URL, str(e)))
+            continue
         count = 0
         stripchars = '`\\[\\]\'\"'
         regex = re.compile('[%s]' % stripchars)
@@ -68,8 +79,8 @@ def query(settings=None):
                         items.append([channel, content])
                 count+=1
             except IndexError:
-                return items # No more items
-    return items
+                return feedutils.result(items, errors) # No more items
+    return feedutils.result(items, errors)
 
 if __name__ == "__main__":
     print(query())

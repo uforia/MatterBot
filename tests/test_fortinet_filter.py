@@ -35,7 +35,6 @@ def _install_stub(name, **attrs):
 
 def _load_fortinet():
     _install_stub("bs4", BeautifulSoup=lambda *a, **kw: None)
-    _install_stub("feedparser", parse=lambda *a, **kw: None)
     _install_stub(
         "requests",
         Session=lambda *a, **kw: None,
@@ -92,7 +91,11 @@ class FortinetFilterTests(unittest.TestCase):
         (posts + per-source errors), not a bare list. Unwrap to the posts the
         assertions below read -- via the same split_result() the main loop uses.
         """
-        self.fortinet.feedparser.parse = lambda *a, **kw: _Feed(entries)
+        # The fetch goes through feedutils.parse(), which is shared with every
+        # other test in the run: put the real one back afterwards.
+        feedutils = self.fortinet.feedutils
+        self.addCleanup(setattr, feedutils, "parse", feedutils.parse)
+        feedutils.parse = lambda *a, **kw: _Feed(entries)
         self.fortinet.checkPage = lambda link: scores[link]
         items, _errors = self.fortinet.feedutils.split_result(
             self.fortinet.query(dict(self.settings))
