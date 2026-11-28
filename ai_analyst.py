@@ -1113,6 +1113,20 @@ _NO_DATA_SENTINEL_RE = re.compile(r'\AThe `[^`]*` module returned no data for `[
 # status cannot be forged by burying the phrase inside an otherwise
 # legitimate multi-field blob.
 _TIMEOUT_NOTICE_MAX_LEN = 200
+# Notices the modules emit instead of a result, in the order they are tested:
+# "CIRCL Passive DNS is not configured. Set `user` and `key` ...", "Error: the
+# AbuseIPDB module requires a valid API key.", "An error occurred in crtsh:\n
+# Error: ...", "CIRCL Passive DNS returned HTTP 500.", "No IPinfo data found
+# for `x`.", "CIRCL Passive DNS: no records for `x`."
+_NOTICE_MAX_LEN = 400
+_NOTICE_MAX_LINES = 3
+_NOTICE_STATUSES = (
+    ('not configured', re.compile(
+        r'(?i)\bnot configured\b|\brequires a valid api key\b|\bauthentication failed\b')),
+    ('failed', re.compile(
+        r'(?i)\berror occurred\b|\brequest failed\b|\breturned HTTP \d{3}\b|\bforbidden\b')),
+    ('no data', re.compile(r'(?i)\bno records for\b|\bno [\w .-]{0,40}data found\b')),
+)
 
 
 def _result_status(result):
@@ -1132,6 +1146,14 @@ def _result_status(result):
     if ('\n' not in text and len(text) <= _TIMEOUT_NOTICE_MAX_LEN
             and 'timed out' in text.lower()):
         return 'timed out'
+    # A module's own "I could not do this" notice is its entire output: a line
+    # or two of prose, never a table. Only such a short, table-free result is
+    # read for these phrases, for the same reason as the timeout notice above.
+    if (len(text) <= _NOTICE_MAX_LEN and text.count('\n') < _NOTICE_MAX_LINES
+            and '|' not in text):
+        for status, pattern in _NOTICE_STATUSES:
+            if pattern.search(text):
+                return status
     return 'ok'
 
 
@@ -1517,15 +1539,25 @@ class AIAnalyst(object):
         await self.post(ctx['chanid'], text, ctx['rootid'], {PROP_KEY: PROP_PROGRESS})
 
     async def _post_progress(self, ctx, tool_calls):
-        names = []
+        # One entry per indicator, with the sources asked about it: four lookups
+        # of one address used to read "Checking 1.1.1.1, 1.1.1.1, 1.1.1.1, 1.1.1.1".
+        # The module name is the model's own text, so only a real module is shown.
+        known = self._registry()
+        lookups = {}
         for c in tool_calls:
             if not isinstance(c, dict):
                 continue
             args = c.get('arguments')
             q = args.get('query') if isinstance(args, dict) else None
-            if q:
-                names.append(f'`{q}`')
-        named = ', '.join(names)
+            if not isinstance(q, str) or not q:
+                continue
+            modules = lookups.setdefault(q, [])
+            name = c.get('name')
+            if isinstance(name, str) and name in known and name not in modules:
+                modules.append(name)
+        named = '; '.join(
+            f'`{q}` with {", ".join(modules)}' if modules else f'`{q}`'
+            for q, modules in lookups.items())
         if not named:
             return
         await self.post(ctx['chanid'], f'Checking {named}…', ctx['rootid'],
