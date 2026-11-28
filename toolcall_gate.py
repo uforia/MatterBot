@@ -171,6 +171,7 @@ def replay_main(message, models):
     for model in models:
         # A thinking model's first round can outlast the probe's 60s default.
         client = LLMClient(base_url=base_url, api_key=api_key, model=model,
+                           tool_mode=os.environ.get('AI_TOOL_MODE', 'native'),
                            timeout=int(os.environ.get('AI_TIMEOUT', '300')))
         print(f'--- {model} ---')
         for label, variant in REPLAY_VARIANTS:
@@ -205,6 +206,7 @@ def main():
     all_passed = True
     for model in models:
         client = LLMClient(base_url=base_url, api_key=api_key, model=model,
+                           tool_mode=os.environ.get('AI_TOOL_MODE', 'native'),
                            timeout=int(os.environ.get('AI_TIMEOUT', '60')))
         passes = 0
         print(f'--- {model} ---')

@@ -166,12 +166,40 @@ of the channel.
 
 ### Requirements
 
-- **An OpenAI-compatible endpoint serving a model with native function-calling
-  support.** This is a hard requirement: a model that cannot emit tool calls will
-  not work, and there is no text-protocol fallback. Ollama (with a tool-capable
-  model), vLLM, LiteLLM and the cloud APIs all work.
+- **An OpenAI-compatible endpoint.** Ollama, vLLM, LiteLLM and the cloud APIs all
+  work. A model with native function-calling support is the default and the
+  better path. For an endpoint that cannot do it, see
+  [Endpoints without native tool calling](#endpoints-without-native-tool-calling).
 - At least one command module decorated with `@cmdutils.aitool`.
 - No new Python dependency — the client is a thin `requests` wrapper.
+
+### Endpoints without native tool calling
+
+Some endpoints accept a request with tools and quietly drop them: an OpenRouter
+provider that does not support tool calling for the model, or a local server
+started without its tool-call parser. The model then never sees the tool list,
+invents a call, and writes it as text. The bot refuses to post that and logs:
+
+```
+ai: model emitted an unparsed tool call as text in thread ..., round 1 ...
+```
+
+Set `tool_mode: "prompt"` in the `AI:` block (`AI_TOOL_MODE=prompt` for the
+container). The bot then writes the tool list into the system prompt and parses
+the model's `<tool_call>` blocks itself, so no endpoint support is needed. Tool
+results go back to the model as `<tool_response>` blocks in a user message.
+
+What does not change: the module allow-lists, the rule that the AI can only query
+indicators an analyst named or approved, and the per-turn and per-thread call
+budgets are enforced in code on every call, whichever way the call arrived.
+
+What to know before switching:
+
+- It relies on the model following the `<tool_call>` convention (Hermes/Qwen
+  style). Models trained for tool use generally do; check with
+  `AI_TOOL_MODE=prompt python3 toolcall_gate.py <model-id>`.
+- Native calling, where it works, is more reliable. Prefer fixing the endpoint
+  (a tool-capable provider, or the server's tool-parser flag) when you can.
 
 ### Enabling it
 
