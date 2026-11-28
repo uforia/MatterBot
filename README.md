@@ -184,14 +184,23 @@ invents a call, and writes it as text. The bot refuses to post that and logs:
 ai: model emitted an unparsed tool call as text in thread ..., round 1 ...
 ```
 
+With the default `tool_mode: "auto"` the bot notices this the first time it
+happens, logs it, and switches to prompt mode by itself until it is restarted.
 Set `tool_mode: "prompt"` in the `AI:` block (`AI_TOOL_MODE=prompt` for the
-container). The bot then writes the tool list into the system prompt and parses
+container) to start there, or `"native"` to never switch. In prompt mode the bot
+writes the tool list into the system prompt and parses
 the model's `<tool_call>` blocks itself, so no endpoint support is needed. Tool
 results go back to the model as `<tool_response>` blocks in a user message.
 
 What does not change: the module allow-lists, the rule that the AI can only query
 indicators an analyst named or approved, and the per-turn and per-thread call
 budgets are enforced in code on every call, whichever way the call arrived.
+
+If the log instead says `no lookup tools offered`, the mode is not the problem:
+the bot had nothing to offer the model on that turn, and the line says why (no
+module marked `@cmdutils.aitool` is loaded, `AI.modules` / `AI.blocked_modules`
+exclude them all, no indicator was recognised in the thread, or no AI-enabled
+module accepts that indicator type).
 
 What to know before switching:
 

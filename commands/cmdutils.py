@@ -176,6 +176,20 @@ def handles(*types):
     return decorate
 
 
+def declared(process):
+    """What a command's process() declares about itself, in registry form.
+
+    Read from the code on every start, never from the saved bindmap: that file
+    exists to keep an operator's binds and channels, and an entry saved by an
+    older version has no `aitool` key at all -- which left a long-running
+    deployment with every module hidden from the AI analyst.
+    """
+    return {
+        'accepts': normalise_accepts(getattr(process, 'accepts', None)),
+        'aitool': bool(getattr(process, 'aitool', False)),
+    }
+
+
 def aitool(func):
     """Offer a command's `process()` to the AI analyst as a callable tool.
 

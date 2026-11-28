@@ -66,16 +66,15 @@ Modules:
 # block) and MatterBot behaves exactly as it always has: the @ai bind is never
 # registered and nothing else changes.
 #
-# Requires an OpenAI-compatible endpoint. Native function calling is the default
-# and the better path; for an endpoint or model without it, set tool_mode: "prompt".
+# Requires an OpenAI-compatible endpoint. Native function calling is used where
+# the endpoint has it; where it does not, the bot does the tool calling itself.
 AI:
   enabled: ${AI_ENABLED}
   base_url: "${AI_BASE_URL}" # Any OpenAI-compatible endpoint (Ollama shown; vLLM,
                              # LiteLLM and the cloud APIs all speak this).
   model: "${AI_MODEL}"
   api_key: "${AI_API_KEY}"
-  tool_mode: "${AI_TOOL_MODE}" # "native", or "prompt" for an endpoint without
-                               # native function calling (see the README).
+  tool_mode: "${AI_TOOL_MODE}" # "auto", "native" or "prompt" (see the README).
   bind: "@ai"          # The mention that starts a case. Coexists with @ioc and friends.
   evidence: "compact"  # "compact": narrative + a one-line sources footer.
                        # "full": narrative, then the raw module tables as follow-up posts.

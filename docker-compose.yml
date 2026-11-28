@@ -23,7 +23,7 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-http://localhost:11434/v1}
       AI_MODEL: ${AI_MODEL:-}
       AI_API_KEY: ${AI_API_KEY:-}
-      AI_TOOL_MODE: ${AI_TOOL_MODE:-native}
+      AI_TOOL_MODE: ${AI_TOOL_MODE:-auto}
     volumes:
       # bindmap.json, feedmap.json and the log live here, so they survive a recreate.
       - matterbot-data:/data
