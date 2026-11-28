@@ -13,10 +13,9 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
+import feedutils
 import re
 import requests
-import traceback
 
 
 
@@ -39,10 +38,12 @@ def query(settings=None):
         'Content-type': 'application/rss+xml',
     }
     items = []
+    errors = []
     for category in settings.CATEGORIES:
         try:
             with requests.get("https://www.cshub.com/rss/categories/"+category,headers=headers, timeout=(10, 30)) as response:
-                feed = feedparser.parse(response.content)
+                response.raise_for_status()
+                feed = feedutils.parse(response.content)
                 count = 0
                 stripchars = '`\\[\\]\'\"'
                 regex = re.compile('[%s]' % stripchars)
@@ -60,12 +61,10 @@ def query(settings=None):
                             items.append([channel, content])
                         count+=1
                     except IndexError:
-                        return items # No more items
-        except Exception:
-            content = traceback.format_exc()
-            for channel in settings.CHANNELS:
-                items.append([channel, content])
-    return items
+                        return feedutils.result(items, errors) # No more items
+        except Exception as e:
+            errors.append((category, str(e)))
+    return feedutils.result(items, errors)
 
 if __name__ == "__main__":
     print(query())

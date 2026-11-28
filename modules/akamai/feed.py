@@ -15,7 +15,7 @@
 import os
 import sys
 
-import feedparser
+import feedutils
 
 try:
     from feedutils import clean_description, load_settings
@@ -27,7 +27,7 @@ except ImportError:
 def query(settings=None):
     settings = load_settings(settings)
     items = []
-    feed = feedparser.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
+    feed = feedutils.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
     count = 0
     while count < settings.ENTRIES:
         try:

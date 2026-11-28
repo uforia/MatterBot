@@ -13,7 +13,7 @@
 # <content>: the content of the message, MD format possible
 
 from argostranslate import package, translate
-import feedparser
+import feedutils
 
 
 
@@ -43,8 +43,13 @@ def query(settings=None):
             package.update_package_index()
             packageSelection = next(filter(lambda x: x.from_code == from_lan and x.to_code == to_lan, package.get_available_packages()))
             package.install_from_path(packageSelection.download())
+    errors = []
     for URL in settings.URLS:
-        feed = feedparser.parse(URL, agent='MatterBot RSS Automation 1.0')
+        try:
+            feed = feedutils.parse(URL, agent='MatterBot RSS Automation 1.0')
+        except feedutils.FeedFetchError as e:
+            errors.append((URL, str(e)))
+            continue
         count = 0
         while count < settings.ENTRIES:
             try:
@@ -57,8 +62,8 @@ def query(settings=None):
                     items.append([channel, content])
                 count+=1
             except IndexError:
-                return items # No more items
-    return items
+                return feedutils.result(items, errors) # No more items
+    return feedutils.result(items, errors)
 
 if __name__ == "__main__":
     print(query())

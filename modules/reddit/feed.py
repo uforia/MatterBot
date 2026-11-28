@@ -13,7 +13,7 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
+import feedutils
 import re
 
 
@@ -35,8 +35,13 @@ def query(settings=None):
     items = []
     stripchars = '`\\[\\]\'\"'
     regex = re.compile('[%s]' % stripchars)
+    errors = []
     for subreddit in settings.SUBREDDITS:
-        feed = feedparser.parse("https://www.reddit.com/r/"+subreddit+"/.rss", agent='MatterBot RSS Automation 1.0')
+        try:
+            feed = feedutils.parse("https://www.reddit.com/r/"+subreddit+"/.rss", agent='MatterBot RSS Automation 1.0')
+        except feedutils.FeedFetchError as e:
+            errors.append((subreddit, str(e)))
+            continue
         count = 0
         while count < settings.ENTRIES:
             try:
@@ -55,8 +60,8 @@ def query(settings=None):
                     items.append([channel, content])
                 count+=1
             except IndexError:
-                return items # No more items
-    return items
+                return feedutils.result(items, errors) # No more items
+    return feedutils.result(items, errors)
 
 if __name__ == "__main__":
     print(query())

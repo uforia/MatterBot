@@ -13,7 +13,7 @@
 # <content>: the content of the message, MD format possible
 
 from argostranslate import package, translate
-import feedparser
+import feedutils
 
 def query(settings=None):
     if settings:
@@ -30,7 +30,7 @@ def query(settings=None):
         except ImportError:
             pass
     items = []
-    feed = feedparser.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
+    feed = feedutils.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
     reversedFeed = list(reversed(feed.entries))
     from_lan = "fr"
     to_lan = "en"

@@ -78,6 +78,59 @@ def split_result(value):
     return list(value), []
 
 
+class FeedFetchError(Exception):
+    """A feed could not be fetched, or what came back was not a feed."""
+
+
+_MAX_REASON = 200
+
+
+def fetch_failure(feed):
+    """Return a short reason if a feedparser result is a failed fetch, else None.
+
+    feedparser.parse() never raises when the fetch itself fails. A 403, a 404,
+    a refused connection and a DNS failure all return an ordinary result with
+    no entries, which a module then reads as "nothing new". This tells those
+    apart from a feed that is genuinely empty.
+
+    Only a result with no entries can be a failure: whatever did arrive is
+    kept. And `bozo` alone is not one -- feedparser sets it for harmless things
+    too (a declared encoding that does not match the bytes) -- so an empty
+    result is a failure only when the server answered with an error status, or
+    feedparser could not recognise the response as any feed format at all.
+    """
+    if feed.get('entries'):
+        return None
+    status = feed.get('status')
+    if isinstance(status, int) and status >= 400:
+        return f"HTTP {status}"
+    if feed.get('version'):
+        return None
+    cause = feed.get('bozo_exception')
+    if cause is None:
+        return "response is not a feed"
+    return f"{type(cause).__name__}: {cause}"[:_MAX_REASON]
+
+
+def parse(source, **kwargs):
+    """feedparser.parse(), except that a failed fetch raises FeedFetchError.
+
+    Use this instead of calling feedparser directly. In a module that collects
+    per-source errors, the existing `except Exception as e: errors.append(...)`
+    picks the failure up; in a module that does not, it reaches the main loop,
+    which logs it and counts the module as failed.
+
+    The reason never repeats the URL: the caller already knows which source it
+    asked for, and a feed URL can carry a token.
+    """
+    import feedparser  # imported lazily so feedutils stays importable without it (stdlib-only test runner)
+    feed = feedparser.parse(source, **kwargs)
+    reason = fetch_failure(feed)
+    if reason:
+        raise FeedFetchError(reason)
+    return feed
+
+
 def load_settings(settings=None, defaults_module='defaults', overrides_module='settings'):
     if settings:
         return SimpleNamespace(**settings)

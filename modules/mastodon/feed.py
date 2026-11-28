@@ -13,7 +13,6 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
 import feedutils
 import html
 import ipaddress
@@ -86,7 +85,7 @@ def query(settings=None):
     for url in settings.URLS:
         try:
             title = url
-            feed = feedparser.parse(settings.URLS[url], agent=user_agent)
+            feed = feedutils.parse(settings.URLS[url], agent=user_agent)
             count = 0
             stripchars = '\\[\\]\'\"'
             regex = re.compile('[%s]' % stripchars)

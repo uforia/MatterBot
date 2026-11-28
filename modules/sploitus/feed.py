@@ -13,7 +13,7 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
+import feedutils
 import os
 import requests
 import sys
@@ -56,7 +56,7 @@ def query(settings=None):
         except ImportError:
             pass
     items = []
-    feed = feedparser.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
+    feed = feedutils.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
     count = 0
     while count < settings.ENTRIES:
         try:

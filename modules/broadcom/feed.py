@@ -13,7 +13,6 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
-import feedparser
 import feedutils
 import re
 
@@ -35,7 +34,7 @@ def query(settings=None):
     errors = []
     for URL in settings.URLS:
         try:
-            feed = feedparser.parse(URL, agent='MatterBot RSS Automation 1.0')
+            feed = feedutils.parse(URL, agent='MatterBot RSS Automation 1.0')
             count = 0
             stripchars = '`\\[\\]\'\"'
             regex = re.compile('[%s]' % stripchars)

@@ -12,7 +12,6 @@
 # <channel>: basically the destination channel in Mattermost, e.g. 'Newsfeed', 'Incident', etc.
 # <content>: the content of the message, MD format possible
 
-import feedparser
 import feedutils
 import re
 
@@ -36,7 +35,7 @@ def query(settings=None):
     errors = []
     for URL in settings.URLS:
         try:
-            feed = feedparser.parse(URL, agent='MatterBot RSS Automation 1.0')
+            feed = feedutils.parse(URL, agent='MatterBot RSS Automation 1.0')
             count = 0
             stripchars = '`\\[\\]\'\"'
             regex = re.compile('[%s]' % stripchars)
