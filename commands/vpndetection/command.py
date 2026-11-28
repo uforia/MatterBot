@@ -58,6 +58,7 @@ def process(command, channel, username, params, files, conn):
             'is_vpn': 'VPN',
             'is_tor': 'TOR',
             'is_relay': 'Privacy Relay',
+            'is_anycast': 'Anycast',
             'is_bogon': 'Bogon',
         })
         message += f"| Detection Information | `{query}` |\n"
@@ -67,9 +68,25 @@ def process(command, channel, username, params, files, conn):
                 result = ":exclamation:" if json_response[detectionfield] else ":heavy_minus_sign:"
                 message += f"| **{detectionfields[detectionfield]}** | {result} |\n"
         message += "\n\n"
+        # Tor and relay hits carry the provider, the confidence and when the address
+        # was last seen in that role: the part other IP lookups do not show.
+        detailfields = collections.OrderedDict({
+            'provider_name': 'Provider',
+            'confidence': 'Confidence',
+            'last_seen': 'Last Seen',
+        })
+        for flag, section, title in (('is_tor', 'tor', 'TOR Details'), ('is_relay', 'relay', 'Privacy Relay Details')):
+            details = json_response.get(section) or {}
+            if not json_response.get(flag) or not isinstance(details, dict):
+                continue
+            rows = ""
+            for detailfield in detailfields:
+                if details.get(detailfield):
+                    rows += f"| **{detailfields[detailfield]}** | `{details[detailfield]}` |\n"
+            if rows:
+                message += f"| {title} | `{query}` |\n| :- | -: |\n" + rows + "\n\n"
         network = json_response.get('asn') or {}
         networkfields = collections.OrderedDict({
-            'type': 'Host Type',
             'prefix': 'CIDR',
             'asn': 'ASN',
             'name': 'Organisation',
@@ -79,6 +96,8 @@ def process(command, channel, username, params, files, conn):
         for networkfield in networkfields:
             if network.get(networkfield):
                 rows += f"| **{networkfields[networkfield]}** | `{network[networkfield]}` |\n"
+        if json_response.get('hostname'):
+            rows += f"| **Hostname** | `{json_response['hostname']}` |\n"
         if rows:
             message += f"| Network Information | `{query}` |\n| :- | -: |\n" + rows + "\n\n"
         location = json_response.get('location') or {}
