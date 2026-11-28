@@ -117,6 +117,7 @@ def _format_history(ip, data, max_rows):
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:
