@@ -419,6 +419,11 @@ _BEARER_RE = re.compile(r'(?i)\b(bearer)\s+([A-Za-z0-9._\-]{8,})')
 # sourced and cannot be bypassed by a future call site that forgets it.
 _CLOSING_DELIM_RE = re.compile(r'(?i)</\s*untrusted_tool_result\s*>')
 _FORGED_ROLE_OPEN_RE = re.compile(r'(?i)<(system|user|assistant)\b')
+# In prompt tool mode (see PROMPT_TOOLS_INSTRUCTIONS) tool results travel inside
+# <tool_response> and the model answers with <tool_call>. Module output that
+# carries those tags could close its own wrapper or pose as a call the model
+# made, so they are defanged like the wrapper's own closing tag.
+_FORGED_TOOL_TAG_RE = re.compile(r'(?i)</?\s*(?:tool_call|tool_response|tools)\b')
 
 
 def _defang_tag(match):
@@ -445,6 +450,7 @@ def sanitize_tool_output(text):
     out = _BEARER_RE.sub(lambda m: f'{m.group(1)} {REDACTED}', out)
     out = _CLOSING_DELIM_RE.sub(_defang_tag, out)
     out = _FORGED_ROLE_OPEN_RE.sub(_defang_tag, out)
+    out = _FORGED_TOOL_TAG_RE.sub(_defang_tag, out)
     return out
 
 
@@ -717,6 +723,105 @@ _RESERVED_BODY_KEYS = frozenset((
     'model', 'messages', 'tools', 'tool_choice', 'temperature', 'max_tokens', 'stream'))
 
 
+TOOL_MODES = ('native', 'prompt')
+
+# Prompt tool mode: for an endpoint that does not do native tool calling (an
+# OpenRouter provider that drops `tools`, a server started without its tool
+# parser). The tool list is written into the system prompt and the model's
+# <tool_call> blocks are parsed here instead of by the server. The wording is
+# the Hermes/Qwen convention, which is what such models write unprompted.
+PROMPT_TOOLS_INSTRUCTIONS = """# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{tools}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
+<tool_call>
+{{"name": <function-name>, "arguments": <args-json-object>}}
+</tool_call>
+
+Call only the functions listed above, by their exact names."""
+
+# A block the model did not close (cut off by max_tokens) still counts, up to
+# the end of the text.
+_PROMPT_TOOL_CALL_RE = re.compile(r'(?is)<tool_call>(.*?)(?:</tool_call>|\Z)')
+# One reply cannot ask for more calls than this; the per-turn budget in
+# AIAnalyst is the real limit, this only bounds the parsing work.
+_PROMPT_TOOL_CALLS_MAX = 32
+
+
+def render_prompt_tools(messages, tools):
+    """Rewrite a native-shaped conversation for an endpoint without tool support.
+
+    Returns a new list: the tool list is appended to the leading system message
+    (one system message, at index 0, is all a strict chat template accepts), and
+    each run of `role: tool` results becomes a single user message of
+    <tool_response> blocks, since such an endpoint has no tool role either.
+    """
+    instructions = PROMPT_TOOLS_INSTRUCTIONS.format(
+        tools='\n'.join(json.dumps(tool, ensure_ascii=False) for tool in tools))
+    rendered = []
+    for message in messages:
+        role = message.get('role')
+        content = message.get('content') or ''
+        if role == 'tool':
+            block = f'<tool_response>\n{content}\n</tool_response>'
+            if rendered and rendered[-1].get('_tool_results'):
+                rendered[-1]['content'] += '\n' + block
+            else:
+                rendered.append({'role': 'user', 'content': block, '_tool_results': True})
+        else:
+            rendered.append({'role': role, 'content': content})
+    if rendered and rendered[0]['role'] == 'system':
+        rendered[0]['content'] = f"{rendered[0]['content']}\n\n{instructions}"
+    else:
+        rendered.insert(0, {'role': 'system', 'content': instructions})
+    for message in rendered:
+        message.pop('_tool_results', None)
+    return rendered
+
+
+def parse_prompt_tool_calls(content):
+    """Pull <tool_call> blocks out of a reply. Returns (calls, remaining_text).
+
+    A block that is not a JSON object with a string `name` is skipped, and when
+    no block is usable the text is returned untouched, so the leaked-call check
+    in AIAnalyst still sees it and reports it instead of posting raw markup.
+    Parsing a call here authorises nothing: every call goes through
+    AIAnalyst._run_tool_call(), exactly as a native one does.
+    """
+    calls = []
+    for match in _PROMPT_TOOL_CALL_RE.finditer(content or ''):
+        if len(calls) >= _PROMPT_TOOL_CALLS_MAX:
+            break
+        try:
+            call = json.loads(match.group(1))
+        except ValueError:
+            log.warning('ai: skipping a <tool_call> block that is not valid JSON')
+            continue
+        if not isinstance(call, dict) or not isinstance(call.get('name'), str):
+            log.warning('ai: skipping a <tool_call> block without a function name')
+            continue
+        arguments = call.get('arguments')
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                arguments = None
+        calls.append({
+            'id': f'call_{uuid.uuid4().hex[:24]}',
+            'name': call['name'],
+            'arguments': arguments if isinstance(arguments, dict) else {},
+        })
+    if not calls:
+        return [], content or ''
+    return calls, _PROMPT_TOOL_CALL_RE.sub('', content).strip()
+
+
 class LLMClient(object):
     """Minimal OpenAI-compatible chat-completions client.
 
@@ -727,7 +832,7 @@ class LLMClient(object):
     """
 
     def __init__(self, base_url, api_key, model, timeout, temperature=0,
-                 max_tokens=None, extra_body=None, session=None):
+                 max_tokens=None, extra_body=None, tool_mode='native', session=None):
         self.base_url = (base_url or '').rstrip('/')
         self.api_key = api_key
         self.model = model
@@ -744,6 +849,9 @@ class LLMClient(object):
         if clash:
             raise ValueError(f'AI extra_body may not set {", ".join(clash)}')
         self.extra_body = dict(extra_body)
+        if tool_mode not in TOOL_MODES:
+            raise ValueError(f'AI tool_mode must be one of: {", ".join(TOOL_MODES)}')
+        self.tool_mode = tool_mode
         self._session = session
 
     @property
@@ -764,7 +872,10 @@ class LLMClient(object):
         })
         if self.max_tokens:
             payload['max_tokens'] = self.max_tokens
-        if tools:
+        prompt_tools = bool(tools) and self.tool_mode == 'prompt'
+        if prompt_tools:
+            payload['messages'] = render_prompt_tools(messages, tools)
+        elif tools:
             # An empty `tools` array is rejected outright by some endpoints, so omit
             # the key rather than send [].
             payload['tools'] = tools
@@ -819,8 +930,21 @@ class LLMClient(object):
                 # Some local servers emit reasoning as a list of content blocks.
                 # There is no text to post, but the operator should see why.
                 log.warning('ai: ignoring non-string %s field', key)
+        content = message.get('content')
+        if not isinstance(content, str):
+            content = ''
+        if prompt_tools:
+            calls, remaining = parse_prompt_tool_calls(content)
+            return {
+                'content': remaining if calls else content,
+                'reasoning': reasoning,
+                'tool_calls': calls,
+                # What the model wrote, markup included: on the next request it
+                # has to see its own call ahead of the <tool_response>.
+                'raw_message': {'role': 'assistant', 'content': content},
+            }
         return {
-            'content': message.get('content') or '',
+            'content': content,
             'reasoning': reasoning,
             'tool_calls': self._normalise_tool_calls(message.get('tool_calls')),
             # The provider's own assistant message, echoed back verbatim on the next
@@ -1213,6 +1337,12 @@ class AIAnalyst(object):
                 # sanitization-adw.md) does not exist yet.
                 content = (reply.get('content') or '').strip()
                 reasoning = (reply.get('reasoning') or '').strip()
+                # In prompt tool mode the system prompt itself spells out the
+                # <tool_call> syntax, so a reasoning model quotes it while
+                # thinking. That is not an attempted call when a real answer
+                # came with it; the content is what gets checked and posted.
+                if content and getattr(self.llm, 'tool_mode', 'native') == 'prompt':
+                    reasoning = ''
                 if _looks_like_leaked_tool_call(content) or _looks_like_leaked_tool_call(reasoning):
                     # Neither field is a real answer -- the model attempted a tool
                     # call the backend never executed, so nothing has actually been
@@ -1230,7 +1360,8 @@ class AIAnalyst(object):
                     log.warning(
                         'ai: model emitted an unparsed tool call as text in thread %s, '
                         'round %d -- backend/model is not tool-calling natively '
-                        '(see toolcall_gate.py): %s',
+                        '(see toolcall_gate.py; AI.tool_mode: prompt works without '
+                        'native support): %s',
                         rootid, round_no, leaked)
                     text = ('I have no answer for this one (the AI backend did not '
                              'execute a tool call it attempted -- this is a backend/model '

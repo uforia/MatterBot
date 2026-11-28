@@ -19,6 +19,7 @@ set -eu
 : "${AI_BASE_URL:=http://localhost:11434/v1}"
 : "${AI_MODEL:=}"
 : "${AI_API_KEY:=}"
+: "${AI_TOOL_MODE:=native}"
 
 case "$AI_ENABLED" in
     True|true|TRUE) : "${AI_MODEL:?AI_MODEL is required when AI_ENABLED is true}" ;;
@@ -26,16 +27,21 @@ case "$AI_ENABLED" in
     *) echo "AI_ENABLED must be True or False, got: $AI_ENABLED" >&2; exit 1 ;;
 esac
 
+case "$AI_TOOL_MODE" in
+    native|prompt) ;;
+    *) echo "AI_TOOL_MODE must be native or prompt, got: $AI_TOOL_MODE" >&2; exit 1 ;;
+esac
+
 export MATTERBOT_TOKEN MATTERMOST_HOST MATTERBOT_USERNAME MATTERMOST_TEAM \
        MATTERMOST_PORT MATTERMOST_SCHEME MATTERBOT_ADMIN_ID \
-       AI_ENABLED AI_BASE_URL AI_MODEL AI_API_KEY
+       AI_ENABLED AI_BASE_URL AI_MODEL AI_API_KEY AI_TOOL_MODE
 
 umask 077
 # Name the variables: a bare envsubst would also eat any other $ in the config.
 envsubst '${MATTERBOT_TOKEN} ${MATTERMOST_HOST} ${MATTERBOT_USERNAME}
           ${MATTERMOST_TEAM} ${MATTERMOST_PORT} ${MATTERMOST_SCHEME}
           ${MATTERBOT_ADMIN_ID} ${AI_ENABLED} ${AI_BASE_URL} ${AI_MODEL}
-          ${AI_API_KEY}' \
+          ${AI_API_KEY} ${AI_TOOL_MODE}' \
     < "$(dirname "$0")/config.container.yaml" \
     > "${MATTERBOT_CONFIG_OUT:-/dev/shm/config.yaml}"
 
