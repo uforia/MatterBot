@@ -851,6 +851,32 @@ class LLMClientTests(unittest.TestCase):
         self.assertEqual(call['json']['temperature'], 0)
         self.assertEqual(call['timeout'], 60)
 
+    def test_extra_body_fields_reach_the_request(self):
+        # OpenRouter pins the serving provider through a `provider` request field.
+        provider = {'only': ['mistral'], 'allow_fallbacks': False}
+        client, session = self._client(
+            FakeResponse({'choices': [{'message': {'role': 'assistant', 'content': 'hi'}}]}),
+            extra_body={'provider': provider})
+        client.chat([{'role': 'user', 'content': 'hi'}], [])
+        self.assertEqual(session.calls[0]['json']['provider'], provider)
+        self.assertEqual(session.calls[0]['json']['model'], 'some-model')
+
+    def test_no_extra_body_sends_no_extra_fields(self):
+        client, session = self._client(
+            FakeResponse({'choices': [{'message': {'role': 'assistant', 'content': 'hi'}}]}))
+        client.chat([{'role': 'user', 'content': 'hi'}], [])
+        self.assertEqual(sorted(session.calls[0]['json']), ['messages', 'model', 'temperature'])
+
+    def test_extra_body_cannot_set_the_clients_own_fields(self):
+        for key in ('model', 'messages', 'tools', 'tool_choice', 'temperature',
+                    'max_tokens', 'stream'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self._client(FakeResponse({}), extra_body={key: 'x'})
+
+    def test_extra_body_must_be_a_mapping(self):
+        with self.assertRaises(ValueError):
+            self._client(FakeResponse({}), extra_body=['provider'])
+
     def test_omits_the_tools_key_when_there_are_no_tools(self):
         # Some endpoints reject an empty tools array outright.
         client, session = self._client(

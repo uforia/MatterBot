@@ -93,6 +93,14 @@ AI:
   timeout: 60                   # Seconds per LLM call.
   temperature: 0                # Analysis, not prose: same evidence, same read.
   max_tokens: 0                 # 0 = let the endpoint decide.
+  extra_body: {}                # Extra request fields for endpoints that take them.
+                                # It cannot set model, messages, tools, tool_choice,
+                                # temperature, max_tokens or stream. OpenRouter example,
+                                # serving the model only from one provider:
+                                #   extra_body:
+                                #     provider:
+                                #       only: ["mistral"]
+                                #       allow_fallbacks: false
   max_history_turns: 20         # Thread-reconstruction cap. Trims the model's context
                                 # only; indicator authorization is never trimmed.
   system_prompt: ""             # Optional override of the built-in analyst prompt. The
