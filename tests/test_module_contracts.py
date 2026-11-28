@@ -144,13 +144,14 @@ class AIToolContractTests(unittest.TestCase):
         offenders = []
         for command in self._commands():
             decorators = self._process_decorators(command)
-            if "aitool" in decorators and not decorators.get("handles"):
+            if ("aitool" in decorators and not decorators.get("handles")
+                    and not decorators.get("ai_accepts")):
                 offenders.append(command.parent.name)
         self.assertEqual(
             offenders, [],
             "these modules opt into the AI toolbox with @cmdutils.aitool but declare no "
-            "@cmdutils.handles(...), so the model would be told they take any indicator "
-            f"type: {offenders}",
+            "@cmdutils.handles(...) or @cmdutils.ai_accepts(...), so the model would be "
+            f"told they take any indicator type: {offenders}",
         )
 
     def test_the_starter_set_is_opted_in_and_covers_every_type(self):
@@ -161,7 +162,8 @@ class AIToolContractTests(unittest.TestCase):
             decorators = self._process_decorators(command)
             if "aitool" in decorators:
                 opted_in.add(command.parent.name)
-                covered |= self._type_values(decorators.get("handles") or [])
+                covered |= self._type_values(
+                    decorators.get("ai_accepts") or decorators.get("handles") or [])
         self.assertTrue(expected.issubset(opted_in),
                         f"starter AI modules not opted in: {sorted(expected - opted_in)}")
         every_type = {"ip", "ipv6", "cidr", "domain", "url", "md5", "sha1", "sha256"}

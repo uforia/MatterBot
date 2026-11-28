@@ -187,7 +187,28 @@ def declared(process):
     return {
         'accepts': normalise_accepts(getattr(process, 'accepts', None)),
         'aitool': bool(getattr(process, 'aitool', False)),
+        'ai_accepts': normalise_accepts(getattr(process, 'ai_accepts', None)),
     }
+
+
+def ai_accepts(*types):
+    """Declare the indicator types the AI analyst may call this command with.
+
+    For a module that cannot declare `handles()`: dispatch filters every
+    command by the type of its first word, so a module whose first word is a
+    subcommand (`@hackertarget dns example.com`) would stop answering. Such a
+    module can still serve the AI on a bare indicator; this tells the analyst
+    which types to offer it for, and leaves dispatch alone.
+
+        @cmdutils.ai_accepts(cmdutils.DOMAIN, cmdutils.IP)
+        @cmdutils.aitool
+        def process(command, channel, username, params, files, conn):
+            ...
+    """
+    def decorate(func):
+        func.ai_accepts = tuple(types)
+        return func
+    return decorate
 
 
 def aitool(func):

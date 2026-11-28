@@ -1126,9 +1126,11 @@ _NOTICE_MAX_LEN = 400
 _NOTICE_MAX_LINES = 3
 _NOTICE_STATUSES = (
     ('not configured', re.compile(
-        r'(?i)\bnot configured\b|\brequires a valid api key\b|\bauthentication failed\b')),
+        r'(?i)\bnot configured\b|\brequires a valid api key\b|\bauthentication failed\b'
+        r'|\bvalid key required\b')),
     ('failed', re.compile(
-        r'(?i)\berror occurred\b|\brequest failed\b|\breturned HTTP \d{3}\b|\bforbidden\b')),
+        r'(?i)\berror occurred\b|\brequest failed\b|\breturned HTTP \d{3}\b|\bforbidden\b'
+        r'|\brate-limited\b|\bapi count exceeded\b')),
     ('no data', re.compile(r'(?i)\bno records for\b|\bno [\w .-]{0,40}data found\b')),
 )
 

@@ -2318,7 +2318,7 @@ class RegistryRefreshTests(unittest.TestCase):
         saved = {'binds': ['@crtsh'], 'chans': ['soc']}   # a bindmap.json entry from an older version
         saved.update(ai_analyst.cmdutils.declared(process))
         self.assertEqual(saved, {'binds': ['@crtsh'], 'chans': ['soc'],
-                                 'accepts': ['domain'], 'aitool': True})
+                                 'accepts': ['domain'], 'aitool': True, 'ai_accepts': None})
         tools = ai_analyst.build_tool_definitions(
             {'crtsh': dict(saved, help={})}, {'domain'})
         self.assertEqual([t['function']['name'] for t in tools], ['crtsh'])
@@ -2399,3 +2399,15 @@ class ProgressLineTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs('MatterBot', level='WARNING'):
             lines = await self._progress([self._call('<b>made-up</b>', 'evil.example.com', 1)])
         self.assertEqual(lines, ['Checking `evil.example.com`…'])
+
+
+class HackertargetNoticeTests(unittest.TestCase):
+    def test_its_notices_are_reported(self):
+        cases = {
+            'hackertarget whois: `error valid key required`': 'not configured',
+            'hackertarget: rate-limited (HTTP 429). Free tier is ~50 queries/day per source IP.': 'failed',
+            'hackertarget dns: `API count exceeded - Increase Quota with Membership`': 'failed',
+        }
+        for text, status in cases.items():
+            with self.subTest(text=text[:40]):
+                self.assertEqual(ai_analyst._result_status(text), status)
