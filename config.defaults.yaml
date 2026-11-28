@@ -64,8 +64,8 @@ Modules:
 # block) and MatterBot behaves exactly as it always has: the @ai bind is never
 # registered and nothing else changes.
 #
-# Requires an OpenAI-compatible endpoint. Native function calling is the default
-# and the better path; for an endpoint or model without it, set tool_mode: "prompt".
+# Requires an OpenAI-compatible endpoint. Native function calling is used where
+# the endpoint has it; where it does not, the bot does the tool calling itself.
 AI:
   enabled: False
   base_url: "http://localhost:11434/v1" # Any OpenAI-compatible endpoint (Ollama shown; vLLM,
@@ -101,13 +101,13 @@ AI:
                                 #     provider:
                                 #       only: ["mistral"]
                                 #       allow_fallbacks: false
-  tool_mode: "native"           # "native": the endpoint does the tool calling (send
-                                # `tools`, read `tool_calls`). "prompt": for an endpoint
-                                # that cannot -- the bot writes the tool list into the
-                                # prompt and parses the model's <tool_call> blocks itself.
-                                # Use it when the bot logs "model emitted an unparsed
-                                # tool call as text". The same allow-lists, indicator
-                                # authorisation and call budgets apply in both modes.
+  tool_mode: "auto"             # "native": the endpoint does the tool calling (send
+                                # `tools`, read `tool_calls`). "prompt": the bot writes
+                                # the tool list into the prompt and parses the model's
+                                # <tool_call> blocks itself. "auto": native, switching
+                                # to prompt by itself the first time the endpoint
+                                # returns a call as text. The same allow-lists, indicator
+                                # authorisation and call budgets apply in every mode.
   max_history_turns: 20         # Thread-reconstruction cap. Trims the model's context
                                 # only; indicator authorization is never trimmed.
   system_prompt: ""             # Optional override of the built-in analyst prompt. The

@@ -723,7 +723,7 @@ _RESERVED_BODY_KEYS = frozenset((
     'model', 'messages', 'tools', 'tool_choice', 'temperature', 'max_tokens', 'stream'))
 
 
-TOOL_MODES = ('native', 'prompt')
+TOOL_MODES = ('auto', 'native', 'prompt')
 
 # Prompt tool mode: for an endpoint that does not do native tool calling (an
 # OpenRouter provider that drops `tools`, a server started without its tool
@@ -775,6 +775,17 @@ def render_prompt_tools(messages, tools):
             else:
                 rendered.append({'role': 'user', 'content': block, '_tool_results': True})
         else:
+            for call in (message.get('tool_calls') or []) if role == 'assistant' else []:
+                function = (call.get('function') or {}) if isinstance(call, dict) else {}
+                arguments = function.get('arguments')
+                if isinstance(arguments, str):
+                    try:
+                        arguments = json.loads(arguments)
+                    except ValueError:
+                        arguments = {}
+                block = json.dumps({'name': function.get('name'), 'arguments': arguments or {}},
+                                   ensure_ascii=False)
+                content = f'{content}\n<tool_call>\n{block}\n</tool_call>'.strip()
             rendered.append({'role': role, 'content': content})
     if rendered and rendered[0]['role'] == 'system':
         rendered[0]['content'] = f"{rendered[0]['content']}\n\n{instructions}"
@@ -852,6 +863,8 @@ class LLMClient(object):
         if tool_mode not in TOOL_MODES:
             raise ValueError(f'AI tool_mode must be one of: {", ".join(TOOL_MODES)}')
         self.tool_mode = tool_mode
+        # Set once an 'auto' client has seen the endpoint ignore native tools.
+        self._prompt_fallback = False
         self._session = session
 
     @property
@@ -861,7 +874,38 @@ class LLMClient(object):
             self._session = requests.Session()
         return self._session
 
+    @property
+    def active_tool_mode(self):
+        """'prompt' or 'native': what the next request with tools will use."""
+        if self.tool_mode == 'prompt' or self._prompt_fallback:
+            return 'prompt'
+        return 'native'
+
     def chat(self, messages, tools):
+        """One model turn. See _chat_once() for the reply shape.
+
+        In 'auto' mode the first reply that carries a tool call as text, with no
+        native call beside it, is the endpoint showing it dropped `tools`. The
+        same request is then repeated in prompt mode, and the client stays there:
+        the endpoint will not start supporting tools halfway through a run.
+        """
+        prompt_tools = bool(tools) and self.active_tool_mode == 'prompt'
+        reply = self._chat_once(messages, tools, prompt_tools)
+        if (tools and not prompt_tools and self.tool_mode == 'auto'
+                and not reply['tool_calls']
+                and (_looks_like_leaked_tool_call(reply['content'])
+                     or (not reply['content'].strip()
+                         and _looks_like_leaked_tool_call(reply['reasoning'])))):
+            log.warning(
+                'ai: the endpoint returned a tool call as text instead of a native '
+                'tool call, so it is not applying the tools it was sent. Switching '
+                'to prompt tool mode until restart (set AI.tool_mode to "prompt" '
+                'to start there, or "native" to disable this).')
+            self._prompt_fallback = True
+            reply = self._chat_once(messages, tools, True)
+        return reply
+
+    def _chat_once(self, messages, tools, prompt_tools):
         """One chat-completions round-trip. Synchronous; the caller threads it."""
         payload = dict(self.extra_body)
         payload.update({
@@ -872,7 +916,6 @@ class LLMClient(object):
         })
         if self.max_tokens:
             payload['max_tokens'] = self.max_tokens
-        prompt_tools = bool(tools) and self.tool_mode == 'prompt'
         if prompt_tools:
             payload['messages'] = render_prompt_tools(messages, tools)
         elif tools:
@@ -934,6 +977,13 @@ class LLMClient(object):
         if not isinstance(content, str):
             content = ''
         if prompt_tools:
+            if self._normalise_tool_calls(message.get('tool_calls')):
+                # Some servers parse the blocks themselves even with no `tools` sent.
+                return {
+                    'content': content, 'reasoning': reasoning,
+                    'tool_calls': self._normalise_tool_calls(message.get('tool_calls')),
+                    'raw_message': message,
+                }
             calls, remaining = parse_prompt_tool_calls(content)
             return {
                 'content': remaining if calls else content,
@@ -994,6 +1044,12 @@ class LLMClient(object):
             })
         return normalised
 
+
+# Appended to the system prompt on a turn with nothing to call. Without it the
+# prompt's "You have lookup tools" makes the model invent a call and write it out.
+NO_TOOLS_NOTE = ('No lookup tools are available on this turn. Do not write a tool or '
+                 'function call of any kind. Answer from the conversation, and if a '
+                 'lookup would be needed, say plainly that you cannot run one here.')
 
 DEFAULT_SYSTEM_PROMPT = """You are a threat-intelligence analyst working alongside a human analyst in a chat thread. The thread is the case.
 
@@ -1142,6 +1198,25 @@ class AIAnalyst(object):
                 continue
             out[name] = entry
         return out
+
+    def _why_no_tools(self, state):
+        """One line for the log: which step left the model with nothing to call."""
+        registry = self._get_registry() or {}
+        decorated = sorted(name for name, entry in registry.items()
+                           if (entry or {}).get('aitool'))
+        allowed = sorted(name for name in self._registry() if name in decorated)
+        types = sorted(set(state.authorized.values()))
+        if not decorated:
+            return (f'none of the {len(registry)} loaded command modules is marked '
+                    '@cmdutils.aitool')
+        if not allowed:
+            return (f'AI.modules / AI.blocked_modules exclude every AI-enabled module '
+                    f'({", ".join(decorated)})')
+        if not types:
+            return ('no indicator was recognised in the thread, so there is nothing '
+                    f'the AI may look up (AI-enabled modules: {", ".join(allowed)})')
+        return (f'no AI-enabled module accepts {", ".join(types)} '
+                f'(AI-enabled modules: {", ".join(allowed)})')
 
     def _prepare_output(self, text, command, query):
         """Redact, then cap. Everything a module returns passes through here."""
@@ -1298,6 +1373,13 @@ class AIAnalyst(object):
         # type actually in play. No indicators anywhere in the case -> no tools, and
         # the model simply talks. It cannot query what nobody has mentioned.
         tools = build_tool_definitions(self._registry(), set(state.authorized.values()))
+        log.info('ai: thread %s: offering %d tool(s) [%s], tool mode %s',
+                 rootid, len(tools),
+                 ', '.join(tool['function']['name'] for tool in tools),
+                 getattr(self.llm, 'active_tool_mode', 'native'))
+        if not tools:
+            log.warning('ai: thread %s: no lookup tools offered -- %s',
+                        rootid, self._why_no_tools(state))
 
         # The authorization context is folded into the leading system turn rather
         # than sent as a second one: strict chat templates reject any system
@@ -1308,6 +1390,8 @@ class AIAnalyst(object):
         context = self._authorization_context(state, pending_before)
         if context:
             system_prompt = f'{system_prompt}\n\n{context}'
+        if not tools:
+            system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]
         messages.extend(state.history)
         messages.append({'role': 'user', 'content': message})
@@ -1341,7 +1425,7 @@ class AIAnalyst(object):
                 # <tool_call> syntax, so a reasoning model quotes it while
                 # thinking. That is not an attempted call when a real answer
                 # came with it; the content is what gets checked and posted.
-                if content and getattr(self.llm, 'tool_mode', 'native') == 'prompt':
+                if content and getattr(self.llm, 'active_tool_mode', 'native') == 'prompt':
                     reasoning = ''
                 if _looks_like_leaked_tool_call(content) or _looks_like_leaked_tool_call(reasoning):
                     # Neither field is a real answer -- the model attempted a tool
@@ -1359,10 +1443,17 @@ class AIAnalyst(object):
                         if _looks_like_leaked_tool_call(value))
                     log.warning(
                         'ai: model emitted an unparsed tool call as text in thread %s, '
-                        'round %d -- backend/model is not tool-calling natively '
-                        '(see toolcall_gate.py; AI.tool_mode: prompt works without '
-                        'native support): %s',
-                        rootid, round_no, leaked)
+                        'round %d (tool mode %s, %d tool(s) offered) -- %s: %s',
+                        rootid, round_no,
+                        getattr(self.llm, 'active_tool_mode', 'native'), len(tools),
+                        'the model wrote a call although it was offered no tools'
+                        if not tools else
+                        'the call could not be parsed' if getattr(
+                            self.llm, 'active_tool_mode', 'native') == 'prompt' else
+                        'the backend/model is not tool-calling natively (see '
+                        'toolcall_gate.py; AI.tool_mode "auto" or "prompt" works '
+                        'without native support)',
+                        leaked)
                     text = ('I have no answer for this one (the AI backend did not '
                              'execute a tool call it attempted -- this is a backend/model '
                              'configuration issue, not a lookup result).')

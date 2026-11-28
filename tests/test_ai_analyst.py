@@ -2151,3 +2151,187 @@ class PromptToolModeGateTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+LEAKED_INVENTED_CALL = ('<tool_call>\n{"name": "domain_lookup", "arguments": '
+                        '{"domain": "evil.example.com"}}\n</tool_call>')
+REAL_CALL = '<tool_call>{"name": "crtsh", "arguments": {"query": "evil.example.com"}}</tool_call>'
+
+
+def _client(mode, *responses):
+    session = FakeSession(*responses)
+    client = ai_analyst.LLMClient(
+        base_url='https://llm.example/v1', api_key='k', model='some-model', timeout=60,
+        tool_mode=mode, session=session)
+    return client, session
+
+
+class AutoToolModeTests(unittest.TestCase):
+    """'auto' is native until the endpoint shows it ignores tools, then prompt."""
+
+    MESSAGES = [{'role': 'system', 'content': 'sys'}, {'role': 'user', 'content': 'hi'}]
+
+    def test_a_leaked_call_is_retried_in_prompt_mode_and_the_call_comes_back(self):
+        client, session = _client('auto', _content_reply(LEAKED_INVENTED_CALL),
+                                  _content_reply(REAL_CALL))
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            reply = client.chat(self.MESSAGES, [CRTSH_TOOL])
+        self.assertEqual([(c['name'], c['arguments']) for c in reply['tool_calls']],
+                         [('crtsh', {'query': 'evil.example.com'})])
+        first, second = (call['json'] for call in session.calls)
+        self.assertIn('tools', first)
+        self.assertNotIn('tools', second)
+        self.assertIn('"name": "crtsh"', second['messages'][0]['content'])
+        self.assertIn('Switching to prompt tool mode', logs.output[0])
+
+    def test_the_switch_sticks_so_later_requests_cost_one_round_trip(self):
+        client, session = _client('auto', _content_reply(LEAKED_INVENTED_CALL),
+                                  _content_reply(REAL_CALL), _content_reply('Done.'))
+        with self.assertLogs('MatterBot', level='WARNING'):
+            client.chat(self.MESSAGES, [CRTSH_TOOL])
+        client.chat(self.MESSAGES, [CRTSH_TOOL])
+        self.assertEqual(len(session.calls), 3)
+        self.assertNotIn('tools', session.calls[2]['json'])
+        self.assertEqual(client.active_tool_mode, 'prompt')
+
+    def test_a_leak_carried_only_in_reasoning_also_switches(self):
+        leaked = FakeResponse({'choices': [{'message': {
+            'role': 'assistant', 'content': '', 'reasoning_content': LEAKED_INVENTED_CALL}}]})
+        client, session = _client('auto', leaked, _content_reply(REAL_CALL))
+        with self.assertLogs('MatterBot', level='WARNING'):
+            reply = client.chat(self.MESSAGES, [CRTSH_TOOL])
+        self.assertEqual(len(reply['tool_calls']), 1)
+
+    def test_a_working_native_endpoint_is_left_alone(self):
+        client, session = _client('auto', _content_reply('A plain answer.'))
+        reply = client.chat(self.MESSAGES, [CRTSH_TOOL])
+        self.assertEqual(reply['content'], 'A plain answer.')
+        self.assertEqual(len(session.calls), 1)
+        self.assertEqual(session.calls[0]['json']['tool_choice'], 'auto')
+        self.assertEqual(client.active_tool_mode, 'native')
+
+    def test_no_switch_without_tools_in_the_request(self):
+        client, session = _client('auto', _content_reply(LEAKED_INVENTED_CALL))
+        client.chat(self.MESSAGES, [])
+        self.assertEqual(len(session.calls), 1)
+        self.assertEqual(client.active_tool_mode, 'native')
+
+    def test_native_pinned_never_switches(self):
+        client, session = _client('native', _content_reply(LEAKED_INVENTED_CALL))
+        reply = client.chat(self.MESSAGES, [CRTSH_TOOL])
+        self.assertEqual(reply['tool_calls'], [])
+        self.assertEqual(len(session.calls), 1)
+
+    def test_a_native_call_from_before_the_switch_is_shown_to_the_model_as_text(self):
+        messages = self.MESSAGES + [
+            {'role': 'assistant', 'content': '', 'tool_calls': [{
+                'id': 'c1', 'type': 'function',
+                'function': {'name': 'crtsh', 'arguments': '{"query": "evil.example.com"}'}}]},
+            {'role': 'tool', 'tool_call_id': 'c1', 'name': 'crtsh', 'content': 'certs'}]
+        rendered = ai_analyst.render_prompt_tools(messages, [CRTSH_TOOL])
+        self.assertEqual(rendered[2]['content'],
+                         '<tool_call>\n{"name": "crtsh", "arguments": {"query": "evil.example.com"}}\n</tool_call>')
+        self.assertEqual(set(rendered[2]), {'role', 'content'})
+
+    def test_prompt_mode_accepts_a_native_call_the_server_parsed_itself(self):
+        native = FakeResponse({'choices': [{'message': {'role': 'assistant', 'content': '', 'tool_calls': [{
+            'id': 'c1', 'type': 'function',
+            'function': {'name': 'crtsh', 'arguments': '{"query": "evil.example.com"}'}}]}}]})
+        client, _ = _client('prompt', native)
+        reply = client.chat(self.MESSAGES, [CRTSH_TOOL])
+        self.assertEqual([(c['name'], c['arguments']) for c in reply['tool_calls']],
+                         [('crtsh', {'query': 'evil.example.com'})])
+
+
+class AutoToolModeTurnTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_whole_turn_recovers_from_an_endpoint_that_ignores_tools(self):
+        executor, poster = StubExecutor(), StubPoster()
+        client, session = _client('auto', _content_reply(LEAKED_INVENTED_CALL),
+                                  _content_reply(REAL_CALL), _content_reply('Certificates found.'))
+        with self.assertLogs('MatterBot', level='WARNING'):
+            await _handle(_analyst(client, executor=executor, poster=poster),
+                          '@ai what about evil.example.com?')
+        self.assertEqual([(c['module'], c['params']) for c in executor.calls],
+                         [('crtsh', ['evil.example.com'])])
+        self.assertIn('Certificates found.', poster.posts[-1]['text'])
+
+
+class NoToolsOfferedTests(unittest.IsolatedAsyncioTestCase):
+    """A turn with nothing to call says so, to the model and in the log."""
+
+    async def _turn(self, message, registry=None, config=None):
+        llm = FakeLLM([_answer('ok')])
+        with self.assertLogs('MatterBot', level='INFO') as logs:
+            await _handle(_analyst(llm, registry=registry, config=config), message)
+        return llm.requests[0], '\n'.join(logs.output)
+
+    async def test_the_model_is_told_not_to_write_a_call(self):
+        request, _ = await self._turn('@ai hello there')
+        self.assertEqual(request['tools'], [])
+        self.assertIn(ai_analyst.NO_TOOLS_NOTE, request['messages'][0]['content'])
+        self.assertEqual([m['role'] for m in request['messages']].count('system'), 1)
+
+    async def test_the_note_is_absent_when_tools_are_offered(self):
+        request, log_text = await self._turn('@ai what about evil.example.com?')
+        self.assertNotIn(ai_analyst.NO_TOOLS_NOTE, request['messages'][0]['content'])
+        self.assertIn('offering', log_text)
+        self.assertIn('crtsh', log_text)
+        self.assertNotIn('no lookup tools offered', log_text)
+
+    async def test_the_log_names_a_missing_indicator(self):
+        _, log_text = await self._turn('@ai hello there')
+        self.assertIn('no indicator was recognised in the thread', log_text)
+
+    async def test_the_log_names_missing_ai_modules(self):
+        registry = {'whois': {'binds': ['@whois'], 'accepts': ['domain'], 'help': {}, 'aitool': False}}
+        _, log_text = await self._turn('@ai what about evil.example.com?', registry=registry)
+        self.assertIn('none of the 1 loaded command modules is marked @cmdutils.aitool', log_text)
+
+    async def test_the_log_names_an_operator_list_that_excludes_everything(self):
+        _, log_text = await self._turn('@ai what about evil.example.com?',
+                                       config={'modules': ['nosuchmodule']})
+        self.assertIn('AI.modules / AI.blocked_modules exclude every AI-enabled module', log_text)
+
+    async def test_the_log_names_an_indicator_type_no_module_accepts(self):
+        registry = {'crtsh': {'binds': ['@crtsh'], 'accepts': ['domain'], 'help': {}, 'aitool': True}}
+        _, log_text = await self._turn('@ai what about 8.8.8.8?', registry=registry)
+        self.assertIn('no AI-enabled module accepts ip', log_text)
+
+    async def test_a_call_written_with_no_tools_offered_is_logged_as_such(self):
+        llm = FakeLLM([_answer(LEAKED_INVENTED_CALL)])
+        poster = StubPoster()
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            await _handle(_analyst(llm, poster=poster), '@ai hello there')
+        self.assertIn('0 tool(s) offered', '\n'.join(logs.output))
+        self.assertIn('although it was offered no tools', '\n'.join(logs.output))
+        self.assertNotIn('<tool_call>', poster.posts[-1]['text'])
+
+
+class RegistryRefreshTests(unittest.TestCase):
+    """What a module declares in code overrides what an old bindmap saved."""
+
+    def test_an_entry_saved_before_the_ai_flag_existed_gets_it_from_the_code(self):
+        @ai_analyst.cmdutils.handles(ai_analyst.cmdutils.DOMAIN)
+        @ai_analyst.cmdutils.aitool
+        def process(command, channel, username, params, files, conn):
+            return None
+        saved = {'binds': ['@crtsh'], 'chans': ['soc']}   # a bindmap.json entry from an older version
+        saved.update(ai_analyst.cmdutils.declared(process))
+        self.assertEqual(saved, {'binds': ['@crtsh'], 'chans': ['soc'],
+                                 'accepts': ['domain'], 'aitool': True})
+        tools = ai_analyst.build_tool_definitions(
+            {'crtsh': dict(saved, help={})}, {'domain'})
+        self.assertEqual([t['function']['name'] for t in tools], ['crtsh'])
+
+    def test_a_stale_flag_is_withdrawn_when_the_decorator_is_removed(self):
+        def process(command, channel, username, params, files, conn):
+            return None
+        saved = {'binds': ['@x'], 'chans': [], 'aitool': True, 'accepts': ['ip']}
+        saved.update(ai_analyst.cmdutils.declared(process))
+        self.assertFalse(saved['aitool'])
+        self.assertIsNone(saved['accepts'])
+
+    def test_startup_applies_it_to_entries_restored_from_the_bindmap(self):
+        source = (Path(__file__).resolve().parent.parent / 'matterbot.py').read_text()
+        refresh = source.index("self.commands[module_name].update(cmdutils.declared(process))")
+        self.assertGreater(refresh, source.index("if module_name not in self.commands:\n                    continue"))

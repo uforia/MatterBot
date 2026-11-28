@@ -19,7 +19,7 @@ set -eu
 : "${AI_BASE_URL:=http://localhost:11434/v1}"
 : "${AI_MODEL:=}"
 : "${AI_API_KEY:=}"
-: "${AI_TOOL_MODE:=native}"
+: "${AI_TOOL_MODE:=auto}"
 
 case "$AI_ENABLED" in
     True|true|TRUE) : "${AI_MODEL:?AI_MODEL is required when AI_ENABLED is true}" ;;
@@ -28,8 +28,8 @@ case "$AI_ENABLED" in
 esac
 
 case "$AI_TOOL_MODE" in
-    native|prompt) ;;
-    *) echo "AI_TOOL_MODE must be native or prompt, got: $AI_TOOL_MODE" >&2; exit 1 ;;
+    auto|native|prompt) ;;
+    *) echo "AI_TOOL_MODE must be auto, native or prompt, got: $AI_TOOL_MODE" >&2; exit 1 ;;
 esac
 
 export MATTERBOT_TOKEN MATTERMOST_HOST MATTERBOT_USERNAME MATTERMOST_TEAM \
