@@ -1388,7 +1388,7 @@ class AgentLoopTests(unittest.IsolatedAsyncioTestCase):
         # check reads to CodeQL as URL-substring sanitization, and pinning the
         # whole string is the stronger assertion anyway.
         self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
-                         ['Checking `evil.example.com`…'])
+                         ['Checking `evil.example.com` with crtsh…'])
 
     async def test_an_answer_carried_only_in_reasoning_is_posted(self):
         # The shipped bug: a reasoning model answers in `reasoning_content` with
@@ -2335,3 +2335,67 @@ class RegistryRefreshTests(unittest.TestCase):
         source = (Path(__file__).resolve().parent.parent / 'matterbot.py').read_text()
         refresh = source.index("self.commands[module_name].update(cmdutils.declared(process))")
         self.assertGreater(refresh, source.index("if module_name not in self.commands:\n                    continue"))
+
+
+class FooterStatusTests(unittest.TestCase):
+    """The footer reports what came back, including a module's own failure notice."""
+
+    def test_module_notices_are_not_reported_as_ok(self):
+        cases = {
+            'CIRCL Passive DNS is not configured. Set `user` and `key` in `settings.py` '
+            '(https://www.circl.lu/services/passive-dns/).': 'not configured',
+            'Error: the AbuseIPDB module requires a valid API key.': 'not configured',
+            'CIRCL Passive DNS: authentication failed — check `user`/`key`.': 'not configured',
+            "An error occurred in crtsh:\nError: 'entry_timestamp'": 'failed',
+            'An error occurred in crtsh:\nError: 502 Server Error: Bad Gateway for url: '
+            'https://crt.sh/json?q=evil.example.com': 'failed',
+            'CIRCL Passive DNS request failed: `ConnectionError`': 'failed',
+            'CIRCL Passive DNS returned HTTP 500.': 'failed',
+            'CIRCL Passive DNS: forbidden (account not authorised for this query type?).': 'failed',
+            'A Python error occurred searching ThreatFox: boom': 'failed',
+            'CIRCL Passive DNS: no records for `evil.example.com`.': 'no data',
+            'No IPinfo data found for `8.8.8.8`.': 'no data',
+        }
+        for text, status in cases.items():
+            with self.subTest(text=text[:40]):
+                self.assertEqual(ai_analyst._result_status(text), status)
+
+    def test_a_real_result_that_mentions_those_phrases_stays_ok(self):
+        table = ('Here are the results for `evil.example.com`\n\n'
+                 '| Field | Value |\n|---|---|\n'
+                 '| note | service not configured; request failed; no records for x |\n')
+        self.assertEqual(ai_analyst._result_status(table), 'ok')
+        prose = '\n'.join(['Registrant: Example BV', 'Status: an error occurred during transfer',
+                           'Remarks: not configured', 'Created: 2020-01-01'])
+        self.assertEqual(ai_analyst._result_status(prose), 'ok')
+        self.assertEqual(ai_analyst._result_status('x' * 500 + ' not configured'), 'ok')
+
+
+class ProgressLineTests(unittest.IsolatedAsyncioTestCase):
+    async def _progress(self, calls):
+        poster = StubPoster()
+        reply = {'content': '', 'tool_calls': calls, 'raw_message': {'role': 'assistant'}}
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster),
+                      '@ai check evil.example.com and other.example.com')
+        return [p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)]
+
+    @staticmethod
+    def _call(name, query, n):
+        return {'id': f'c{n}', 'name': name, 'arguments': {'query': query}}
+
+    async def test_one_indicator_asked_of_several_sources_is_named_once(self):
+        registry = _registry()
+        names = sorted(registry)[:2]
+        lines = await self._progress([self._call(n, 'evil.example.com', i) for i, n in enumerate(names)]
+                                     + [self._call(names[0], 'evil.example.com', 9)])
+        self.assertEqual(lines, [f'Checking `evil.example.com` with {", ".join(names)}…'])
+
+    async def test_several_indicators_each_get_their_sources(self):
+        lines = await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                                      self._call('crtsh', 'other.example.com', 2)])
+        self.assertEqual(lines, ['Checking `evil.example.com` with crtsh; `other.example.com` with crtsh…'])
+
+    async def test_a_module_name_the_bot_does_not_have_is_not_posted(self):
+        with self.assertLogs('MatterBot', level='WARNING'):
+            lines = await self._progress([self._call('<b>made-up</b>', 'evil.example.com', 1)])
+        self.assertEqual(lines, ['Checking `evil.example.com`…'])
