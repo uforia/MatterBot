@@ -13,7 +13,13 @@
 # <content>: the content of the message, MD format possible
 
 from argostranslate import package, translate
-import feedutils
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 
 
 
@@ -47,7 +53,7 @@ def query(settings=None):
     for URL in settings.URLS:
         try:
             feed = feedutils.parse(URL, agent='MatterBot RSS Automation 1.0')
-        except feedutils.FeedFetchError as e:
+        except Exception as e:
             errors.append((URL, str(e)))
             continue
         count = 0

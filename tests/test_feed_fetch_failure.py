@@ -14,7 +14,9 @@ runner, so `parse()` is exercised against a stand-in module.
 """
 
 import ast
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -95,6 +97,13 @@ class FetchFailureTests(unittest.TestCase):
     def test_a_redirect_status_is_not_a_failure(self):
         self.assertIsNone(feedutils.fetch_failure(fake([ENTRY], status=302, bozo=False, version="rss20")))
 
+    def test_line_breaks_from_the_server_cannot_forge_log_lines(self):
+        # A folded Content-Type header reaches feedparser's exception text
+        # verbatim, and the reason is written to the log.
+        cause = ValueError("text/plain\r\n Complete : forged module ...\x1b[2K\u2028 is not an XML media type")
+        reason = feedutils.fetch_failure(fake(status=200, bozo=True, version="", bozo_exception=cause))
+        self.assertEqual("ValueError: text/plain  Complete : forged module ... [2K  is not an XML media type", reason)
+
     def test_a_long_exception_message_is_capped(self):
         feed = fake(bozo=True, version=None, bozo_exception=OSError("x" * 5000))
         self.assertLessEqual(len(feedutils.fetch_failure(feed)), 300)
@@ -165,6 +174,18 @@ class NoDirectFeedparserCallTests(unittest.TestCase):
             "raise when the fetch fails, so a dead feed reads as an empty one (#267)",
         )
 
+    def test_a_loop_fetch_handler_catches_more_than_the_fetch_error(self):
+        # feedparser lets some network errors out raw (a connection closed
+        # without a response). A handler that names only FeedFetchError would
+        # let those abort the module and discard the other sources' posts.
+        offenders = []
+        for feed_py in sorted(MODULES.glob("*/feed.py")):
+            for node in ast.walk(ast.parse(feed_py.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ExceptHandler) and node.type is not None \
+                        and "FeedFetchError" in ast.unparse(node.type):
+                    offenders.append(f"{feed_py.parent.name}/feed.py:{node.lineno}")
+        self.assertEqual([], offenders, "catch Exception around a per-source fetch, not only FeedFetchError")
+
     def test_a_fetch_inside_a_loop_reports_its_failure_per_source(self):
         # feedutils.parse() raises. In a module that walks several sources, an
         # uncaught raise on one of them throws away the posts already collected
@@ -193,6 +214,37 @@ class NoDirectFeedparserCallTests(unittest.TestCase):
             "wrap the fetch in try/except feedutils.FeedFetchError and append to the "
             "module's errors list, so one dead source cannot discard the others' posts",
         )
+
+
+STANDALONE_IMPORT = """try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os, sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
+"""
+
+
+class StandaloneRunTests(unittest.TestCase):
+    """`python feed.py` from a module's own directory must still get past its imports."""
+
+    def test_every_module_imports_feedutils_with_the_standalone_fallback(self):
+        offenders = [
+            f"{feed_py.parent.name}/feed.py"
+            for feed_py in sorted(MODULES.glob("*/feed.py"))
+            if "feedutils" in (source := feed_py.read_text(encoding="utf-8")) and STANDALONE_IMPORT not in source
+        ]
+        self.assertEqual([], offenders, "import feedutils through the try/except ImportError fallback")
+
+    def test_the_fallback_finds_feedutils_when_a_module_is_run_directly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            module_dir = Path(tmp) / "modules" / "example"
+            module_dir.mkdir(parents=True)
+            (module_dir.parent / "feedutils.py").write_text("MARKER = 'found'\n")
+            (module_dir / "feed.py").write_text(STANDALONE_IMPORT + "print(feedutils.MARKER)\n")
+            # -I: no PYTHONPATH and no cwd on the path, so only the fallback can find it.
+            run = subprocess.run([sys.executable, "-I", "feed.py"], cwd=module_dir, capture_output=True, text=True)
+        self.assertEqual((0, "found"), (run.returncode, run.stdout.strip()), run.stderr)
 
 
 if __name__ == "__main__":

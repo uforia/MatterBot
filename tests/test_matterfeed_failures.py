@@ -60,6 +60,10 @@ QUIET = """
     def query(settings=None):
         return []
 """
+RAISES_MULTILINE = """
+    def query(settings=None):
+        raise RuntimeError("boom\\r\\nComplete : forged module ...")
+"""
 RAISES = """
     import feedutils
     def query(settings=None):
@@ -182,6 +186,12 @@ class CallModuleTests(MatterfeedTestCase):
     def test_a_module_that_raises_is_a_failure(self):
         self.assertIsNone(self.call(RAISES))
         self.assertIn("HTTP 403", self.logged(logging.ERROR)[0])
+
+
+    def test_a_raised_message_cannot_forge_a_log_line(self):
+        self.call(RAISES_MULTILINE)
+        self.assertEqual(["Error   : mod module call failed: boom  Complete : forged module ..."],
+                         self.logged(logging.ERROR))
 
 
 class RunModuleTests(MatterfeedTestCase):

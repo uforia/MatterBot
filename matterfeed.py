@@ -349,7 +349,7 @@ class MattermostManager(object):
             if history:
                 self.log.info(f"Found    : {module_name} post history cache: {self.modules[module_name]['cache']} ...")
             items = self.callModule(module_name, self.feedmap['MODULES'][module_name]['SETTINGS'])
-            if items is None:
+            if items is None:  # callModule's signal that the module failed
                 failed = True
             if items:
                 posts = []
@@ -389,7 +389,7 @@ class MattermostManager(object):
                                 history[module_name].append(post)
                             else:
                                 self.log.info(f"DbgCache : {module_name} => {channel} => {logcontent} ...")
-            if options.debug:
+            if options.debug and not failed:
                 self.log.info(f"Complete : {module_name} module ...")
         except Exception as e:
             failed = True
@@ -441,8 +441,10 @@ class MattermostManager(object):
             # so a module never has to swallow them silently.
             #
             # Returns the posts, or None when the module failed: it raised, or
-            # every source it tried failed. An empty list is a module that ran
-            # and had nothing to say, which is not a failure.
+            # it reported errors and produced no posts. An empty list with no
+            # errors is a module that ran and had nothing to say, which is not
+            # a failure. (A module does not report which sources succeeded, so
+            # "one source down, the others quiet" also lands on None.)
             import feedutils
             items, errors = feedutils.split_result(func(*args, **kwargs))
             # Errors with no posts at all is not a "partial" result.
@@ -467,7 +469,9 @@ class MattermostManager(object):
             if options.debug:
                 self.log.error(f"Error   :{str(e)}\nTraceback: {traceback.format_exc()}")
             else:
-                self.log.error(f"Error   : {module_name} module call failed: {str(e)}")
+                # The message can quote what a remote server sent; keep it on one line.
+                message = ''.join(c if c.isprintable() else ' ' for c in str(e))
+                self.log.error(f"Error   : {module_name} module call failed: {message}")
             return None
         finally:
             if spec and spec.name in sys.modules:

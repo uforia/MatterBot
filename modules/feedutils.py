@@ -25,6 +25,15 @@ FeedResult = namedtuple('FeedResult', ['items', 'errors'])
 UNKNOWN_SOURCE = '<unknown source>'
 
 
+# C0/C1 controls and the Unicode line separators.
+_CONTROL_RX = re.compile('[\x00-\x1f\x7f-\x9f\u2028\u2029]+')
+
+
+def one_line(text):
+    """str(text) with control characters blanked, so it cannot break out of a log line."""
+    return _CONTROL_RX.sub(' ', str(text))
+
+
 def normalise_errors(errors):
     """Coerce a module's `errors` into a list of (source, message) string pairs.
 
@@ -50,7 +59,9 @@ def normalise_errors(errors):
             source, message = UNKNOWN_SOURCE, ', '.join(str(part) for part in entry)
         else:
             source, message = UNKNOWN_SOURCE, entry
-        normalised.append((str(source), str(message)))
+        # Both halves can carry text a remote server chose (an exception
+        # message quoting a header) and both are written to the log.
+        normalised.append((one_line(source), one_line(message)))
     return normalised
 
 
@@ -109,7 +120,9 @@ def fetch_failure(feed):
     cause = feed.get('bozo_exception')
     if cause is None:
         return "response is not a feed"
-    return f"{type(cause).__name__}: {cause}"[:_MAX_REASON]
+    # Built from what the server sent (a Content-Type value, a redirect
+    # target), so a line break in it would let a feed server write log lines.
+    return one_line(f"{type(cause).__name__}: {cause}")[:_MAX_REASON]
 
 
 def parse(source, **kwargs):
