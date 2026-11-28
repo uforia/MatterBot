@@ -1639,7 +1639,12 @@ class AIAnalyst(object):
         text = highlight_indicators(text)
         body = text
         if sources:
-            queried = ', '.join(f'{name}({query}) → {status}' for name, query, status in sources)
+            # The indicator in a code span, like those in the answer. `query` is the
+            # model's own argument; one with a backtick is refused before it runs,
+            # but should that change, it still must not close the span.
+            queried = ', '.join(
+                f"{name}(`{str(query).replace('`', '')}`) → {status}"
+                for name, query, status in sources)
             body = f'{text}\n\n_Queried: {queried}_'
         await self._post_text(ctx, body, calls_this_turn)
         if state.mode != 'full':
