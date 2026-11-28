@@ -170,7 +170,13 @@ class MattermostManager(object):
                 # Entries restored from the bindmap carry whatever the version
                 # that saved them knew; what the code declares wins.
                 self.commands[module_name].update(cmdutils.declared(process))
-        self.binds = sorted(list(set(self.binds)))
+        stale = cmdutils.drop_unloaded(self.commands)
+        if stale:
+            log.warning(f"Dropped {len(stale)} saved bindmap entr{'y' if len(stale) == 1 else 'ies'} "
+                        f"with no loadable command module: {', '.join(stale)}")
+        # Rebuilt from what is loaded: the saved bindmap's binds include those of
+        # the dropped entries.
+        self.binds = sorted({bind for entry in self.commands.values() for bind in entry['binds']})
 
         # Optional AI analyst. Absent or disabled config => self.ai stays None, the
         # @ai bind is never registered, and every path above is untouched.
@@ -317,10 +323,8 @@ class MattermostManager(object):
 
     async def update_bindmap(self):
         try:
-            self.bindmap = copy.deepcopy(self.commands)
-            for module in self.bindmap:
-                del self.bindmap[module]['help']
-                del self.bindmap[module]['process']
+            from commands import cmdutils
+            self.bindmap = cmdutils.bindmap_entries(self.commands)
             with open(options.Matterbot['bindmap'],'w') as f:
                 json.dump(self.bindmap,f)
         except Exception:
