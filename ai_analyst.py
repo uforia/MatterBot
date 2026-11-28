@@ -324,6 +324,63 @@ def _signals_intent(original_token, candidate):
     return bool(_LABEL.match(original_token.strip(_STRIP)))
 
 
+# Left exactly as written: fenced blocks (an unclosed fence runs to the end) and
+# inline code spans.
+_CODE_RE = re.compile(r'```.*?(?:```|\Z)|`[^`\n]*`', re.S)
+_WORD_RE = re.compile(r'\S+')
+
+
+def highlight_indicators(text):
+    """Put every indicator in the model's prose in a code span.
+
+    The answer reads flat otherwise, and a code span is also never turned into
+    a link, so a malicious domain or URL in the answer is not one click away.
+    Existing code is untouched, as is any word with a backtick or a markdown
+    link in it. A domain-shaped word must pass the same plausibility gate as
+    extract_indicators(), so "report.doc" stays prose. Defanged indicators keep
+    their defanged form.
+    """
+    if not text:
+        return text
+    out, pos = [], 0
+    for match in _CODE_RE.finditer(text):
+        out.append(_WORD_RE.sub(_highlight_word, text[pos:match.start()]))
+        out.append(match.group(0))
+        pos = match.end()
+    out.append(_WORD_RE.sub(_highlight_word, text[pos:]))
+    return ''.join(out)
+
+
+_HOST_PORT_RE = re.compile(r'^(.+):(\d{1,5})$')
+
+
+def _is_highlightable(core):
+    value, indicator_type = cmdutils.classify(core)
+    if not indicator_type:
+        return False
+    return not (indicator_type == cmdutils.DOMAIN and not _signals_intent(core, core)
+                and not _is_plausible_tld(value.rsplit('.', 1)[-1]))
+
+
+def _highlight_word(match):
+    word = match.group(0)
+    if '`' in word or '](' in word:
+        return word
+    core = word.strip(_STRIP)
+    if not core:
+        return word
+    if '=' in core and not core.lower().startswith(_SCHEMES):
+        # key=value ("answer=8.8.8.8"): only the value is the indicator.
+        core = core.rsplit('=', 1)[1].strip(_STRIP)
+        if not core:
+            return word
+    host_port = _HOST_PORT_RE.match(core)
+    if not _is_highlightable(core) and not (host_port and _is_highlightable(host_port.group(1))):
+        return word
+    start = word.rindex(core)
+    return f'{word[:start]}`{core}`{word[start + len(core):]}'
+
+
 def _candidates(token):
     """Every string worth handing to cmdutils.classify() for one prose token.
 
@@ -1542,7 +1599,8 @@ class AIAnalyst(object):
 
     async def _post_progress_text(self, ctx, text):
         """Relay the model's own narration of what it is doing, mid-turn."""
-        await self.post(ctx['chanid'], text, ctx['rootid'], {PROP_KEY: PROP_PROGRESS})
+        await self.post(ctx['chanid'], highlight_indicators(text), ctx['rootid'],
+                        {PROP_KEY: PROP_PROGRESS})
 
     async def _post_progress(self, ctx, tool_calls):
         # One entry per indicator, with the sources asked about it: four lookups
@@ -1578,6 +1636,7 @@ class AIAnalyst(object):
 
     async def _post_answer(self, ctx, text, sources, evidence, state, calls_this_turn):
         """Narrative first, then (in `full` mode) the raw tables as tagged evidence."""
+        text = highlight_indicators(text)
         body = text
         if sources:
             queried = ', '.join(f'{name}({query}) → {status}' for name, query, status in sources)

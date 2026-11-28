@@ -2411,3 +2411,71 @@ class HackertargetNoticeTests(unittest.TestCase):
         for text, status in cases.items():
             with self.subTest(text=text[:40]):
                 self.assertEqual(ai_analyst._result_status(text), status)
+
+
+class HighlightIndicatorTests(unittest.TestCase):
+    """Indicators in the answer go in code spans; nothing else changes."""
+
+    def h(self, text):
+        return ai_analyst.highlight_indicators(text)
+
+    def test_each_indicator_type(self):
+        cases = {
+            '45.61.144.206 is a C2.': '`45.61.144.206` is a C2.',
+            'resolves to brandnewday.nl, per DNS': 'resolves to `brandnewday.nl`, per DNS',
+            'netblock 45.61.144.0/24.': 'netblock `45.61.144.0/24`.',
+            'see https://evil.example.com/a?b=1 now': 'see `https://evil.example.com/a?b=1` now',
+            'hash d41d8cd98f00b204e9800998ecf8427e': 'hash `d41d8cd98f00b204e9800998ecf8427e`',
+            'v6 2606:4700:10::6814:179a here': 'v6 `2606:4700:10::6814:179a` here',
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.h(text), expected)
+
+    def test_a_port_or_a_key_stays_with_or_outside_the_span(self):
+        self.assertEqual(self.h('C2 at 45.61.144.206:443 and evil.example.com:8080.'),
+                         'C2 at `45.61.144.206:443` and `evil.example.com:8080`.')
+        self.assertEqual(self.h('index=dns answer=45.61.144.206,'),
+                         'index=dns answer=`45.61.144.206`,')
+
+    def test_markdown_around_an_indicator_is_kept(self):
+        self.assertEqual(self.h('**1.1.1.1** — Cloudflare.'), '**`1.1.1.1`** — Cloudflare.')
+        self.assertEqual(self.h('- (evil.example.com):'), '- (`evil.example.com`):')
+
+    def test_defanged_indicators_keep_their_form(self):
+        self.assertEqual(self.h('C2 at 8[.]8[.]8[.]8 and hxxps://bad[.]com/x'),
+                         'C2 at `8[.]8[.]8[.]8` and `hxxps://bad[.]com/x`')
+
+    def test_existing_code_is_untouched(self):
+        for text in ('already `1.1.1.1` here',
+                     'query:\n```\nindex=* dest="45.61.144.206"\n```\ndone',
+                     'unclosed ```\n8.8.8.8 stays'):
+            with self.subTest(text=text[:20]):
+                self.assertEqual(self.h(text), text)
+
+    def test_prose_is_untouched(self):
+        for text in ('Open report.doc and node.js docs, e.g. tomorrow.',
+                     'The score is 0% across 143 reports, AS13335.',
+                     '[link](https://example.com) stays a link',
+                     ''):
+            with self.subTest(text=text[:20]):
+                self.assertEqual(self.h(text), text)
+
+    def test_highlighted_text_still_yields_its_indicators(self):
+        # Replies are reconstructed into later turns; extraction must still see them.
+        text = 'Pivot to `evil.example.com` and `8.8.8.8`.'
+        self.assertEqual(set(ai_analyst.extract_indicators(text)), {'evil.example.com', '8.8.8.8'})
+
+
+class HighlightPostingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_answer_and_progress_text_are_highlighted(self):
+        poster = StubPoster()
+        llm = FakeLLM([{'content': 'Checking evil.example.com.',
+                        'tool_calls': [{'id': 'c1', 'name': 'crtsh',
+                                        'arguments': {'query': 'evil.example.com'}}],
+                        'raw_message': {'role': 'assistant'}},
+                       _answer('evil.example.com has certificates.')])
+        await _handle(_analyst(llm, poster=poster), '@ai check evil.example.com')
+        texts = [p['text'] for p in poster.posts]
+        self.assertIn('Checking `evil.example.com`.', texts)
+        self.assertTrue(_reply_post(poster)['text'].startswith('`evil.example.com` has certificates.'))
