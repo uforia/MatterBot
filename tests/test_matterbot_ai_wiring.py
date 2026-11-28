@@ -153,3 +153,9 @@ class PackagingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AiRegistryTests(unittest.TestCase):
+    def test_ai_types_override_dispatch_types(self):
+        source = ast.get_source_segment(MATTERBOT.read_text(), _method("_ai_registry"))
+        self.assertIn("entry.get('ai_accepts') or entry.get('accepts')", source)

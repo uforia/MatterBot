@@ -916,7 +916,9 @@ class MattermostManager(object):
         return {
             name: {
                 'binds': entry.get('binds'),
-                'accepts': entry.get('accepts'),
+                # A module whose first word is a subcommand declares its AI
+                # types separately (cmdutils.ai_accepts); dispatch never sees them.
+                'accepts': entry.get('ai_accepts') or entry.get('accepts'),
                 'help': entry.get('help'),
                 'aitool': entry.get('aitool'),
             }

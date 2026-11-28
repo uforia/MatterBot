@@ -9,6 +9,7 @@ from importlib import import_module
 from types import SimpleNamespace
 from pathlib import Path
 import logging
+from commands import cmdutils
 
 log = logging.getLogger('MatterBot')
 _pkg = __package__ or Path(__file__).parent.name
@@ -82,6 +83,14 @@ SUBCOMMANDS = {
 # Hackertarget surfaces failure conditions as plain-text bodies that begin
 # with one of these prefixes. We use them to switch from "render as data"
 # to "render as error".
+# A bare indicator, with no subcommand: what the AI analyst sends, and a
+# shortcut for people. Only keyless, passive lookups -- never mtr, which sends
+# a trace to the target.
+BARE_INDICATOR_SUBCOMMANDS = {
+    cmdutils.DOMAIN: 'dns',
+    cmdutils.IP: 'asn',
+}
+
 ERROR_PREFIXES = (
     'error',
     'API count exceeded',
@@ -102,27 +111,31 @@ def _looks_like_error(body):
 def _usage():
     cmds = ', '.join(f"`{k}`" for k in SUBCOMMANDS)
     return (
-        "Usage: `@hackertarget <subcommand> <target>`\n"
+        "Usage: `@hackertarget <subcommand> <target>`, or `@hackertarget <domain|IP>`\n"
         f"Subcommands: {cmds}\n"
         "Example: `@hackertarget subdomains paypal.com`"
     )
 
 
+@cmdutils.ai_accepts(cmdutils.DOMAIN, cmdutils.IP)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:
         return {'messages': [{'text': _usage()}]}
 
     sub = params[0].lower().strip()
-    if sub not in SUBCOMMANDS:
-        # Silent no-op rather than rejection — the operator may have meant a
-        # different module. Usage hint only fires when params is empty.
-        return {'messages': messages}
-
-    if len(params) < 2:
-        return {'messages': [{'text': f"Usage: `@hackertarget {sub} <target>` ({SUBCOMMANDS[sub]['label']})"}]}
-
-    target = params[1]
+    if sub in SUBCOMMANDS:
+        if len(params) < 2:
+            return {'messages': [{'text': f"Usage: `@hackertarget {sub} <target>` ({SUBCOMMANDS[sub]['label']})"}]}
+        target = params[1]
+    else:
+        target = params[0]
+        sub = BARE_INDICATOR_SUBCOMMANDS.get(cmdutils.classify(target)[1])
+        if not sub:
+            # Silent no-op rather than rejection — the operator may have meant a
+            # different module. Usage hint only fires when params is empty.
+            return {'messages': messages}
     cfg = SUBCOMMANDS[sub]
     normalized = cfg['validator'](target)
     if not normalized:
@@ -134,7 +147,9 @@ def process(command, channel, username, params, files, conn):
     max_lines = int(getattr(settings, 'MAX_LINES', 60))
     max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
-    url = base + cfg['endpoint']
+    # The API answers `/<endpoint>` with a 308 to `/<endpoint>/`, and redirects
+    # are not followed, so without the slash every lookup failed.
+    url = base + cfg['endpoint'] + '/'
     headers = {
         'Accept': settings.CONTENTTYPE,
         'User-Agent': 'MatterBot Hackertarget module',
