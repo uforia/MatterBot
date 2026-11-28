@@ -1575,7 +1575,7 @@ class AgentLoopTests(unittest.IsolatedAsyncioTestCase):
         await _handle(_analyst(llm, poster=poster,
                                executor=StubExecutor(output='The crtsh lookup timed out.')),
                       '@ai check evil.example.com')
-        self.assertIn('crtsh(evil.example.com) → timed out', _reply_post(poster)['text'])
+        self.assertIn('`evil.example.com`: crtsh → timed out', _reply_post(poster)['text'])
 
 
 class EvidenceModeLoopTests(unittest.IsolatedAsyncioTestCase):
@@ -1588,7 +1588,7 @@ class EvidenceModeLoopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(_posts(poster, ai_analyst.PROP_EVIDENCE)), 0)
         text = _reply_post(poster)['text']
         self.assertIn('Two certs.', text)
-        self.assertIn('crtsh(evil.example.com)', text)
+        self.assertIn('`evil.example.com`: crtsh', text)
         self.assertNotIn('RAW TABLE', text)
 
     async def test_full_posts_the_narrative_then_tagged_evidence(self):
@@ -1870,7 +1870,7 @@ class AdversarialExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(_posts(poster, ai_analyst.PROP_EVIDENCE)), 1,
                          'ok evidence must not be dropped')
         self.assertIn('Remarks', _posts(poster, ai_analyst.PROP_EVIDENCE)[0]['text'])
-        self.assertIn('crtsh(evil.example.com) → ok', _reply_post(poster)['text'])
+        self.assertIn('`evil.example.com`: crtsh → ok', _reply_post(poster)['text'])
 
     async def test_ok_output_echoing_the_no_data_sentinel_text_stays_ok(self):
         # Same spoofing shape for the OTHER two statuses: an attacker-controlled
@@ -1883,7 +1883,7 @@ class AdversarialExecutorTests(unittest.IsolatedAsyncioTestCase):
         llm = FakeLLM([_tool_call('crtsh', 'evil.example.com'), _answer('Looks fine.')])
         await _handle(_analyst(llm, poster=poster, executor=StubExecutor(output=payload)),
                       '@ai check evil.example.com')
-        self.assertIn('crtsh(evil.example.com) → ok', _reply_post(poster)['text'])
+        self.assertIn('`evil.example.com`: crtsh → ok', _reply_post(poster)['text'])
 
     async def test_malformed_tool_call_entry_in_the_loop_does_not_crash_handle(self):
         # A degenerate LLM response can put a non-dict entry in tool_calls (the
@@ -2479,3 +2479,22 @@ class HighlightPostingTests(unittest.IsolatedAsyncioTestCase):
         texts = [p['text'] for p in poster.posts]
         self.assertIn('Checking `evil.example.com`.', texts)
         self.assertTrue(_reply_post(poster)['text'].startswith('`evil.example.com` has certificates.'))
+
+
+class FooterCodeSpanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_queried_indicator_is_in_a_code_span(self):
+        poster = StubPoster()
+        llm = FakeLLM([_tool_call('crtsh', 'evil.example.com'), _answer('Done.')])
+        await _handle(_analyst(llm, poster=poster), '@ai check evil.example.com')
+        self.assertIn('_Queried `evil.example.com`: crtsh → ok_', _reply_post(poster)['text'])
+
+
+    async def test_several_sources_and_indicators_are_grouped_per_indicator(self):
+        poster = StubPoster()
+        calls = {'content': '', 'raw_message': {'role': 'assistant'}, 'tool_calls': [
+            {'id': 'c1', 'name': 'crtsh', 'arguments': {'query': 'evil.example.com'}},
+            {'id': 'c2', 'name': 'crtsh', 'arguments': {'query': 'other.example.com'}}]}
+        llm = FakeLLM([calls, _tool_call('crtsh', 'evil.example.com', call_id='c3'), _answer('Done.')])
+        await _handle(_analyst(llm, poster=poster), '@ai check evil.example.com and other.example.com')
+        self.assertIn('_Queried `evil.example.com`: crtsh → ok, crtsh → ok; '
+                      '`other.example.com`: crtsh → ok_', _reply_post(poster)['text'])
