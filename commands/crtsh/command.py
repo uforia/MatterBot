@@ -57,7 +57,7 @@ def process(command, channel, username, params, files, conn):
             response = requests.get(api_url, headers=headers, timeout=(10, 30))
             response.raise_for_status()  # Ensure we raise an error for bad status codes
             json_response = response.json()
-            if len(json_response):
+            if isinstance(json_response, list) and len(json_response):
                 table_message = ""
                 unique_common_names = set()
                 # Create the header of the table
@@ -67,7 +67,10 @@ def process(command, channel, username, params, files, conn):
                 table_message += "|||| |\n"
                 # Iterate through entries in the JSON response
                 length = 0
-                for entry in sorted(json_response, key=lambda x: x['entry_timestamp'], reverse=True):
+                # crt.sh does not always send every field: an entry without
+                # `entry_timestamp` used to raise KeyError and lose the whole result.
+                entries = [entry for entry in json_response if isinstance(entry, dict)]
+                for entry in sorted(entries, key=lambda x: x.get('entry_timestamp') or '', reverse=True):
                     common_name = entry.get('common_name')
                     if common_name and common_name not in unique_common_names:
                         unique_common_names.add(common_name)
