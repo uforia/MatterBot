@@ -18,6 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MATTERBOT = ROOT / "matterbot.py"
+# The loader and the runner moved out of matterbot.py so they can be imported
+# and tested for real: see tests/test_matterbot_core.py.
+CORE = ROOT / "matterbot_core.py"
 
 
 def _tree():
@@ -89,13 +92,14 @@ class RunModuleTests(unittest.TestCase):
 
 class AIWiringTests(unittest.TestCase):
     def test_aitool_is_read_off_the_handler(self):
-        source = MATTERBOT.read_text()
+        source = CORE.read_text()
         self.assertIn("'aitool'", source,
                       "the command registry must carry an 'aitool' key")
         self.assertIn("'aitool', False", source,
                       "the AI opt-in must be read off process() (@cmdutils.aitool) "
                       "and default to False, so an undecorated module is never "
                       "offered to the model")
+        self.assertNotIn("settings.AITOOL", MATTERBOT.read_text())
         self.assertNotIn(
             "settings.AITOOL", source,
             "the AI opt-in must NOT be readable from defaults.py/settings.py: a "
@@ -145,6 +149,14 @@ class PackagingTests(unittest.TestCase):
             "ai_analyst.py would be silently dropped on install",
         )
 
+    def test_matterbot_core_is_shipped_as_a_py_module(self):
+        pyproject = (ROOT / "pyproject.toml").read_text()
+        self.assertIn(
+            '"matterbot_core"', pyproject,
+            "matterbot.py and ai_analyst.py both import matterbot_core, so an "
+            "install without it cannot start",
+        )
+
     def test_python_floor_matches_reality(self):
         # main already calls asyncio.timeout (3.11+), so >=3.9 is a lie today.
         pyproject = (ROOT / "pyproject.toml").read_text()
@@ -156,6 +168,12 @@ if __name__ == "__main__":
 
 
 class AiRegistryTests(unittest.TestCase):
-    def test_ai_types_override_dispatch_types(self):
+    def test_the_registry_shape_is_delegated_to_the_core(self):
+        # The behaviour itself (AI types override dispatch types) is tested for
+        # real in tests/test_matterbot_core.py.
         source = ast.get_source_segment(MATTERBOT.read_text(), _method("_ai_registry"))
-        self.assertIn("entry.get('ai_accepts') or entry.get('accepts')", source)
+        self.assertIn("matterbot_core.tool_registry(self.commands)", source)
+
+    def test_the_ai_tool_runner_is_delegated_to_the_core(self):
+        source = ast.get_source_segment(MATTERBOT.read_text(), _method("_ai_run_tool"))
+        self.assertIn("self._runner.run_text(", source)

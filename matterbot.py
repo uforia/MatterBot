@@ -2,21 +2,17 @@
 
 import ast
 import asyncio
-import concurrent.futures
 import copy
-import fnmatch
-import importlib.util
 import json
 import logging
-import os
 import pathlib
-from pathlib import Path
 import re
-import sys
 import time
 import traceback
 import configargparse
 from mattermostdriver import Driver
+
+import matterbot_core
 
 
 class TokenAuth():
@@ -31,11 +27,9 @@ class MattermostManager(object):
         # the asyncio event loop. See call_module(). Worker count is
         # configurable via Matterbot.command_workers — set to 1 if a module
         # turns out not to be thread-safe; raise for more parallelism.
-        self._command_executor_workers = options.Matterbot.get('command_workers', 8)
-        self._command_timeout = options.Matterbot.get('command_timeout', 30)
-        self._command_executor = concurrent.futures.ThreadPoolExecutor(
-            max_workers=self._command_executor_workers,
-            thread_name_prefix='mb-cmd',
+        self._runner = matterbot_core.CommandRunner(
+            workers=options.Matterbot.get('command_workers', 8),
+            timeout=options.Matterbot.get('command_timeout', 30),
         )
         # Maximum number of in-flight module dispatches per user. Prevents a
         # single user from saturating the bot (or the command thread-pool)
@@ -73,23 +67,6 @@ class MattermostManager(object):
         self.my_id = self.me['id']
         self.my_team_name = options.Matterbot['teamname']
         self.my_team_id = self.mmDriver.teams.get_team_by_name(self.my_team_name)['id']
-        # Load an existing module channel binding map if present
-        modulepath = str(Path(options.Modules['commanddir']).expanduser().resolve())
-        # Put the PARENT of the command directory on sys.path so modules can
-        # be imported as `<dirname>.<command>.command` — the fully-qualified
-        # dotted path avoids name collisions with installed PyPI packages
-        # that share a directory name. Concrete case: `dfir-unfurl[all]`
-        # installs a top-level `unfurl` package; `commands/unfurl/` would
-        # otherwise resolve `import unfurl.command` against the installed
-        # distribution and fail because it has no `command` submodule. Same
-        # collision shape applies to commands/holehe/ vs the holehe pkg.
-        _mp = Path(modulepath)
-        _pkg_prefix = _mp.name
-        if str(_mp.parent) not in sys.path:
-            sys.path.insert(0, str(_mp.parent))
-        # Keep the legacy commands-on-sys.path entry — some modules may rely
-        # on it for sibling imports.
-        sys.path.append(modulepath)
         self.commands = {}
         self.binds = []
         self.channelmapping = {'idtoname': {}, 'nametoid': {}}
@@ -97,86 +74,23 @@ class MattermostManager(object):
         self.feedmap = self.load_feedmap()
         self.bindmap = self.load_bindmap()
         self.welcome_channel_members = self.start_welcome_channel()
-        # Load any new modules
-        from commands import cmdutils  # commands/ is a namespace package on sys.path by now
-        for root, dirs, files in os.walk(modulepath):
-            for module in fnmatch.filter(files, "command.py"):
-                module_name = root.split('/')[-1].lower()
-                module = importlib.import_module(f"{_pkg_prefix}.{module_name}.command")
-                if module_name not in self.commands:
-                    module.settings.BINDS = None
-                    module.settings.CHANS = None
-                    defaults = importlib.import_module(f"{_pkg_prefix}.{module_name}.defaults")
-                    if hasattr(defaults, 'BINDS'):
-                        module.settings.BINDS = defaults.BINDS
-                    if hasattr(defaults, 'CHANS'):
-                        module.settings.CHANS = defaults.CHANS
-                    if 'settings.py' in files:
-                        overridesettings = importlib.import_module(f"{_pkg_prefix}.{module_name}.settings")
-                        if hasattr(overridesettings, 'BINDS'):
-                            module.settings.BINDS = overridesettings.BINDS
-                        if hasattr(overridesettings, 'CHANS'):
-                            module.settings.CHANS = overridesettings.CHANS
-                    if not isinstance(module.settings.BINDS, list) or not isinstance(module.settings.CHANS, list):
-                        log.error(f"Skipping command module {module_name}: BINDS and CHANS must both be lists")
-                        continue
-                    # The (optional) indicator-type filter is declared on the
-                    # command's process() via @cmdutils.handles(...) -- on the
-                    # handler, so it can't drift from what the code looks up.
-                    # Absent or unusable -> "accepts anything" (cmdutils.accepts).
-                    declared = getattr(getattr(module, 'process', None), 'accepts', None)
-                    # The AI opt-in is declared the same way, with @cmdutils.aitool
-                    # on process(), and for the same reason: "this lookup is safe to
-                    # hand to a model" is a claim about what the code does, so it
-                    # belongs against the code and not in a config file. Default off
-                    # -- a new, paid or free-text module is never silently reachable
-                    # by a model. An operator narrows further, but only downwards,
-                    # via AI.modules / AI.blocked_modules.
-                    aitool = getattr(getattr(module, 'process', None), 'aitool', False)
-                    self.commands[module_name] = {
-                        'binds': module.settings.BINDS,
-                        'chans': module.settings.CHANS,
-                        'accepts': cmdutils.normalise_accepts(declared),
-                        'aitool': bool(aitool),
-                    }
-                    self.binds.extend(module.settings.BINDS)
+        # Load any new modules. The loader lives in matterbot_core so that it
+        # can be used, and tested, without a Mattermost connection.
+        commanddir = options.Modules['commanddir']
+        matterbot_core.discover_commands(commanddir, self.commands)
         try:
             with open(options.Matterbot['bindmap'],'w') as f:
                 json.dump(self.commands,f)
         except Exception:
             log.exception("An error occurred writing the bindmap file: %s" % (options.Matterbot['bindmap'],))
         # Resolve function calls and update the module help
-        for root, dirs, files in os.walk(modulepath):
-            for module in fnmatch.filter(files, "command.py"):
-                module_name = root.split('/')[-1].lower()
-                if module_name not in self.commands:
-                    continue
-                module = importlib.import_module(f"{_pkg_prefix}.{module_name}.command")
-                defaults = importlib.import_module(f"{_pkg_prefix}.{module_name}.defaults")
-                HELP = {'DEFAULT': {'desc': 'No help available.'}}
-                if hasattr(defaults, 'HELP'):
-                    HELP = defaults.HELP
-                if 'settings.py' in files:
-                    overridesettings = importlib.import_module(f"{_pkg_prefix}.{module_name}.settings")
-                    if hasattr(overridesettings, 'HELP'):
-                        HELP = overridesettings.HELP
-                process = getattr(module, 'process', None)
-                if not callable(process):
-                    log.error(f"Skipping command module {module_name}: process is missing or not callable")
-                    del self.commands[module_name]
-                    continue
-                self.commands[module_name]['process'] = process
-                self.commands[module_name]['help'] = HELP
-                # Entries restored from the bindmap carry whatever the version
-                # that saved them knew; what the code declares wins.
-                self.commands[module_name].update(cmdutils.declared(process))
-        stale = cmdutils.drop_unloaded(self.commands)
+        stale = matterbot_core.resolve_commands(commanddir, self.commands)
         if stale:
             log.warning(f"Dropped {len(stale)} saved bindmap entr{'y' if len(stale) == 1 else 'ies'} "
                         f"with no loadable command module: {', '.join(stale)}")
         # Rebuilt from what is loaded: the saved bindmap's binds include those of
         # the dropped entries.
-        self.binds = sorted({bind for entry in self.commands.values() for bind in entry['binds']})
+        self.binds = matterbot_core.binds_of(self.commands)
 
         # Optional AI analyst. Absent or disabled config => self.ai stays None, the
         # @ai bind is never registered, and every path above is untouched.
@@ -220,15 +134,6 @@ class MattermostManager(object):
             if not ai_modules:
                 log.warning("AI analyst has no modules it can call: no loaded command module "
                             "is marked @cmdutils.aitool")
-
-    def _recycle_command_executor(self):
-        old_executor = self._command_executor
-        self._command_executor = concurrent.futures.ThreadPoolExecutor(
-            max_workers=self._command_executor_workers,
-            thread_name_prefix='mb-cmd',
-        )
-        old_executor.shutdown(wait=False, cancel_futures=True)
-        log.warning("Recycled command executor after a command timeout")
 
     def run_forever(self):
         """Drive the Mattermost websocket, reconnecting on disconnect with
@@ -363,7 +268,7 @@ class MattermostManager(object):
                             from welcome.welcome import on_join as _welcome_on_join
                             loop = asyncio.get_running_loop()
                             loop.run_in_executor(
-                                self._command_executor,
+                                self._runner.executor,
                                 _welcome_on_join,
                                 self.mmDriver, self.my_id, join_user_id, join_channel_id,
                             )
@@ -897,9 +802,7 @@ class MattermostManager(object):
         runner means both share the thread pool, and a module never has to know
         which one invoked it.
         """
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(
-            self._command_executor,
+        return await self._runner.run(
             self.commands[module]['process'],
             command, channame, username, params, files, conn,
         )
@@ -913,45 +816,24 @@ class MattermostManager(object):
 
     def _ai_registry(self):
         """The command registry, in the shape ai_analyst.build_tool_definitions wants."""
-        return {
-            name: {
-                'binds': entry.get('binds'),
-                # A module whose first word is a subcommand declares its AI
-                # types separately (cmdutils.ai_accepts); dispatch never sees them.
-                'accepts': entry.get('ai_accepts') or entry.get('accepts'),
-                'help': entry.get('help'),
-                'aitool': entry.get('aitool'),
-            }
-            for name, entry in self.commands.items()
-        }
+        return matterbot_core.tool_registry(self.commands)
 
     async def _ai_run_tool(self, module, command, channame, username, params):
         """Run one module for the AI and return its text. Never raises, never leaks.
 
-        The result is fed into the model's context and, in `full` mode, posted. An
-        exception string can carry a key-bearing URL (#285), so it goes to the log
-        and nowhere else. ai_analyst.sanitize_tool_output() redacts what we DO
-        return -- including on the success path, which #286 does not cover.
+        The result is fed into the model's context and, in `full` mode, posted.
+        The timeout, the error handling and the reason neither may leak are in
+        matterbot_core.CommandRunner.run_text().
         """
-        try:
-            async with asyncio.timeout(self._command_timeout):
-                result = await self.run_module(
-                    module, command, channame, username, params, [], self.mmDriver)
-        except asyncio.TimeoutError:
-            self._recycle_command_executor()
-            log.warning(f"ai: module {module} timed out for user={username}")
-            return f"The {module} lookup timed out."
-        except Exception:
-            log.exception(f"ai: module {module} raised")
-            return f"The {module} lookup failed with an internal error."
-        texts = [m['text'] for m in (result or {}).get('messages', []) if m.get('text')]
-        return '\n\n'.join(texts)
+        return await self._runner.run_text(
+            module, self.commands[module]['process'],
+            command, channame, username, params, conn=self.mmDriver)
 
     async def _ai_get_thread(self, rootid, exclude_post_id=None):
         """The thread, oldest-first, minus the post being answered."""
         loop = asyncio.get_running_loop()
         thread = await loop.run_in_executor(
-            self._command_executor, self.mmDriver.posts.get_thread, rootid)
+            self._runner.executor, self.mmDriver.posts.get_thread, rootid)
         # Ordering/filtering lives in ai_analyst so it is testable.
         return ai_analyst.normalise_thread(thread, exclude_post_id)
 
@@ -1004,7 +886,7 @@ class MattermostManager(object):
                 from welcome.welcome import on_join as _welcome_on_join
                 loop = asyncio.get_running_loop()
                 loop.run_in_executor(
-                    self._command_executor,
+                    self._runner.executor,
                     _welcome_on_join,
                     self.mmDriver, self.my_id,
                     post.get('user_id'), post.get('channel_id'),
@@ -1031,7 +913,7 @@ class MattermostManager(object):
                 from watch.command import scan_message as _watch_scan
                 loop = asyncio.get_running_loop()
                 loop.run_in_executor(
-                    self._command_executor,
+                    self._runner.executor,
                     _watch_scan,
                     self.mmDriver, self.my_id,
                     userid, chanid, channame, username,
@@ -1129,10 +1011,10 @@ class MattermostManager(object):
 
                             async def _run_module(module):
                                 try:
-                                    async with asyncio.timeout(self._command_timeout):
+                                    async with asyncio.timeout(self._runner.timeout):
                                         await self.call_module(module, command, channame, rootid, username, params, files, self.mmDriver)
                                 except asyncio.TimeoutError:
-                                    self._recycle_command_executor()
+                                    self._runner.recycle()
                                     log.warning(
                                         f"Command timed out: module={module} command={command} "
                                         f"user={username} channel={channame}"
