@@ -35,6 +35,9 @@ def process(command, channel, username, params, files, conn):
     if not params:
         return {'messages': [{'text': "No parameters provided. Type !help @hibp to see what to do"}]}
 
+    if len(params) < 2:
+        return {'messages': [{'text': "A search type and a value are needed. Type !help @hibp to see what to do"}]}
+
     param_searchtype = params[0]
     param_searchvalue = params[1]
 

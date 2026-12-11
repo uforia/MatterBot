@@ -53,7 +53,7 @@ def process(command, channel, username, params, files, conn):
                 if re.search(r"^(((?!\-))(xn\-\-)?[a-z0-9\-_]{0,61}[a-z0-9]{1,1}\.)*(xn\-\-)?([a-z0-9\-]{1,61}|[a-z0-9\-]{1,30})\.[a-z]{2,}(\/)?$", host):
                     session = requests.Session()
                     url = settings.APIURL['wayback']['url']+f"{query}"
-                    with session.get(url=url, headers=headers) as response:
+                    with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                         if response.status_code in (200,):
                             json_response = response.json()
                             if 'archived_snapshots' in json_response:
@@ -71,7 +71,7 @@ def process(command, channel, username, params, files, conn):
                                     message += f"| **Newest Snapshot Time** | `{timestamp}` |\n"
                                     message += f"| **Newest Snapshot Link** | [Wayback Machine]({url}) |\n"
                                     url = settings.APIURL['wayback']['cdx']+f"{query}"
-                                    with session.get(url=url, headers=headers) as response:
+                                    with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                                         if response.status_code in (200,):
                                             cdxlist = response.content.split(b'\n')
                                             snapshotcount = len(cdxlist)

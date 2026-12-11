@@ -76,7 +76,7 @@ def process(command, channel, username, params, files, conn):
             session = requests.Session()
             if querytype in 'exploit':
                 url = settings.APIURL['variot']['url']+f"exploit/{query.upper()}/"
-                with session.get(url=url, headers=headers) as response:
+                with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                     if response.status_code in (200,):
                         json_response = response.json()
                         exploitfields = collections.OrderedDict({
@@ -109,7 +109,7 @@ def process(command, channel, username, params, files, conn):
                         messages.append({'text': f"VARIoT exploit `{query}` not found!"})
             if querytype in 'vuln':
                 url = settings.APIURL['variot']['url']+f"vuln/{query.upper()}/"
-                with session.get(url=url, headers=headers) as response:
+                with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                     if response.status_code in (200,):
                         json_response = response.json()
                         try:
@@ -156,7 +156,7 @@ def process(command, channel, username, params, files, conn):
             if querytype in 'search':
                 # Ugly hacks around here, since VARIoT does not support searching from the API
                 url = settings.APIURL['variot']['url'].replace('/api','')+f"vulns/?free_text={'%20'.join(query)}"
-                with session.get(url=url, headers=headers) as response:
+                with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                     if response.status_code in (200,):
                         parsed_html = BeautifulSoup(response.content, features='lxml')
                         items = parsed_html.body.find_all('div', attrs={'class':'accordion-item'})

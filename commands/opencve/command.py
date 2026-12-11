@@ -81,7 +81,7 @@ def process(command, channel, username, params, files, conn):
                             while True:
                                 if len(severities):
                                     url += '&cvss=%s' % ','.join(severities)
-                                with session.get(url, headers=headers) as response:
+                                with session.get(url, headers=headers, timeout=(10, 30)) as response:
                                     if response.status_code == 200:
                                         json_response = response.json()
                                         for cve in json_response['results']:
@@ -92,7 +92,7 @@ def process(command, channel, username, params, files, conn):
                                             vector = None
                                             epss = "-"
                                             cveurl = settings.APIURL['opencve']['url']+'/cve/%s' % (id,)
-                                            with session.get(cveurl, headers=headers) as response:
+                                            with session.get(cveurl, headers=headers, timeout=(10, 30)) as response:
                                                 cvedetails = response.json()
                                                 cvss = 0.0
                                                 vector = 'N/A'
@@ -104,7 +104,7 @@ def process(command, channel, username, params, files, conn):
                                                             vector = cvssdata['data']['vector']
                                                             break
                                             epssurl = f"https://api.first.org/data/v1/epss?cve={id}"
-                                            with session.get(epssurl, headers=headers) as epssresponse:
+                                            with session.get(epssurl, headers=headers, timeout=(10, 30)) as epssresponse:
                                                 if epssresponse.status_code == 200:
                                                     epssdetails = epssresponse.json()
                                                     if 'status-code' in epssdetails:
@@ -136,7 +136,7 @@ def process(command, channel, username, params, files, conn):
                         url = settings.APIURL['opencve']['url']+'/cve/%s' % (cve,)
                         session = requests.Session()
                         session.auth = (settings.APIURL['opencve']['username'],settings.APIURL['opencve']['password'])
-                        with session.get(url, headers=headers) as response:
+                        with session.get(url, headers=headers, timeout=(10, 30)) as response:
                             if response.status_code == 200:
                                 cvedetails = response.json()
                                 cvss = 0.0
@@ -153,7 +153,7 @@ def process(command, channel, username, params, files, conn):
                                         if len(cvssdata['data']):
                                             cvss = cvssdata['data']['score']
                                             epssurl = f"https://api.first.org/data/v1/epss?cve={id}"
-                                            with session.get(epssurl, headers=headers) as epssresponse:
+                                            with session.get(epssurl, headers=headers, timeout=(10, 30)) as epssresponse:
                                                 if epssresponse.status_code == 200:
                                                     epssdetails = epssresponse.json()
                                                     if 'status-code' in epssdetails:
