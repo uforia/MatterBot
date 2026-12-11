@@ -204,8 +204,8 @@ def process(command, channel, username, params, files, conn):
                             messages.append({'text': message})
             else:
                 messages.append({'text': "An error occurred acquiring a Docspell auth token. Check your settings and try again."})
-        except Exception as e:
+        except Exception:
             log.exception("docspell module error")
-            messages.append({'text': "An error occurred accessing Docspell:`%s`\nError: %s" % (str(e))})
+            messages.append({'text': 'The Docspell request failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

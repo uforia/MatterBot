@@ -109,8 +109,8 @@ def process(command, channel, username, params, files, conn):
                                     message += ' | Payload: `%s` (%s)' % (filename, file_type)
                                     message += ' | Reference: [URLhaus ID %s](%s)' % (id, urlhaus_reference)
                             messages.append({'text': message.strip()})
-        except Exception as e:
+        except Exception:
             log.exception("urlhaus module error")
-            messages.append({'text': 'A Python error occurred searching URLhaus: %s' % (str(e))})
+            messages.append({'text': 'The URLhaus lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

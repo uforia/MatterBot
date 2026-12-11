@@ -2,6 +2,7 @@
 
 import collections
 import re
+import logging
 import requests
 import urllib.parse
 
@@ -30,6 +31,9 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+log = logging.getLogger('MatterBot')
+
 
 @cmdutils.handles(cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
@@ -92,7 +96,8 @@ def process(command, channel, username, params, files, conn):
                                     message += '|\n'
                                 message += '|\n\n'
                                 messages.append({'text': message})
-        except Exception as e:
-            messages.append({'text': "An error occurred querying the SSLMate Certificate Transparency API for `%s`:\nError: `%s`" % (params, str(e))})
+        except Exception:
+            log.exception("sslmate module error")
+            messages.append({'text': 'The SSLMate lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

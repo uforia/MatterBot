@@ -184,9 +184,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("zoomeye request failed")
-        return {'messages': [{'text': f"Zoomeye request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The Zoomeye lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'Zoomeye: authentication failed — check `key`.'}]}

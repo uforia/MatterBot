@@ -156,9 +156,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("chainabuse request failed")
-        return {'messages': [{'text': f"ChainAbuse request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The ChainAbuse lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'ChainAbuse: authentication failed — check API key.'}]}

@@ -347,8 +347,8 @@ def process(command, channel, username, params, files, conn):
                             return {'messages': [
                                 {'text': text}
                             ]}
-        except Exception as e:
+        except Exception:
             log.exception("virustotal module error")
             return {'messages': [
-                {'text': 'An error occurred searching VirusTotal: `%s`' % (str(e),)},
+                {'text': 'The VirusTotal lookup failed; see the bot log for details.'},
             ]}

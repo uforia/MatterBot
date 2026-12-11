@@ -179,8 +179,8 @@ def process(command, channel, username, params, files, conn):
                             messages.append({'text': text, 'uploads': [{'filename': 'euvd-'+querytype+'-'+datetime.datetime.now().strftime('%Y%m%dT%H%M%S')+'.csv', 'bytes': euvdcsv}]})
                         else:
                             messages.append({'text': text})
-    except Exception as e:
+    except Exception:
         log.exception("euvd module error")
-        messages.append({'text': 'An error occurred in the EUVD module:\nError: `%s`' % (str(e),)})
+        messages.append({'text': 'The EUVD lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

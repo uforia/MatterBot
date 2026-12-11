@@ -139,9 +139,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=True,    # filesec.io may serve the JSON from a CDN that redirects
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("filesec request failed")
-        return {'messages': [{'text': f"FileSec request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The FileSec lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 404:
         return {'messages': [{'text': f"FileSec: `.{ext}` is not tracked on filesec.io."}]}

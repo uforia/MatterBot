@@ -85,8 +85,8 @@ def process(command, channel, username, params, files, conn):
                     messages = [{'text': 'Tweetfeed search results exceeded the limit ('+str(count)+'/'+str(settings.LIMIT)+'). Raw JSON output:', 'uploads': [
                         {'filename': 'tweetfeed-'+params+'-'+datetime.datetime.now().strftime('%Y%m%dT%H%M%S')+'.json', 'bytes': response.content}
                     ]}]
-    except Exception as e:
+    except Exception:
         log.exception("tweetfeed module error")
-        messages.append({'text': 'A Python error occurred searching Tria.ge: %s' % (str(e))})
+        messages.append({'text': 'The Tweetfeed lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

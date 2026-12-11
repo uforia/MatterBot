@@ -354,8 +354,8 @@ def process(command, channel, username, params, files, conn):
                                 # Similarity rendering is unimplemented — same placeholder shape
                                 # as the timeline branch above. Do not print() the response body.
                                 messages.append({'text': 'GreyNoise similarity rendering is not yet implemented in this module.'})
-    except Exception as e:
+    except Exception:
         log.exception("greynoise module error")
-        messages.append({'text': 'A Python error occurred searching GreyNoise:\nError: `%s`' % (str(e),)})
+        messages.append({'text': 'The GreyNoise lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

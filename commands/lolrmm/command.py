@@ -111,8 +111,8 @@ def process(command, channel, username, params, files, conn):
                         message += f"\n| {result['Name']} | {result['Description']} | {result['Updated']} | [Link]({result['Details']}) |"
                     message += '\n\n'
                     messages.append({'text': message})
-    except Exception as e:
+    except Exception:
         log.exception("lolrmm module error")
-        messages.append({'text': 'An error occurred in LOLRMM:\nError: ' + str(e)})
+        messages.append({'text': 'The LOLRMM lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

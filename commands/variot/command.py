@@ -187,8 +187,8 @@ def process(command, channel, username, params, files, conn):
                             messages.append({'text': 'No VARIoT results found for: `%s`' % (' '.join(query),)})
                     else:
                         messages.append({'text': 'An error occurred searching VARIoT:\nError: `%s`' % (response.status_code,)})
-    except Exception as e:
+    except Exception:
         log.exception("variot module error")
-        messages.append({'text': 'An error occurred in the VARIoT module:\nError: `%s`' % (str(e),)})
+        messages.append({'text': 'The VARIoT lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

@@ -148,9 +148,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=True,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("malapi request failed")
-        return {'messages': [{'text': f"MalAPI request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The MalAPI lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 404:
         return {'messages': [{'text': f"MalAPI: `{api}` is not tracked on malapi.io."}]}

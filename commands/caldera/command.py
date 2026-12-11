@@ -306,9 +306,9 @@ def process(command, channel, username, params, files, conn):
             timeout=(10, 30),
             verify=verify_tls,
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("caldera request failed")
-        return {'messages': [{'text': f"Caldera request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The Caldera request failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'Caldera: authentication failed — check `key`.'}]}

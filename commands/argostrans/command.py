@@ -68,10 +68,10 @@ def process(command, channel, username, params, files, conn):
                         elif toLanCode not in allowedTo:
                             allowedTo.append(toLanCode)
                     
-            except requests.exceptions.RequestException as e:
+            except requests.exceptions.RequestException:
                 # Handle HTTP request errors
                 log.exception("argostrans module error")
-                messages.append({'text': f"An HTTP error occurred querying language packages:\nError: {str(e)}"})
+                messages.append({'text': 'The Argos Translate lookup failed; see the bot log for details.'})
             return table, allowedFrom, allowedTo
         
         allowedFrom = translationTable()[1]
@@ -116,9 +116,9 @@ def process(command, channel, username, params, files, conn):
         
         translateString(content, sourceLan, prefLan)
 
-    except Exception as e:
+    except Exception:
         # Catch other unexpected errors
         log.exception("argostrans module error")
-        messages.append({'text': f"An error occurred querying Argostranslate:\nError: {str(e)}"})
+        messages.append({'text': 'The Argos Translate lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

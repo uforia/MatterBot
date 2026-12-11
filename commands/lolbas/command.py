@@ -117,8 +117,8 @@ def process(command, channel, username, params, files, conn):
                             messages.append({'text': message, 'uploads': uploads})
                         else:
                             messages.append({'text': message})
-    except Exception as e:
+    except Exception:
         log.exception("lolbas module error")
-        messages.append({'text': 'An error occurred in LOLBAS:\nError: ' + str(e)})
+        messages.append({'text': 'The LOLBAS lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

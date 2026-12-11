@@ -182,11 +182,11 @@ def process(command, channel, username, params, files, conn):
                     }
                 ]
             }
-        except Exception as e:
+        except Exception:
             log.exception("ghunt module: subprocess failure")
             return {
                 "messages": [
-                    {"text": f"An error occurred in Ghunt:\nError: {str(e)}"}
+                    {"text": 'GHunt failed; see the bot log for details.'}
                 ]
             }
 

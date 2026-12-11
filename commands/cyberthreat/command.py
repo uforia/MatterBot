@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import logging
 from commands import cmdutils
 import re
 import tldextract
@@ -50,6 +51,9 @@ def _actors():
         except Exception:
             return {}
     return _actorlist
+
+
+log = logging.getLogger('MatterBot')
 
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL)
@@ -121,7 +125,8 @@ def process(command, channel, username, params, files, conn):
             #    return {'messages': [
             #        {'text': 'cyberthreat API searched for `%s` without result' % (params.strip(),)}
             #    ]}
-        except Exception as e:
+        except Exception:
+            log.exception("cyberthreat module error")
             return {'messages': [
-                {'text': 'An error occurred searching cyberthreat for `%s`:\nError: `%s`' % (params, e)},
+                {'text': 'The cyberthreat.nl lookup failed; see the bot log for details.'},
             ]}

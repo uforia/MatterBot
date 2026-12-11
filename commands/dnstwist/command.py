@@ -171,8 +171,8 @@ def process(command, channel, username, params, files, conn):
                 "Run `pip install dnstwist` and restart the bot."
             }
         )
-    except Exception as e:
+    except Exception:
         log.exception("dnstwist module error")
-        messages.append({"text": f"An error occurred in DNSTwist:\nError: {str(e)}"})
+        messages.append({"text": 'DNSTwist failed; see the bot log for details.'})
 
     return {"messages": messages}

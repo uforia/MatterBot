@@ -194,8 +194,8 @@ def process(command, channel, username, params, files, conn):
                                                     message += '\n| %s | `%s` |' % (singlefields[singlefield], entry[singlefield])
                                         message += '\n\n'
                                         messages.append({'text': message})
-    except Exception as e:
+    except Exception:
         log.exception("hybridanalysis module error")
-        messages.append({'text': 'A Python error occurred searching Hybrid-Analysis: %s' % (str(e))})
+        messages.append({'text': 'The Hybrid-Analysis lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

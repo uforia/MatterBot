@@ -230,9 +230,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("maltiverse request failed")
-        return {'messages': [{'text': f"Maltiverse request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The Maltiverse lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'Maltiverse: authentication failed — check the bearer token.'}]}

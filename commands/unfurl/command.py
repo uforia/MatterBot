@@ -98,10 +98,10 @@ def process(command, channel, username, params, files, conn):
                 "Run `pip install dfir-unfurl[all]` and restart the bot."
             }
         )
-    except Exception as e:
+    except Exception:
         log.exception("unfurl module error")
         messages.append(
-            {"text": f"An error occurred in Unfurl:\nError: {str(e)}"}
+            {"text": 'Unfurl failed; see the bot log for details.'}
         )
 
     return {"messages": messages}

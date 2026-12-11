@@ -467,8 +467,8 @@ def process(command, channel, username, params, files, conn):
                     messages.append({'text': message})
         else:
             messages.append({'text': f"RansomLook module does not understand type/query: {querytype}/{query}"})
-    except Exception as e:
+    except Exception:
         log.exception("ransomlook module error")
-        messages.append({'text': 'A Python error occurred searching the RansomLook API: `%s`' % (str(e))})
+        messages.append({'text': 'The RansomLook lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

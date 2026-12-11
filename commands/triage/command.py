@@ -298,8 +298,8 @@ def process(command, channel, username, params, files, conn):
                                     messages.append({'text': 'Tria.ge Malware Sample (DANGEROUS):', 'uploads': [
                                                         {'filename': 'triage-'+querytype+'-'+query+'.bin', 'bytes': response.content}
                                                     ]})                            
-    except Exception as e:
+    except Exception:
         log.exception("triage module error")
-        messages.append({'text': 'A Python error occurred searching Tria.ge: %s' % (str(e))})
+        messages.append({'text': 'The Tria.ge lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

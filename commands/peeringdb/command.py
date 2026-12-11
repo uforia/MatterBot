@@ -56,9 +56,9 @@ def _cell(value):
 def _fetch(session, url, params, headers, timeout):
     try:
         resp = session.get(url, params=params, headers=headers, allow_redirects=False, timeout=timeout)
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("peeringdb request failed (%s)", url)
-        return None, f"PeeringDB request failed: `{e}`"
+        return None, 'The PeeringDB lookup failed; see the bot log for details.'
     if resp.status_code == 401 or resp.status_code == 403:
         return None, 'PeeringDB: authentication failed — clear the `key` setting or supply a valid one.'
     if resp.status_code == 404:

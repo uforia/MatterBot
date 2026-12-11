@@ -446,8 +446,8 @@ def process(command, channel, username, params, files, conn):
             return {'messages': [
                 {'text': 'Seems like Shodan did not return something like JSON: `%s`' % (response.content,)}
             ]}
-        except Exception as e:
+        except Exception:
             log.exception("shodan module error")
             return {'messages': [
-                {'text': 'A Python error occurred searching Shodan: `%s`' % (str(e),)}
+                {'text': 'The Shodan lookup failed; see the bot log for details.'}
             ]}

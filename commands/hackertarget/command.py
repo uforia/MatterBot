@@ -166,9 +166,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("hackertarget request failed (%s)", cfg['endpoint'])
-        return {'messages': [{'text': f"hackertarget {sub} request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The HackerTarget lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'hackertarget: authentication failed — check `key`.'}]}

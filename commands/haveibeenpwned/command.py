@@ -148,13 +148,13 @@ def process(command, channel, username, params, files, conn):
         else:
             messages.append({'text': f"No breach data found for `{param_searchvalue}`."})
 
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         # Handle HTTP request errors
         log.exception("haveibeenpwned module error")
-        messages.append({'text': 'An HTTP error occurred:\nError: ' + str(e)})
-    except Exception as e:
+        messages.append({'text': 'The HIBP lookup failed; see the bot log for details.'})
+    except Exception:
         # Catch other unexpected errors
         log.exception("haveibeenpwned module error")
-        messages.append({'text': 'An error occurred in HIBP:\nError: ' + str(e)})
+        messages.append({'text': 'The HIBP lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

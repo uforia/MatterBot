@@ -405,5 +405,6 @@ def process(command, channel, username, params, files, conn):
 
         messages.append({'text': text})
         return {'messages': messages}
-    except Exception as e:
-        return {'messages': [{'text': f"`@welcome` internal error: `{e}`. See bot logs for traceback."}]}
+    except Exception:
+        log.exception("welcome module error")
+        return {'messages': [{'text': '`@welcome` failed; see the bot log for details.'}]}

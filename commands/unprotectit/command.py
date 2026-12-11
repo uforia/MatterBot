@@ -82,9 +82,9 @@ def buildcache(messages):
                     message += '| '+category.replace('_',' ').title()+' | '+str(len(cache[category]))+' |\n'
                 message += '\n'
                 return message
-    except Exception as e:
+    except Exception:
         log.exception("unprotectit cache-build error")
-        return 'An error occurred during the Unprotect.it cache building:\nError: ' + str(e)
+        return 'Building the Unprotect.it cache failed; see the bot log for details.'
 
 def process(command, channel, username, params, files, conn):
     if len(params):
@@ -185,8 +185,8 @@ def process(command, channel, username, params, files, conn):
                 chunks = [uploads[_:_ + 10] for _ in range(0, len(uploads), 10)]
                 for chunk in chunks:
                     messages.append({'text': 'Unprotect.it Related Downloads for `%s`' % ('`, `'.join(params)), 'uploads': chunk})
-        except Exception as e:
+        except Exception:
             log.exception("unprotectit module error")
-            messages.append({'text': 'An error occurred in the Unprotect.it module:\nError: ' + str(e)})
+            messages.append({'text': 'The Unprotect.it lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

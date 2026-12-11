@@ -159,9 +159,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("openmeasures request failed")
-        return {'messages': [{'text': f"Open Measures request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The Open Measures lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'Open Measures: authentication failed — clear `key` for free tier or set a valid paid key.'}]}

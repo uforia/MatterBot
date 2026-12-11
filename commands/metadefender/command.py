@@ -211,9 +211,9 @@ def process(command, channel, username, params, files, conn):
 
     try:
         resp = requests.get(url, headers=headers, allow_redirects=False, timeout=(10, 30))
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("metadefender request failed")
-        return {'messages': [{'text': f"MetaDefender request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The MetaDefender lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'MetaDefender: authentication failed — check `key`.'}]}

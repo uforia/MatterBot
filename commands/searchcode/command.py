@@ -133,9 +133,9 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         log.exception("searchcode request failed")
-        return {'messages': [{'text': f"Searchcode request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The Searchcode lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 429:
         return {'messages': [{'text': 'Searchcode: rate-limited (HTTP 429). Try again later.'}]}
