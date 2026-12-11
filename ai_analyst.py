@@ -26,7 +26,8 @@ Three rules shape the design:
    byte, whatever the module did. Do not delegate this to the modules.
 
 3. **Import-light.** The CI runner installs no dependencies, so this file must
-   import with stdlib + commands/cmdutils.py alone. `requests` is imported lazily
+   import with stdlib, commands/cmdutils.py and matterbot_core.py (itself
+   stdlib-only) alone. `requests` is imported lazily
    inside LLMClient, never at module top.
 """
 
@@ -38,6 +39,7 @@ import time
 import uuid
 
 from commands import cmdutils
+from matterbot_core import sanitize_tool_output
 
 log = logging.getLogger('MatterBot')
 
@@ -447,68 +449,6 @@ def extract_indicators(text):
                     continue
             found[value] = indicator_type
     return found
-
-
-REDACTED = '<redacted>'
-
-# Credentials in a URL query string -- the exact shape #285/#286 found in
-# botscout/proxycheck/mwdb, and the shape a module's SUCCESS output can carry too
-# (a "source" link, a cited API URL).
-_QUERY_CRED_RE = re.compile(
-    r'(?i)([?&](?:api[-_]?key|apikey|key|token|access[-_]?token|auth|secret|password|passwd|pwd)=)'
-    r'([^\s&"\'<>]+)'
-)
-# Labelled secrets anywhere in the text. Deliberately does NOT include a bare
-# "key", which appears constantly in legitimate module output ("Key | Value").
-_LABELLED_CRED_RE = re.compile(
-    r'(?i)\b(api[-_]?key|apikey|access[-_]?token|token|secret|password|passwd)\b(\s*[:=]\s*)'
-    r'([^\s"\'<>]{6,})'
-)
-_BEARER_RE = re.compile(r'(?i)\b(bearer)\s+([A-Za-z0-9._\-]{8,})')
-# handle() interpolates module output raw into a
-# <untrusted_tool_result source=... query=...>...</untrusted_tool_result>
-# wrapper. Attacker-controlled text (WHOIS fields, filenames, page content)
-# can contain a literal closing tag followed by a forged <system>/<user>/
-# <assistant> block, escaping the wrapper and injecting an apparent new
-# conversation turn. Neutralize both here -- the one chokepoint every module
-# result passes through on every path (_prepare_output) -- rather than at the
-# interpolation site in handle(), so the redaction contract stays single-
-# sourced and cannot be bypassed by a future call site that forgets it.
-_CLOSING_DELIM_RE = re.compile(r'(?i)</\s*untrusted_tool_result\s*>')
-_FORGED_ROLE_OPEN_RE = re.compile(r'(?i)<(system|user|assistant)\b')
-# In prompt tool mode (see PROMPT_TOOLS_INSTRUCTIONS) tool results travel inside
-# <tool_response> and the model answers with <tool_call>. Module output that
-# carries those tags could close its own wrapper or pose as a call the model
-# made, so they are defanged like the wrapper's own closing tag.
-_FORGED_TOOL_TAG_RE = re.compile(r'(?i)</?\s*(?:tool_call|tool_response|tools)\b')
-
-
-def _defang_tag(match):
-    # Insert a zero-width space right after the opening `<` -- invisible to a
-    # human or model reading the text, but it stops the string from being
-    # recognisable as real tag syntax once it lands inside the wrapper.
-    whole = match.group(0)
-    return '<​' + whole[1:]
-
-
-def sanitize_tool_output(text):
-    """Strip credentials out of module output before it leaves this process.
-
-    Do NOT rely on the modules for this, and do NOT rely on #286: that fixed the
-    exception text of three modules, while a module's *success* output can carry
-    a key-bearing source URL just as easily. And unlike an @-command -- whose
-    output only ever reaches a Mattermost channel -- the AI ships this text to a
-    third-party LLM endpoint. Redact once, here, on the way out.
-    """
-    if not text:
-        return text
-    out = _QUERY_CRED_RE.sub(lambda m: f'{m.group(1)}{REDACTED}', text)
-    out = _LABELLED_CRED_RE.sub(lambda m: f'{m.group(1)}{m.group(2)}{REDACTED}', out)
-    out = _BEARER_RE.sub(lambda m: f'{m.group(1)} {REDACTED}', out)
-    out = _CLOSING_DELIM_RE.sub(_defang_tag, out)
-    out = _FORGED_ROLE_OPEN_RE.sub(_defang_tag, out)
-    out = _FORGED_TOOL_TAG_RE.sub(_defang_tag, out)
-    return out
 
 
 def build_tool_definitions(registry, relevant_types):

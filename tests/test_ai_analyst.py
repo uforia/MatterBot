@@ -2332,9 +2332,11 @@ class RegistryRefreshTests(unittest.TestCase):
         self.assertIsNone(saved['accepts'])
 
     def test_startup_applies_it_to_entries_restored_from_the_bindmap(self):
-        source = (Path(__file__).resolve().parent.parent / 'matterbot.py').read_text()
-        refresh = source.index("self.commands[module_name].update(cmdutils.declared(process))")
-        self.assertGreater(refresh, source.index("if module_name not in self.commands:\n                    continue"))
+        # The loader lives in matterbot_core.py; tests/test_matterbot_core.py runs
+        # it against a saved entry for real.
+        source = (Path(__file__).resolve().parent.parent / 'matterbot_core.py').read_text()
+        refresh = source.index("commands[module_name].update(cmdutils.declared(process))")
+        self.assertGreater(refresh, source.index("if module_name not in commands:\n            continue"))
 
 
 class FooterStatusTests(unittest.TestCase):
