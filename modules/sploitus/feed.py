@@ -38,7 +38,7 @@ def checkPage(link):
             response = session.get(link, headers={
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                })
+                }, timeout=(10, 30))
                 # 'User-Agent': 'MatterBot RSS Automation 1.0'
             response.raise_for_status()
             data = bs4.BeautifulSoup(response.content, "html.parser")

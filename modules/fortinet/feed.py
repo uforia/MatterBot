@@ -38,7 +38,7 @@ def importScore():
 def checkPage(link):
     try: # Check if feed url contains CVSS property on page
         with requests.Session() as session:
-            response = session.get(link, headers={'User-Agent': 'MatterBot RSS Automation 1.0'})
+            response = session.get(link, headers={'User-Agent': 'MatterBot RSS Automation 1.0'}, timeout=(10, 30))
             response.raise_for_status()
             data = bs4.BeautifulSoup(response.content, "html.parser")
             selection = [ # Check if feed url contains CVSS property on page, based on feeds

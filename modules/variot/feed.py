@@ -67,7 +67,7 @@ def query(settings=None):
             before = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
             since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
             url = f"{settings.URL}?limit={settings.ENTRIES}&before={before}&since={since}"
-            with session.get(url=url, headers=headers) as response:
+            with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                 if response.status_code in (200,):
                     json_response = response.json()
         if 'results' in json_response:
