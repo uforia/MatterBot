@@ -30,11 +30,26 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 from . import cyberthreat
-results = cyberthreat.wget('actors')
 
-actorlist = dict()
-for actor in results['results']:
-    actorlist[actor['name']]=actor
+_actorlist = None
+
+
+def _actors():
+    """The actors cyberthreat.nl knows, by name. Fetched on first use, not on import.
+
+    A request at import time meant that an API that was down, or a key that was
+    not set yet, kept the whole module from loading until the bot was restarted.
+    A failed fetch is not remembered, so the next command tries again; the
+    indicator lookups work without the list.
+    """
+    global _actorlist
+    if _actorlist is None:
+        try:
+            results = cyberthreat.wget('actors')
+            _actorlist = {actor['name']: actor for actor in results['results']}
+        except Exception:
+            return {}
+    return _actorlist
 
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL)
@@ -49,6 +64,7 @@ def process(command, channel, username, params, files, conn):
         listitem = '`\n- `'
         try:
 
+            actorlist = _actors()
             if params in actorlist:
                 text = f"**{actorlist[params]['name'].capitalize()}**\n{actorlist[params]['description']}"
 
