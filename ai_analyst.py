@@ -1122,6 +1122,8 @@ _TIMEOUT_NOTICE_MAX_LEN = 200
 _NOTICE_MAX_LEN = 400
 _NOTICE_MAX_LINES = 3
 _NOTICE_STATUSES = (
+    # matterbot_core.QuotaExceeded: the module was not called at all.
+    ('rate limited', re.compile(r'\AThe `[^`]*` lookup was not run:')),
     ('not configured', re.compile(
         r'(?i)\bnot configured\b|\brequires a valid api key\b|\bauthentication failed\b'
         r'|\bvalid key required\b')),

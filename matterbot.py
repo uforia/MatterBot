@@ -30,6 +30,9 @@ class MattermostManager(object):
         self._runner = matterbot_core.CommandRunner(
             workers=options.Matterbot.get('command_workers', 8),
             timeout=options.Matterbot.get('command_timeout', 30),
+            # Per-module call limits and the lookup cache, in a file shared with
+            # the MCP server. See matterbot_core.Quota.
+            quota=matterbot_core.quota_from_config(options.Modules),
         )
         # Maximum number of in-flight module dispatches per user. Prevents a
         # single user from saturating the bot (or the command thread-pool)
@@ -91,6 +94,9 @@ class MattermostManager(object):
         # Rebuilt from what is loaded: the saved bindmap's binds include those of
         # the dropped entries.
         self.binds = matterbot_core.binds_of(self.commands)
+        # Only now: load_bindmap() replaces self.commands, so the registry the
+        # runner reads each module's limits from has to be handed over last.
+        self._runner.commands = self.commands
 
         # Optional AI analyst. Absent or disabled config => self.ai stays None, the
         # @ai bind is never registered, and every path above is untouched.
@@ -805,6 +811,7 @@ class MattermostManager(object):
         return await self._runner.run(
             self.commands[module]['process'],
             command, channame, username, params, files, conn,
+            module=module,
         )
 
     # --- AI analyst plumbing -------------------------------------------------
@@ -864,6 +871,10 @@ class MattermostManager(object):
                                 )['file_infos'][0]['id']
                                 uploads.append(file_id)
                     await self.send_message(chanid, text, rootid, uploads or None)
+        except matterbot_core.QuotaExceeded as refused:
+            # Not an error: the module was deliberately not called.
+            log.warning(f"call_module: module={module} not run for user={username}: {refused}")
+            await self.send_message(chanid, str(refused), rootid)
         except Exception as e:
             log.exception(f"call_module: error dispatching module={module}")
             text = "An error occurred during the %s module call: `%s`" % (str(module), str(e))

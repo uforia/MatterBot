@@ -61,6 +61,13 @@ Modules:
   timer: 600
   timeout: 60
   threads: 8
+  # Call limits and the lookup cache (see docs/COMMANDS.md, "Rate limits and the
+  # cache"). Kept in one file, so that MatterBot and the MCP server, which spend
+  # the same API keys, count together. Set statefile to "" to switch both off.
+  statefile: "matterbot-state.db"
+  cache_seconds: 900  # How long a lookup result is reused for the AI analyst and
+                      # MCP clients. A module can set its own CACHE_SECONDS; 0
+                      # means never. Commands typed in a channel always run.
 
 # Optional conversational AI analyst. Leave `enabled: False` (or delete this whole
 # block) and MatterBot behaves exactly as it always has: the @ai bind is never
