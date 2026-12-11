@@ -2,6 +2,7 @@
 
 from commands import cmdutils
 import requests
+import urllib.parse
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -55,7 +56,8 @@ def process(command, channel, username, params, files, conn):
             types_allowed = matches
 
         # API URL for fetching data
-        api_url = f"{settings.APIURL['dnsdumpster']['url']}{param}"
+        # Quoted: the input is one path segment, and must not add any.
+        api_url = f"{settings.APIURL['dnsdumpster']['url']}{urllib.parse.quote(param, safe='')}"
 
         # Request headers
         headers = {
@@ -65,7 +67,8 @@ def process(command, channel, username, params, files, conn):
         }
 
         # Request data from the API
-        response = requests.get(api_url, headers=headers, timeout=(10, 30))
+        # No redirects: `requests` would send the X-API-Key header on to another host.
+        response = requests.get(api_url, headers=headers, timeout=(10, 30), allow_redirects=False)
         # Ensure we raise an error for bad status codes
         response.raise_for_status()
         # Assign response to variable
