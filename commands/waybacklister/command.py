@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import logging
 import re
 from urllib.parse import urlsplit
@@ -75,6 +76,8 @@ def _format_results(domain, hits, total_rows):
     return "\n".join(lines)
 
 
+@cmdutils.ai_accepts(cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
 

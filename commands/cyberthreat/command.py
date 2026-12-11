@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from commands import cmdutils
 import re
 import tldextract
 from datetime import datetime
@@ -36,6 +37,8 @@ for actor in results['results']:
     actorlist[actor['name']]=actor
 
 
+@cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     filters = '&'.join(settings.APIURL['cyberthreat']['filters'])
 

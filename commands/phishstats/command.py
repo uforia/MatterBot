@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import logging
 import re
 
@@ -78,6 +79,8 @@ def _format_hits(domain, hits):
     return "\n".join(lines)
 
 
+@cmdutils.ai_accepts(cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if not params:
         return {

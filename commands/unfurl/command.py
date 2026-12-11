@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import logging
 
 log = logging.getLogger("MatterBot")
@@ -35,6 +36,8 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 
+@cmdutils.ai_accepts(cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
 

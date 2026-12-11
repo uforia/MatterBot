@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import re
 import requests
 
@@ -156,6 +157,8 @@ def _format_subdomains(domain, payload, max_subdomains):
     return '\n'.join(lines)
 
 
+@cmdutils.ai_accepts(cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:

@@ -48,6 +48,7 @@ def getToken():
         return None
 
 @cmdutils.handles(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL, cmdutils.SHA256)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         messages = []

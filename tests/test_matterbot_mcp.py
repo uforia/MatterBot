@@ -300,7 +300,7 @@ class StaticScanTests(unittest.TestCase):
         # Every module the scan picks must carry the decorator in its source.
         names = matterbot_mcp.aitool_candidates(str(ROOT / 'commands'))
         self.assertIn('crtsh', names)
-        self.assertNotIn('virustotal', names)
+        self.assertNotIn('watch', names)
         for name in names:
             source = (ROOT / 'commands' / name / 'command.py').read_text()
             self.assertIn('@cmdutils.aitool', source, name)

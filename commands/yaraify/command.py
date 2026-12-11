@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import logging
 import re
 
@@ -96,6 +97,8 @@ def _format_sample(sample):
     return header + "\n  Matched YARA rules (" + str(len(yara_rules)) + "):\n" + "\n".join(rule_lines)
 
 
+@cmdutils.ai_accepts(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if not params:
         return {
