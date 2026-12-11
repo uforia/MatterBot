@@ -81,7 +81,7 @@ AI:
                              # LiteLLM and the cloud APIs all speak this).
   model: "${AI_MODEL}"
   api_key: "${AI_API_KEY}"
-  tool_mode: "${AI_TOOL_MODE}" # "auto", "native" or "prompt" (see the README).
+  tool_mode: "${AI_TOOL_MODE}" # "auto", "native" or "prompt" (see docs/AI.md).
   bind: "@ai"          # The mention that starts a case. Coexists with @ioc and friends.
   evidence: "compact"  # "compact": narrative + a one-line sources footer.
                        # "full": narrative, then the raw module tables as follow-up posts.

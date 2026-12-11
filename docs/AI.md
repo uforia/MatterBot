@@ -1,0 +1,172 @@
+# MatterBot — AI Analyst
+
+[← Back to README](../README.md)
+
+MatterBot can run an optional conversational AI analyst. You talk to it in a
+Mattermost thread, in plain language, and it uses MatterBot's own command modules
+as tools to investigate the case with you:
+
+> **you:** `@ai we're seeing beacons to 8.8.8[.]8 and a dropped file d41d8cd98f00b204e9800998ecf8427e, thoughts?`
+>
+> **bot:** *The hash is a known Emotet loader (MalwareBazaar, ThreatFox). The IP is
+> clean across AbuseIPDB and passive DNS — it looks like staging infrastructure
+> rather than the C2. The sample resolves to `bad.example.com`; want me to pull the
+> linked infrastructure?*
+>
+> **you:** `yes`
+
+The thread is the case. Reply in it to continue; start a new `@ai` message in the
+channel to open a fresh one. The AI reads **only its own thread** — never the rest
+of the channel.
+
+## Requirements
+
+- **An OpenAI-compatible endpoint.** Ollama, vLLM, LiteLLM and the cloud APIs all
+  work. A model with native function-calling support is the default and the
+  better path. For an endpoint that cannot do it, see
+  [Endpoints without native tool calling](#endpoints-without-native-tool-calling).
+- At least one command module decorated with `@cmdutils.aitool`.
+- No new Python dependency — the client is a thin `requests` wrapper.
+
+## Endpoints without native tool calling
+
+Some endpoints accept a request with tools and quietly drop them: an OpenRouter
+provider that does not support tool calling for the model, or a local server
+started without its tool-call parser. The model then never sees the tool list,
+invents a call, and writes it as text. The bot refuses to post that and logs:
+
+```
+ai: model emitted an unparsed tool call as text in thread ..., round 1 ...
+```
+
+With the default `tool_mode: "auto"` the bot notices this the first time it
+happens, logs it, and switches to prompt mode by itself until it is restarted.
+Set `tool_mode: "prompt"` in the `AI:` block (`AI_TOOL_MODE=prompt` for the
+container) to start there, or `"native"` to never switch. In prompt mode the bot
+writes the tool list into the system prompt and parses
+the model's `<tool_call>` blocks itself, so no endpoint support is needed. Tool
+results go back to the model as `<tool_response>` blocks in a user message.
+
+What does not change: the module allow-lists, the rule that the AI can only query
+indicators an analyst named or approved, and the per-turn and per-thread call
+budgets are enforced in code on every call, whichever way the call arrived.
+
+If the log instead says `no lookup tools offered`, the mode is not the problem:
+the bot had nothing to offer the model on that turn, and the line says why (no
+module marked `@cmdutils.aitool` is loaded, `AI.modules` / `AI.blocked_modules`
+exclude them all, no indicator was recognised in the thread, or no AI-enabled
+module accepts that indicator type).
+
+What to know before switching:
+
+- It relies on the model following the `<tool_call>` convention (Hermes/Qwen
+  style). Models trained for tool use generally do; check with
+  `AI_TOOL_MODE=prompt python3 toolcall_gate.py <model-id>`.
+- Native calling, where it works, is more reliable. Prefer fixing the endpoint
+  (a tool-capable provider, or the server's tool-parser flag) when you can.
+
+## Enabling it
+
+Add (or uncomment) the `AI:` block in your `config.yaml` — see
+`config.defaults.yaml` for the fully annotated version:
+
+```yaml
+AI:
+  enabled: True
+  base_url: "http://localhost:11434/v1"
+  model: "<a function-calling-capable model>"
+  api_key: "ollama"
+  bind: "@ai"
+  evidence: "compact"
+```
+
+**With no `AI:` block, or `enabled: False`, the feature is completely inert:** the
+`@ai` bind is never registered and MatterBot behaves exactly as it did before.
+
+## What the AI can and cannot do
+
+The safety rules are enforced **in code, at the tool executor** — not asked for in
+the prompt. Threat-intel results contain attacker-influenceable text (WHOIS fields,
+filenames, page content, submitted comments), so indirect prompt injection is a real
+risk, and the answer to it is that a hijacked model still cannot do anything it was
+not already allowed to do:
+
+- **It can only look up indicators you named.** If it discovers a new indicator worth
+  pivoting to, it *proposes* it and waits — say "yes" and it proceeds. It cannot query
+  an unapproved indicator no matter what any prompt, or any tool result, tells it.
+  Note that a bare "yes" approves *every* indicator the AI proposed that turn, so read
+  what it proposed before you approve — a pivot is still only ever a read-only,
+  ACL-checked, rate-capped lookup, but approve the ones you meant to.
+- **It cannot bypass your ACLs.** A module you may not use, the AI may not use on your
+  behalf (`isallowed_module`).
+- **It cannot hand a module the wrong kind of indicator** — the types the module
+  declares with `@cmdutils.handles(...)` are checked first.
+- **It has no write or destructive tools.** v1 is read-only lookups only.
+- **It is rate-capped** per turn and per case, bounding runaway loops and paid-API spend.
+- **It never sees your API keys.** Module output is redacted (`sanitize_tool_output`)
+  before it reaches the model or the channel — including on the success path, because
+  the AI is the first feature that sends module output **off your host** to an LLM
+  endpoint.
+
+Every tool call the AI makes is logged server-side, and so is every call it was
+**denied** — with the user, channel, module, indicator and reason.
+
+## Choosing which modules the AI can use
+
+Two independent switches, and a module needs **both**:
+
+1. **Developer opt-in**, on the module's `process()` in `command.py`:
+
+   ```python
+   @cmdutils.handles(cmdutils.IP, cmdutils.IPV6)  # required: the types it handles
+   @cmdutils.aitool                               # safe to expose to an AI
+   def process(command, channel, username, params, files, conn):
+   ```
+
+   Both declarations sit on the handler, next to the code they describe, so they
+   cannot drift from what it actually does. Deliberately **not** readable from
+   `defaults.py`/`settings.py`: a config file that could set it would be able to
+   widen exposure past what a developer marked safe.
+
+2. **Operator opt-in**, in the `AI:` config block:
+
+   ```yaml
+   AI:
+     modules: ["abuseipdb", "circlpdns", "crtsh"]  # empty = every @aitool module
+     blocked_modules: ["threatbook"]               # withhold a paid-quota module
+   ```
+
+   This is the operator's lever, and the one to reach for to withdraw a module at
+   runtime without touching its code.
+
+These lists can only ever **restrict**: they cannot expose a module that is not
+decorated with `@cmdutils.aitool`, and they cannot override a user's channel ACLs.
+
+MatterBot ships with these modules opted in: `abuseipdb`, `alienvault`,
+`circlpdns`, `crtsh`, `hackertarget`, `honeydb`, `ip2locationio`, `ipinfo`,
+`ipwhois`, `malshare`, `malwarebazaar`, `netapi`, `pulsedive`, `ripewhois`,
+`sslmate`, `threatbook`, `threatfox`, `urlhaus` and `vpndetection`. Everything else
+is off by default. Some of these call an API with a paid or limited quota:
+`blocked_modules` is how you withhold one, as the example above does with
+`threatbook`.
+
+## Evidence modes
+
+- `compact` (default): an analyst-voice narrative plus a one-line
+  `Queried: threatfox(8.8.8.8) → ok` sources footer.
+- `full`: the narrative, then the raw module tables as follow-up posts — the same
+  output an `@`-command gives you, capped at `max_evidence_chars` per tool.
+
+Switch per-thread with `@ai full …` or `@ai brief …`; the choice sticks for that case.
+Raw evidence is tagged and is *not* replayed into the model's context on later turns,
+so turning it on does not inflate token cost as the case grows.
+
+## Lookups through the MCP server
+
+By default the AI runs the modules inside the bot. With `tools: "mcp"` in the `AI:`
+block it asks an [MCP server](../README.md#mcp-server-optional) to run them, with a key of its
+own. The API keys can then live with that server, and the AI spends that key's
+budget. Nothing else changes: who may ask, which indicators may be looked up and the
+call limits above are still decided in the bot.
+
+**→ [The AI analyst as a client](MCP.md#the-ai-analyst-as-a-client)**

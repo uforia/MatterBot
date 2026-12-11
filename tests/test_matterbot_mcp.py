@@ -311,6 +311,16 @@ class StaticScanTests(unittest.TestCase):
         self.assertEqual(names & matterbot_mcp.NEVER_EXPOSED, set())
 
 
+class DocumentedModulesTests(unittest.TestCase):
+    def test_the_modules_the_guide_says_are_opted_in_are_the_ones_marked_in_the_code(self):
+        guide = (ROOT / 'docs' / 'AI.md').read_text()
+        paragraph = guide.split('MatterBot ships with these modules opted in:', 1)[1].split('Everything else', 1)[0]
+        documented = sorted(name.strip('`') for name in paragraph.replace('\n', ' ').split()
+                            if name.startswith('`'))
+        documented = [name.rstrip('`,.') for name in documented]
+        self.assertEqual(documented, matterbot_mcp.aitool_candidates(ROOT / 'commands'))
+
+
 class ImportTests(unittest.TestCase):
     def test_the_sdk_and_the_config_parser_are_not_imported_at_module_top(self):
         tree = ast.parse((ROOT / 'matterbot_mcp.py').read_text())
