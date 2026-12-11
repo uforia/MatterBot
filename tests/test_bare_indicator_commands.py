@@ -107,6 +107,17 @@ class CveAndAsnTests(unittest.TestCase):
         for module in ('asnwhois', 'peeringdb'):
             self.assertEqual(_run(module, ['AS15169'])[2]['ai_accepts'], ['asn'])
             self.assertEqual(_run(module, ['example.com'])[1], [], module)
+class HaveibeenpwnedTests(unittest.TestCase):
+    def test_a_single_word_gets_usage_instead_of_a_crash(self):
+        for params in (['example.com'], ['email'], ['breach']):
+            with self.subTest(params=params):
+                text, urls, _ = _run('haveibeenpwned', params)
+                self.assertEqual(urls, [])
+                self.assertIn('search type and a value', text)
+
+    def test_a_search_type_with_a_value_is_looked_up(self):
+        _, urls, _ = _run('haveibeenpwned', ['breach', 'Adobe'])
+        self.assertTrue(urls[0].endswith('/breach/Adobe'), urls)
 
 
 class AlreadyRoutedTests(unittest.TestCase):

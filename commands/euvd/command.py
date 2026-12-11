@@ -82,7 +82,7 @@ def process(command, channel, username, params, files, conn):
                                 if len(severity):
                                     if severity in settings.SEVERITIES:
                                         url += '&fromScore=%s' % settings.SEVERITIES[severity]
-                                with session.get(url, headers=headers) as response:
+                                with session.get(url, headers=headers, timeout=(10, 30)) as response:
                                     if response.status_code == 200:
                                         json_response = response.json()
                                         if 'items' in json_response:
@@ -116,7 +116,7 @@ def process(command, channel, username, params, files, conn):
                         euvd = euvd.upper()
                         url = settings.APIURL['euvd']['url']+'enisaid?id=%s' % (euvd,)
                         session = requests.Session()
-                        with session.get(url, headers=headers) as response:
+                        with session.get(url, headers=headers, timeout=(10, 30)) as response:
                             if response.status_code == 200:
                                 euvddetails = response.json()
                                 cvss = 0.0
