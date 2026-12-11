@@ -28,12 +28,8 @@ import sys
 
 
 def importScore():
-    running = os.path.abspath(__file__)
-    cwd = os.path.abspath(os.path.join(os.path.dirname(running), '..'))
-    if cwd not in sys.path:
-        sys.path.append(cwd)
-    from opencve.defaults import ADVISORYTHRESHOLD # Import threshold score from opencve module
-    return ADVISORYTHRESHOLD
+    # The threshold score from the opencve module.
+    return feedutils.module_default('opencve', 'ADVISORYTHRESHOLD')
 
 def checkPage(link):
     try: # Check if feed url contains CVSS property on page

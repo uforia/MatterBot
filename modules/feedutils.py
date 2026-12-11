@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
 import importlib
+import importlib.util
+import os
 import re
 from collections import namedtuple
 from types import SimpleNamespace
@@ -156,6 +158,28 @@ def load_settings(settings=None, defaults_module='defaults', overrides_module='s
 
     defaults.__dict__.update({k: v for k, v in vars(overrides).items() if not k.startswith('__')})
     return defaults
+
+
+_MODULE_DEFAULTS = {}
+
+
+def module_default(module, name):
+    """A value from another feed module's defaults.py, e.g. opencve's ADVISORYTHRESHOLD.
+
+    Read by file path and kept for the life of the process. The alternative,
+    putting the modules dir on sys.path to `from opencve.defaults import ...`,
+    leaves some 200 module directories importable by name for good, modules/socket
+    among them.
+    """
+    if module not in _MODULE_DEFAULTS:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), module, 'defaults.py')
+        spec = importlib.util.spec_from_file_location(f'_feed_defaults_{module}', path)
+        if not spec or spec.loader is None:
+            raise ImportError(f'Could not load {path}')
+        defaults = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(defaults)
+        _MODULE_DEFAULTS[module] = defaults
+    return getattr(_MODULE_DEFAULTS[module], name)
 
 
 def clean_description(description, max_length=400):

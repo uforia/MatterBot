@@ -20,6 +20,31 @@ from mattermostdriver import Driver
 import feedhistory
 
 
+def load_feedutils():
+    """The shared feed helpers, loaded from the modules dir by path.
+
+    feedutils lives in the modules dir, which findModules() takes off sys.path
+    again once discovery is done: about 200 module directories, modules/socket
+    among them, do not belong on the import path. Loading it by path and
+    registering it in sys.modules is enough for `import feedutils` to work, here
+    and in every feed module, without putting that directory back.
+    """
+    loaded = sys.modules.get('feedutils')
+    if loaded is not None:
+        return loaded
+    spec = importlib.util.spec_from_file_location('feedutils', os.path.join(module_path, 'feedutils.py'))
+    if not spec or spec.loader is None:
+        raise ImportError(f"Could not load feedutils from {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules['feedutils'] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules['feedutils']
+        raise
+    return module
+
+
 class TokenAuth():
     def __call__(self, r):
         r.headers['Authorization'] = "Bearer %s" % options.Matterbot['password']
@@ -454,16 +479,9 @@ class MattermostManager(object):
         try:
             # Load the module
             importlib.invalidate_caches()
-            # findModules() removes module_path from sys.path once discovery is
-            # done, but a feed module -- and the FeedResult normalisation below --
-            # may `import feedutils` from the modules dir. Re-add it (append, so
-            # it can never shadow a stdlib/site-packages name; feedutils lives
-            # only here). This is safe w.r.t. the modules/socket feed shadowing
-            # stdlib socket: socket is already cached in sys.modules from
-            # matterfeed's own startup imports, so a later `import socket`
-            # resolves from the cache and never re-scans sys.path.
-            if module_path not in sys.path:
-                sys.path.append(module_path)
+            # A feed module, and the FeedResult normalisation below, `import
+            # feedutils`. See load_feedutils() for why that needs no sys.path.
+            feedutils = load_feedutils()
             module_file = os.path.join(module_path, module_name, "feed.py")
             if not os.path.exists(module_file):
                 raise ImportError(f"No feed.py found for {module_name} ...")
@@ -491,7 +509,6 @@ class MattermostManager(object):
             # errors is a module that ran and had nothing to say, which is not
             # a failure. (A module does not report which sources succeeded, so
             # "one source down, the others quiet" also lands on None.)
-            import feedutils
             items, errors = feedutils.split_result(func(*args, **kwargs))
             # Errors with no posts at all is not a "partial" result.
             nothing_worked = bool(errors) and not items

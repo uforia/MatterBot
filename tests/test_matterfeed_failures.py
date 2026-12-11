@@ -146,6 +146,49 @@ class MatterfeedTestCase(unittest.TestCase):
         return [r.getMessage() for r in self.handler.records if r.levelno == level]
 
 
+SHIMMED = """
+    try:
+        import feedutils
+    except ImportError:
+        import os
+        import sys
+        sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        import feedutils
+    def query(settings=None):
+        return feedutils.result([["news", "one"]], [])
+"""
+
+
+class ImportPathTests(MatterfeedTestCase):
+    """callModule must not leave the modules dir on sys.path (#274)."""
+
+    def on_path(self):
+        return [p for p in sys.path if Path(p).resolve() == self.modules_dir.resolve()]
+
+    def test_calling_a_module_leaves_the_modules_dir_off_the_import_path(self):
+        self.assertEqual([], self.on_path())
+        for name, source in (("plain", HEALTHY), ("uses", PARTIAL), ("shimmed", SHIMMED)):
+            with self.subTest(module=name):
+                self.assertTrue(self.manager.callModule(self.add_module(name, source), {}))
+                self.assertEqual([], self.on_path())
+
+    def test_a_module_can_still_import_feedutils(self):
+        self.assertEqual([["news", "kept"]], self.manager.callModule(self.add_module("uses", PARTIAL), {}))
+        self.assertEqual([["news", "one"]], self.manager.callModule(self.add_module("shimmed", SHIMMED), {}))
+
+    def test_feedutils_is_loaded_once_from_the_modules_dir(self):
+        self.manager.callModule(self.add_module("one", PARTIAL), {})
+        first = sys.modules["feedutils"]
+        self.assertEqual(Path(first.__file__).resolve(), (self.modules_dir / "feedutils.py").resolve())
+        self.manager.callModule(self.add_module("two", PARTIAL), {})
+        self.assertIs(sys.modules["feedutils"], first)
+
+    def test_a_missing_feedutils_fails_the_module_and_not_the_runner(self):
+        (self.modules_dir / "feedutils.py").unlink()
+        self.assertIsNone(self.manager.callModule(self.add_module("plain", HEALTHY), {}))
+        self.assertNotIn("feedutils", sys.modules)
+
+
 class CallModuleTests(MatterfeedTestCase):
     def call(self, source):
         return self.manager.callModule(self.add_module("mod", source), {})
