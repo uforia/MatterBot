@@ -21,7 +21,9 @@ import importlib
 import logging
 import os
 import re
+import sqlite3
 import sys
+import time
 from pathlib import Path
 
 log = logging.getLogger('MatterBot')
@@ -138,12 +140,17 @@ def resolve_commands(commanddir, commands):
         module = importlib.import_module(f"{prefix}.{module_name}.command")
         defaults = importlib.import_module(f"{prefix}.{module_name}.defaults")
         HELP = {'DEFAULT': {'desc': 'No help available.'}}
+        ratelimit = getattr(defaults, 'RATELIMIT', None)
+        cache_seconds = getattr(defaults, 'CACHE_SECONDS', None)
         if hasattr(defaults, 'HELP'):
             HELP = defaults.HELP
         if 'settings.py' in files:
             overridesettings = importlib.import_module(f"{prefix}.{module_name}.settings")
             if hasattr(overridesettings, 'HELP'):
                 HELP = overridesettings.HELP
+            # The operator's plan decides the limits, not the module's author.
+            ratelimit = getattr(overridesettings, 'RATELIMIT', ratelimit)
+            cache_seconds = getattr(overridesettings, 'CACHE_SECONDS', cache_seconds)
         process = getattr(module, 'process', None)
         if not callable(process):
             log.error(f"Skipping command module {module_name}: process is missing or not callable")
@@ -151,6 +158,8 @@ def resolve_commands(commanddir, commands):
             continue
         commands[module_name]['process'] = process
         commands[module_name]['help'] = HELP
+        commands[module_name]['ratelimit'] = normalise_ratelimit(ratelimit, module_name)
+        commands[module_name]['cache_seconds'] = normalise_cache_seconds(cache_seconds, module_name)
         # Entries restored from the bindmap carry whatever the version that
         # saved them knew; what the code declares wins.
         commands[module_name].update(cmdutils.declared(process))
@@ -162,6 +171,15 @@ def load_commands(commanddir, commands=None, only=None):
     commands = discover_commands(commanddir, commands, only)
     stale = resolve_commands(commanddir, commands)
     return commands, stale
+
+
+def quota_from_config(modules_config):
+    """The Quota a `Modules:` config block asks for, or None if it is switched off."""
+    modules_config = modules_config or {}
+    statefile = modules_config.get('statefile', 'matterbot-state.db')
+    if not statefile:
+        return None
+    return Quota(statefile, cache_seconds=modules_config.get('cache_seconds', 900))
 
 
 def binds_of(commands):
@@ -184,6 +202,220 @@ def tool_registry(commands):
     }
 
 
+# --- Quotas and the lookup cache ----------------------------------------------
+
+# RATELIMIT = {'per_minute': 4, 'per_day': 500} in a module's defaults.py or
+# settings.py. Each window slides: "per day" is any 24 hours, which never allows
+# more than an API that resets at midnight does.
+WINDOWS = {'per_minute': 60, 'per_hour': 3600, 'per_day': 86400}
+_WINDOW_NAMES = {'per_minute': 'minute', 'per_hour': 'hour', 'per_day': 'day'}
+_LONGEST_WINDOW = max(WINDOWS.values())
+
+
+def normalise_ratelimit(value, module='?'):
+    """A module's RATELIMIT as {window: calls}, or None for "no limit".
+
+    `keys` multiplies every limit: a module that rotates between several API
+    keys declares the limit of one key and how many it has. A declaration that
+    cannot be read is reported, because silently running without the limit the
+    operator asked for is the failure this exists to prevent.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        log.error(f"Ignoring RATELIMIT of command module {module}: it must be a dict")
+        return None
+    keys = value.get('keys', 1)
+    if isinstance(keys, bool) or not isinstance(keys, int) or keys < 1:
+        log.error(f"Ignoring RATELIMIT 'keys' of command module {module}: it must be a whole number, 1 or more")
+        keys = 1
+    limits = {}
+    for name, limit in value.items():
+        if name == 'keys':
+            continue
+        if name not in WINDOWS or isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            log.error(f"Ignoring RATELIMIT entry {name!r} of command module {module}: "
+                      f"use {', '.join(WINDOWS)} with a whole number, 1 or more")
+            continue
+        limits[name] = limit * keys
+    return limits or None
+
+
+def normalise_cache_seconds(value, module='?'):
+    """A module's CACHE_SECONDS as a number, or None for "use the default"."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        log.error(f"Ignoring CACHE_SECONDS of command module {module}: it must be a number, 0 or more")
+        return None
+    return value
+
+
+def _duration(seconds):
+    seconds = max(1, int(seconds + 0.999))
+    if seconds < 120:
+        return f'{seconds} seconds'
+    if seconds < 7200:
+        return f'{(seconds + 59) // 60} minutes'
+    return f'{(seconds + 3599) // 3600} hours'
+
+
+class QuotaExceeded(Exception):
+    """A call that was not made, because a limit says so. str() is for the caller."""
+
+    def __init__(self, module, retry_after, limit=None, window=None):
+        self.module = module
+        self.retry_after = retry_after
+        self.limit = limit
+        self.window = window
+        if window:
+            why = f'its limit of {limit} calls per {_WINDOW_NAMES[window]} is used up'
+        else:
+            why = 'the API behind it is rate limiting requests'
+        super().__init__(f'The `{module}` lookup was not run: {why}. '
+                         f'Try again in {_duration(retry_after)}.')
+
+
+def worth_caching(text):
+    """Whether a module's text is a result, as opposed to a notice.
+
+    "Not configured", "an error occurred", "no data found": a module says these
+    in a line or two of prose, never in a table. Keeping one for a quarter of
+    an hour would turn a passing failure into a lasting one, so only text that
+    is long or tabular is kept.
+    """
+    return bool(text) and (len(text) > 400 or '|' in text)
+
+
+class Quota(object):
+    """Call counters and cached results, in one SQLite file.
+
+    The file is what makes them shared: the bot and the MCP server are separate
+    processes that spend the same API keys, and a counter in each one's memory
+    would let them spend the limit twice.
+
+    Every method fails open. A counter file that cannot be written must not
+    take the lookups down with it; the error is logged instead.
+    """
+
+    def __init__(self, path, cache_seconds=900, clock=time.time):
+        self.path = str(path)
+        self.cache_seconds = cache_seconds
+        self.clock = clock
+        self._complained = None
+        if not os.path.exists(self.path):
+            try:
+                # The cache holds the indicators people looked up.
+                os.close(os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600))
+            except OSError:
+                pass   # reported by the first operation that needs the file
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        db.execute('CREATE TABLE IF NOT EXISTS calls (module TEXT NOT NULL, ts REAL NOT NULL)')
+        db.execute('CREATE INDEX IF NOT EXISTS calls_module_ts ON calls (module, ts)')
+        db.execute('CREATE TABLE IF NOT EXISTS blocked (module TEXT PRIMARY KEY, until REAL NOT NULL)')
+        db.execute('CREATE TABLE IF NOT EXISTS cache (module TEXT NOT NULL, query TEXT NOT NULL, '
+                   'text TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY (module, query))')
+        return db
+
+    def _complain(self, what):
+        # At most once a minute: every command passes through here.
+        now = time.monotonic()
+        if self._complained is None or now - self._complained >= 60:
+            self._complained = now
+            log.exception(f"Quota store {self.path}: {what} failed; carrying on without it")
+
+    def acquire(self, module, limits):
+        """Count one call to `module`, or raise QuotaExceeded.
+
+        Checked and counted in one transaction, so that two processes cannot
+        both take the last call. A refused call is not counted.
+        """
+        now = self.clock()
+        try:
+            db = self._connect()
+        except sqlite3.Error:
+            return self._complain('opening')
+        try:
+            if not limits:
+                row = db.execute('SELECT until FROM blocked WHERE module = ?', (module,)).fetchone()
+                if row and row[0] > now:
+                    raise QuotaExceeded(module, row[0] - now)
+                return
+            db.execute('BEGIN IMMEDIATE')
+            try:
+                row = db.execute('SELECT until FROM blocked WHERE module = ?', (module,)).fetchone()
+                if row and row[0] > now:
+                    raise QuotaExceeded(module, row[0] - now)
+                for window, limit in limits.items():
+                    span = WINDOWS[window]
+                    # The time of the limit-th most recent call in the window:
+                    # when it leaves the window, there is room again.
+                    row = db.execute(
+                        'SELECT ts FROM calls WHERE module = ? AND ts > ? ORDER BY ts DESC LIMIT 1 OFFSET ?',
+                        (module, now - span, limit - 1)).fetchone()
+                    if row:
+                        raise QuotaExceeded(module, row[0] + span - now, limit, window)
+                db.execute('DELETE FROM calls WHERE module = ? AND ts <= ?', (module, now - _LONGEST_WINDOW))
+                db.execute('INSERT INTO calls (module, ts) VALUES (?, ?)', (module, now))
+                db.execute('COMMIT')
+            except BaseException:
+                db.execute('ROLLBACK')
+                raise
+        except sqlite3.Error:
+            self._complain('counting a call')
+        finally:
+            db.close()
+
+    def block(self, module, retry_after=None):
+        """Stop calling `module` for a while: its API said the limit is reached."""
+        seconds = 60 if retry_after is None else min(max(float(retry_after), 1), _LONGEST_WINDOW)
+        try:
+            db = self._connect()
+            try:
+                db.execute('INSERT INTO blocked (module, until) VALUES (?, ?) '
+                           'ON CONFLICT(module) DO UPDATE SET until = excluded.until',
+                           (module, self.clock() + seconds))
+            finally:
+                db.close()
+        except sqlite3.Error:
+            self._complain('blocking a module')
+        return seconds
+
+    def cache_get(self, module, query, ttl):
+        """(text, age in seconds) of a result no older than `ttl`, or None."""
+        if not ttl:
+            return None
+        now = self.clock()
+        try:
+            db = self._connect()
+            try:
+                row = db.execute('SELECT text, ts FROM cache WHERE module = ? AND query = ?',
+                                 (module, query)).fetchone()
+            finally:
+                db.close()
+        except sqlite3.Error:
+            return self._complain('reading the cache')
+        if not row or now - row[1] > ttl or now < row[1]:
+            return None
+        return row[0], now - row[1]
+
+    def cache_put(self, module, query, text):
+        now = self.clock()
+        try:
+            db = self._connect()
+            try:
+                db.execute('INSERT INTO cache (module, query, text, ts) VALUES (?, ?, ?, ?) '
+                           'ON CONFLICT(module, query) DO UPDATE SET text = excluded.text, ts = excluded.ts',
+                           (module, query, text, now))
+                db.execute('DELETE FROM cache WHERE ts <= ?', (now - _LONGEST_WINDOW,))
+            finally:
+                db.close()
+        except sqlite3.Error:
+            self._complain('writing the cache')
+
+
 # --- Running a command module ------------------------------------------------
 
 def result_text(result):
@@ -200,10 +432,14 @@ class CommandRunner(object):
     parallelism.
     """
 
-    def __init__(self, workers=8, timeout=30):
+    def __init__(self, workers=8, timeout=30, quota=None, commands=None):
         self.workers = workers
         self.timeout = timeout
         self.executor = self._new_executor()
+        # Both optional. With no Quota there are no limits and no cache; with no
+        # registry there is nowhere to read a module's limits from.
+        self.quota = quota
+        self.commands = commands
 
     def _new_executor(self):
         return concurrent.futures.ThreadPoolExecutor(
@@ -223,15 +459,61 @@ class CommandRunner(object):
         old_executor.shutdown(wait=False, cancel_futures=True)
         log.warning("Recycled command executor after a command timeout")
 
-    async def run(self, process, command, channame, username, params, files, conn):
+    def _settings(self, module):
+        """(limits, cache lifetime in seconds) for a module."""
+        entry = (self.commands or {}).get(module) or {}
+        ttl = entry.get('cache_seconds')
+        if ttl is None and self.quota:
+            ttl = self.quota.cache_seconds
+        return entry.get('ratelimit'), ttl or 0
+
+    @staticmethod
+    def _cache_key(params):
+        """What a result is filed under, or None if the call is not a plain lookup.
+
+        One argument, normalised the way the analyst and the MCP server
+        normalise theirs, so `@crtsh Example[.]com` in a channel and a later
+        lookup of example.com by a model find each other.
+        """
+        if len(params) != 1 or not isinstance(params[0], str):
+            return None
+        return _cmdutils().classify(params[0])[0]
+
+    async def run(self, process, command, channame, username, params, files, conn, module=None):
         """Run a handler and return its result dict.
 
         No timeout here: the caller's asyncio.timeout bounds the wall-clock
         duration, and this await is the yield point that lets it fire.
+
+        With `module` named and a Quota attached, the call is counted against
+        the module's limits first and raises QuotaExceeded when they are used
+        up; a result worth keeping is filed in the cache. A call is never
+        ANSWERED from the cache here: this is the path a person's own command
+        takes, and they asked for a lookup, not for what someone else got
+        earlier. run_outcome() is the path that reads the cache.
         """
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(
-            self.executor, process, command, channame, username, params, files, conn)
+        metered = bool(self.quota and module)
+        limits, ttl = self._settings(module) if metered else (None, 0)
+        if metered:
+            await loop.run_in_executor(None, self.quota.acquire, module, limits)
+        try:
+            result = await loop.run_in_executor(
+                self.executor, process, command, channame, username, params, files, conn)
+        except Exception as error:
+            if metered and isinstance(error, _cmdutils().RateLimited):
+                seconds = await loop.run_in_executor(None, self.quota.block, module, error.retry_after)
+                log.warning(f"module {module} was rate limited by its API; not calling it for {seconds:.0f}s")
+                raise QuotaExceeded(module, seconds) from None
+            raise
+        if metered and ttl and not files:
+            key, text = self._cache_key(params), result_text(result)
+            if key and worth_caching(text):
+                # Sanitised before it is written: the file must not hold a key
+                # that a module left in a URL.
+                await loop.run_in_executor(
+                    None, self.quota.cache_put, module, key, sanitize_tool_output(text))
+        return result
 
     async def run_text(self, module, process, command, channame, username, params,
                        conn=None, origin='ai'):
@@ -242,17 +524,45 @@ class CommandRunner(object):
         log and nowhere else. What IS returned still has to pass through
         sanitize_tool_output(): the success path is not covered by #286.
         """
+        text, _status = await self.run_outcome(
+            module, process, command, channame, username, params, conn=conn, origin=origin)
+        return text
+
+    async def run_outcome(self, module, process, command, channame, username, params,
+                          conn=None, origin='ai'):
+        """run_text(), with how it went: (text, status).
+
+        status is 'ok', 'empty' (the module had nothing to say), 'cached',
+        'limited' (not run: a limit is used up), 'timeout' or 'error'.
+        """
+        if self.quota:
+            _limits, ttl = self._settings(module)
+            key = self._cache_key(params) if ttl else None
+            if key:
+                loop = asyncio.get_running_loop()
+                hit = await loop.run_in_executor(None, self.quota.cache_get, module, key, ttl)
+                if hit:
+                    text, age = hit
+                    log.info(f"{origin}: module {module} answered from the cache ({age:.0f}s old)")
+                    return f'{text}\n\n_(result from {_duration(age)} ago)_', 'cached'
         try:
             async with asyncio.timeout(self.timeout):
-                result = await self.run(process, command, channame, username, params, [], conn)
+                result = await self.run(process, command, channame, username, params, [], conn,
+                                        module=module)
+        except QuotaExceeded as refused:
+            log.warning(f"{origin}: module {module} not run for user={username}: "
+                        f"{'limit per ' + _WINDOW_NAMES[refused.window] if refused.window else 'blocked by its API'}, "
+                        f"retry in {refused.retry_after:.0f}s")
+            return str(refused), 'limited'
         except asyncio.TimeoutError:
             self.recycle()
             log.warning(f"{origin}: module {module} timed out for user={username}")
-            return f"The {module} lookup timed out."
+            return f"The {module} lookup timed out.", 'timeout'
         except Exception:
             log.exception(f"{origin}: module {module} raised")
-            return f"The {module} lookup failed with an internal error."
-        return result_text(result)
+            return f"The {module} lookup failed with an internal error.", 'error'
+        text = result_text(result)
+        return text, 'ok' if text else 'empty'
 
 
 # --- Cleaning up module output -----------------------------------------------

@@ -116,3 +116,57 @@ The currently supported commands are listed below:
 *(1) It is not possible to for the author(s) to share access to their own Docspell instances or any paid online resources. Please do not ask for this and be understanding, thank you!*
 
 New Matterbot modules can be created. A boilerplate example can be found in the `commands` directory.
+
+## Rate limits and the cache
+
+Most of the APIs behind the commands allow only so many calls. MatterBot can
+keep count, so that a module stops being called when its limit is used up
+instead of every further call being refused by the API. Nothing is limited
+until you say so: a module without a `RATELIMIT` is called as often as it is
+asked.
+
+**Set a limit** in `commands/<module>/settings.py`, to match your plan:
+
+```python
+RATELIMIT = {'per_minute': 4, 'per_day': 500}
+```
+
+- Use `per_minute`, `per_hour` and `per_day`, alone or together. Each is a
+  sliding window: `per_day` means any 24 hours.
+- A call over the limit is not made. The person or the AI is told so, and when
+  to try again. Calls are not queued.
+- A module that picks one of several API keys per call gives the limit of one
+  key and the number of keys: `{'per_minute': 4, 'keys': 3}`.
+- A module author can put a default in `defaults.py`; `settings.py` wins.
+
+**When the API refuses anyway**, for example because the same key is used
+somewhere else, a module can say so by raising `cmdutils.RateLimited`:
+
+```python
+if response.status_code == 429:
+    raise cmdutils.RateLimited(response.headers.get('Retry-After'))
+```
+
+MatterBot then leaves the module alone for that long (a minute if the API gave
+no time) and tells callers why.
+
+**The cache.** When the AI analyst or an MCP client looks an indicator up in a
+module, and that module already answered for the same indicator in the last 15
+minutes, the earlier answer is reused and no call is made. The answer says how
+old it is.
+
+- A command typed in a channel is never answered from the cache: it always
+  runs. Its answer is kept, so an `@ai` question about the same indicator
+  afterwards does not spend a second call.
+- Only results are kept. A short notice such as "not configured" or "an error
+  occurred" is not.
+- `Modules.cache_seconds` in `config.yaml` sets the time for all modules;
+  `CACHE_SECONDS` in a module's `defaults.py` or `settings.py` sets it for one.
+  `0` switches it off.
+
+**Where the counts live.** In one SQLite file, `Modules.statefile` in
+`config.yaml` (`matterbot-state.db` by default). MatterBot and the MCP server
+both use it, which is what makes them count together. It holds call times per
+module and the cached answers, with credentials stripped. If the file cannot be
+written, lookups carry on without limits and the log says so. Set `statefile`
+to `""` to switch limits and cache off.

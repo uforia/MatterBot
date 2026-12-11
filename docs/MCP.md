@@ -96,7 +96,9 @@ The `MCP:` block in `config.yaml` (see `config.defaults.yaml`):
   client that has been talked into it could put data into a lookup, for example
   as a made-up domain name, and so send it to a third-party API. Every exposed
   module is a read-only lookup, so that is the limit of what it can do.
-- **Every call spends your API quota.** There is no per-source rate limit yet.
+- **Every call spends your API quota,** unless it is answered from the cache.
+  The limits you set per module count calls from MatterBot and from this server
+  together. See "Rate limits and the cache" in [COMMANDS.md](COMMANDS.md).
 - **Everything is logged.** Each call and each refusal goes to the log file with
   the module and the argument.
 - **File uploads are not returned.** Modules that attach files in Mattermost

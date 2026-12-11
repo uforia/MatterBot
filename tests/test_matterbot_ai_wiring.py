@@ -90,6 +90,40 @@ class RunModuleTests(unittest.TestCase):
         )
 
 
+class QuotaWiringTests(unittest.TestCase):
+    """The limits and the cache are tested for real in tests/test_matterbot_quota.py.
+    matterbot.py only has to hand them the right things."""
+
+    def test_run_module_names_the_module_so_the_call_is_counted(self):
+        source = ast.get_source_segment(MATTERBOT.read_text(), _method("run_module"))
+        self.assertIn("module=module", source)
+
+    def test_the_runner_gets_a_quota_and_the_final_registry(self):
+        source = ast.get_source_segment(MATTERBOT.read_text(), _method("__init__"))
+        self.assertIn("quota=matterbot_core.quota_from_config(options.Modules)", source)
+        # load_bindmap() replaces self.commands, so the hand-over must come after it.
+        self.assertGreater(source.index("self._runner.commands = self.commands"),
+                           source.index("self.load_bindmap()"))
+        self.assertGreater(source.index("self._runner.commands = self.commands"),
+                           source.index("matterbot_core.resolve_commands("))
+
+    def test_a_refused_call_is_reported_as_such_and_not_as_an_error(self):
+        source = ast.get_source_segment(MATTERBOT.read_text(), _method("call_module"))
+        refused = source.index("except matterbot_core.QuotaExceeded")
+        self.assertLess(refused, source.index("except Exception"))
+        self.assertIn("str(refused)", source)
+
+    def test_both_config_files_carry_the_settings(self):
+        for name in ("config.defaults.yaml", "config.container.yaml"):
+            block = (ROOT / name).read_text().split("\nModules:", 1)[1].split("\nAI:", 1)[0]
+            self.assertIn('statefile: "matterbot-state.db"', block, name)
+            self.assertIn("cache_seconds: 900", block, name)
+
+    def test_the_container_keeps_the_state_file_on_the_data_volume(self):
+        self.assertIn("ln -s /data/matterbot-state.db /app/matterbot-state.db",
+                      (ROOT / "Dockerfile").read_text())
+
+
 class AIWiringTests(unittest.TestCase):
     def test_aitool_is_read_off_the_handler(self):
         source = CORE.read_text()

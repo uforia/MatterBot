@@ -12,6 +12,7 @@ build/
 config.yaml
 # Do not upload configurations
 bindmap.json
+matterbot-state.db*
 commands/*/settings.py
 commands/csirt*/*
 modules/*/*.cache

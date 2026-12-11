@@ -124,7 +124,7 @@ def aitool_candidates(commanddir):
 
 class ToolService(object):
 
-    def __init__(self, commands, config=None, runner=None, caller='mcp'):
+    def __init__(self, commands, config=None, runner=None, caller='mcp', quota=None):
         self.config = dict(DEFAULTS)
         self.config.update(config or {})
         self.commands = commands
@@ -135,7 +135,8 @@ class ToolService(object):
         self.max_total_chars = int(self.config['max_total_chars'])
         self.max_query_chars = int(self.config['max_query_chars'])
         self.runner = runner or matterbot_core.CommandRunner(
-            workers=int(self.config['workers']), timeout=self.config['timeout'])
+            workers=int(self.config['workers']), timeout=self.config['timeout'],
+            quota=quota, commands=commands)
         self._slots = asyncio.Semaphore(int(self.config['workers']))
 
     @classmethod
@@ -149,6 +150,7 @@ class ToolService(object):
         service = cls({}, config, **kwargs)
         wanted = {name for name in aitool_candidates(commanddir) if service._name_allowed(name)}
         service.commands, _ = matterbot_core.load_commands(commanddir, only=wanted)
+        service.runner.commands = service.commands
         exposed = sorted(service.exposed())
         log.info(f"mcp: {len(exposed)} module(s) exposed as tools: {', '.join(exposed) or 'none'}")
         if not exposed:
@@ -229,7 +231,7 @@ class ToolService(object):
                 return self.list_modules(), True
             if name == IOC_LOOKUP:
                 return await self._ioc_lookup(query), True
-            return await self._lookup(name, query), True
+            return await self._lookup(name, query)
         except Denied as denied:
             # Audit refusals as loudly as executions.
             log.warning('mcp: DENIED tool=%r arg=%r caller=%s reason=%s',
@@ -264,7 +266,8 @@ class ToolService(object):
         value, indicator_type = self._indicator(query)
         if not cmdutils.accepts(entry, indicator_type):
             raise Denied('type', f'The `{name}` source does not accept {indicator_type} indicators.')
-        return await self._run(name, entry, value, self.max_result_chars)
+        text, status = await self._run(name, entry, value, self.max_result_chars)
+        return text, status not in ('limited', 'timeout', 'error')
 
     async def _ioc_lookup(self, query):
         value, indicator_type = self._indicator(query)
@@ -277,7 +280,7 @@ class ToolService(object):
         answers = await asyncio.gather(
             *(self._run(name, entry, value, limit) for name, entry in sources))
         parts = [f'Results for `{value}` ({indicator_type}) from {len(sources)} source(s).']
-        parts.extend(f'### {name}\n{answer}' for (name, _), answer in zip(sources, answers))
+        parts.extend(f'### {name}\n{answer}' for (name, _), (answer, _status) in zip(sources, answers))
         return '\n\n'.join(parts)
 
     async def _run(self, name, entry, value, limit):
@@ -285,17 +288,17 @@ class ToolService(object):
         log.info('mcp: tool call module=%s command=%s arg=%s caller=%s',
                  name, command, value, self.caller)
         async with self._slots:
-            text = await self.runner.run_text(
+            text, status = await self.runner.run_outcome(
                 name, self.commands[name]['process'], command, 'mcp', self.caller, [value],
                 conn=None, origin='mcp')
         if not text:
-            return f'The `{name}` source returned no data for `{value}`.'
+            return f'The `{name}` source returned no data for `{value}`.', status
         if not isinstance(text, str):
             text = str(text)
         text = matterbot_core.sanitize_tool_output(text)
         if limit and len(text) > limit:
             text = text[:limit] + _TRUNCATED.format(name=name, limit=limit, query=value)
-        return text
+        return text, status
 
 
 def _query_schema(description):
@@ -332,7 +335,7 @@ def build_server(service):
                   on_list_tools=on_list_tools, on_call_tool=on_call_tool)
 
 
-async def serve_stdio(commanddir, config):
+async def serve_stdio(modules, config):
     from mcp.server.stdio import stdio_server
 
     async with stdio_server() as (read_stream, write_stream):
@@ -344,7 +347,8 @@ async def serve_stdio(commanddir, config):
         # been handed back, straight into the stream. So print() gets stderr
         # for the rest of the process, and the modules are loaded only now.
         sys.stdout = sys.stderr
-        service = ToolService.load(commanddir, config)
+        commanddir = modules.get('commanddir') or 'commands'
+        service = ToolService.load(commanddir, config, quota=matterbot_core.quota_from_config(modules))
         server = build_server(service)
         await server.run(read_stream, write_stream, server.create_initialization_options())
 
@@ -375,7 +379,7 @@ def main():
                             filename=config.get('logfile') or DEFAULTS['logfile'])
     log.info('Starting MatterBot MCP server (stdio)')
     try:
-        asyncio.run(serve_stdio(modules.get('commanddir') or 'commands', config))
+        asyncio.run(serve_stdio(modules, config))
     except KeyboardInterrupt:
         pass
     except Exception:

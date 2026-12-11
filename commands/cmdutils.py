@@ -213,8 +213,30 @@ def ai_accepts(*types):
 
 
 # Registry keys set from the code on every start, never saved: `process` is a
-# function, and `help` is reloaded from the module's defaults/settings.
-RUNTIME_KEYS = ('help', 'process')
+# function, and `help`, `ratelimit` and `cache_seconds` are reloaded from the
+# module's defaults/settings.
+RUNTIME_KEYS = ('help', 'process', 'ratelimit', 'cache_seconds')
+
+
+class RateLimited(Exception):
+    """Raise from process() when the API answers that its rate limit is reached.
+
+    MatterBot then stops calling the module until `retry_after` seconds have
+    passed (60 if the API did not say), for every caller, and tells the caller
+    so. Without it the module keeps being called, and each call is refused by
+    the API in turn.
+
+        if response.status_code == 429:
+            raise cmdutils.RateLimited(response.headers.get('Retry-After'))
+    """
+
+    def __init__(self, retry_after=None):
+        try:
+            self.retry_after = max(0.0, float(retry_after))
+        except (TypeError, ValueError):
+            # Absent, or an HTTP date instead of a number of seconds.
+            self.retry_after = None
+        super().__init__('the API is rate limiting requests')
 
 
 def bindmap_entries(commands):
