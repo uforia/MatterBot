@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import collections
 import concurrent.futures
 import datetime
@@ -60,6 +61,8 @@ def checkSHA256(value):
 def checkSHA512(value):
     return True if re.search(r"^[A-Fa-f0-9]{128}$", value) else False
 
+@cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     try:

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import ipaddress
 import re
 import requests
@@ -85,6 +86,16 @@ SUBCOMMANDS = {
     'urlrep':    {'endpoint': 'urlrep/v1/pay-as-you-go/',    'param': 'url',  'validator': _validate_url,    'label': 'URL reputation'},
     'dnslookup': {'endpoint': 'dnslookup/v1/pay-as-you-go/', 'param': 'host', 'validator': _validate_domain, 'label': 'DNS lookup',
                   'extra': {'action': 'dns-any'}},
+}
+
+
+# A bare indicator, with no subcommand, gets its reputation looked up. Never
+# `dnslookup`: a domain has one obvious default, and it is `domainrep`.
+BARE_INDICATOR_SUBCOMMANDS = {
+    cmdutils.IP: 'iprep',
+    cmdutils.IPV6: 'iprep',
+    cmdutils.DOMAIN: 'domainrep',
+    cmdutils.URL: 'urlrep',
 }
 
 
@@ -204,6 +215,8 @@ def _format_report(sub, target, label, payload, max_detections):
     return '\n'.join(lines)
 
 
+@cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:
@@ -211,6 +224,12 @@ def process(command, channel, username, params, files, conn):
         return {'messages': [{'text': f"Usage: `@apivoid <subcommand> <target>`. Subcommands: {cmds}"}]}
 
     sub = params[0].lower()
+    if sub not in SUBCOMMANDS and len(params) == 1:
+        # A bare indicator, with no subcommand: what the AI analyst sends, and a
+        # shortcut for people.
+        bare = BARE_INDICATOR_SUBCOMMANDS.get(cmdutils.classify(params[0])[1])
+        if bare:
+            sub, params = bare, [bare, params[0]]
     if sub not in SUBCOMMANDS:
         cmds = ', '.join(f"`{k}`" for k in SUBCOMMANDS)
         return {'messages': [{'text': f"APIVoid: unknown subcommand `{_cell(params[0])}`. Subcommands: {cmds}"}]}

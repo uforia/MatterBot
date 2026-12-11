@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import collections
 import concurrent.futures
 import mwdblib
@@ -177,6 +178,8 @@ def getFiles(ids, mwdb):
             pass
     return files if len(files) else None
 
+@cmdutils.ai_accepts(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         querytypes = ('blob', 'hash')
