@@ -112,7 +112,7 @@ def query(settings=None):
                                                 session.cookies.update(session.cookies)
                                             with session.get(url,allow_redirects=False,timeout=10) as response:
                                                 if response.status_code in (200, 301, 302, 303, 307, 308):
-                                                    content = session.get(url).text
+                                                    content = session.get(url, timeout=(10, 30)).text
                                                     html = bs4.BeautifulSoup(content,"lxml")
                                                     value = regex.sub('',html.title.text)
                                                     value = value.replace('\\n','').replace('\\r','').strip()

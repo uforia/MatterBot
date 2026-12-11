@@ -61,7 +61,7 @@ def query(settings=None):
     if history:
         session = requests.Session()
         session.auth = (settings.USERNAME,settings.PASSWORD)
-        with session.get(settings.URL+settings.API+'/cve') as response:
+        with session.get(settings.URL+settings.API+'/cve', timeout=(10, 30)) as response:
             if response.status_code == 200:
                 json_response = response.json()
     if json_response:
@@ -94,7 +94,7 @@ def query(settings=None):
                         description = regex.sub('',title).strip().replace('\n','. ')
                         if len(description)>400:
                             description = description[:396]+' ...'
-                        cve_details_response = session.get(settings.URL+settings.API+f'/cve/{cve}')
+                        cve_details_response = session.get(settings.URL+settings.API+f'/cve/{cve}', timeout=(10, 30))
                         if cve_details_response.status_code == 200:
                             cvss = 0.0
                             vector = 'N/A'

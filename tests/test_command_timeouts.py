@@ -1,8 +1,12 @@
-"""Every HTTP request a command module makes has a timeout.
+"""Every HTTP request a command module or a feed module makes has a timeout.
 
 A command runs on one of a fixed number of worker threads. `requests` waits
 forever by default, so one API that stops answering holds its thread until the
 bot is restarted, and enough of them stop every command.
+
+A feed module is stopped by the feed runner after `Modules.timeout` seconds, but
+that discards the whole run: one page that never answers costs every item the
+module had already collected, on every pass.
 """
 
 import ast
@@ -71,6 +75,18 @@ class CommandModuleTests(unittest.TestCase):
         offenders = {}
         files = sorted((REPO_ROOT / 'commands').glob('*/*.py'))
         self.assertGreater(len(files), 100)
+        for path in files:
+            found = requests_without_timeout(path.read_text(encoding='utf-8'))
+            if found:
+                offenders[str(path.relative_to(REPO_ROOT))] = found
+        self.assertEqual(offenders, {}, 'add timeout=(10, 30) to these calls')
+
+
+class FeedModuleTests(unittest.TestCase):
+    def test_no_feed_module_makes_a_request_without_a_timeout(self):
+        offenders = {}
+        files = sorted((REPO_ROOT / 'modules').glob('**/*.py'))
+        self.assertGreater(len(files), 200)
         for path in files:
             found = requests_without_timeout(path.read_text(encoding='utf-8'))
             if found:
