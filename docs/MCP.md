@@ -133,6 +133,39 @@ Things to know:
 - **A name is free again once its key is revoked or expired.** Its usage
   history stays under the name.
 
+### Letting users request their own key
+
+Off by default. With `MCP.self_service: True`, any Mattermost user can send the
+bot a direct message:
+
+```
+@mcp key           get a key (replaces the one you had)
+@mcp key status    what it may call, and when it was last used
+@mcp key revoke    stop it working
+```
+
+- **The modules follow the channels.** A user's key may call a module only
+  while that user is a member of a channel the module is bound to, which is
+  the rule for commands in a direct message to the bot. `!bind` and `!unbind`
+  therefore decide MCP access too. The user cannot choose modules or a budget.
+- **A module bound to `any`** is open to every user's key.
+- **MatterBot keeps the list current.** Every `self_service_refresh` seconds
+  (300) it looks up channel membership for everyone who holds such a key.
+  Leaving a channel, or an `!unbind`, takes effect at the next check. A
+  deactivated user's key opens nothing.
+- **The MCP server still holds no Mattermost credential.** It reads the list
+  MatterBot last wrote. If MatterBot is stopped, or cannot reach Mattermost,
+  that list is trusted for `self_service_grant` seconds (900) and then the key
+  opens nothing until a check succeeds. Keys issued by an admin are not
+  affected.
+- **One key per user,** named `user.<username>`, with the default budget
+  (`key_per_hour`, `key_per_day`) and lifetime (`key_expires_days`). Admins see
+  these keys in `@mcp list` and `@mcp usage` and can revoke them by name.
+- **MatterBot has to be running** for this. The key commands on the command
+  line are for admin-issued keys only.
+
+Leave it off if every key should be handed out by an admin.
+
 ### Budgets and your API quota
 
 Three limits apply to a call that comes with a key, in this order:
@@ -208,6 +241,9 @@ Only for `--http`:
 | `key_per_hour` | `60` | Budget of a key issued without `per_hour=`. |
 | `key_per_day` | `500` | Budget of a key issued without `per_day=`. |
 | `key_expires_days` | `0` | Lifetime of a key issued without `expires=`. `0` means it does not expire. |
+| `self_service` | `False` | Let Mattermost users request their own key with `@mcp key`. |
+| `self_service_refresh` | `300` | Seconds between MatterBot's checks of channel membership for those keys. |
+| `self_service_grant` | `900` | Seconds the MCP server trusts a check. Keep it well above the refresh time. |
 
 Keys are stored in `Modules.statefile`, next to the call counters. `--http`
 does not start without it.

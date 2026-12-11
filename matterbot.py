@@ -7,6 +7,7 @@ import json
 import logging
 import pathlib
 import re
+import threading
 import time
 import traceback
 import configargparse
@@ -101,6 +102,10 @@ class MattermostManager(object):
         # Only now: load_bindmap() replaces self.commands, so the registry the
         # runner reads each module's limits from has to be handed over last.
         self._runner.commands = self.commands
+        if options.MCP.get('self_service') and self._runner.quota:
+            threading.Thread(target=self._mcp_sync_forever, name='mb-mcp-sync', daemon=True).start()
+            log.info("MCP self-service keys are on: channel membership is re-checked every "
+                     f"{max(30, int(options.MCP.get('self_service_refresh', 300)))}s")
 
         # Optional AI analyst. Absent or disabled config => self.ai stays None, the
         # @ai bind is never registered, and every path above is untouched.
@@ -685,29 +690,102 @@ class MattermostManager(object):
             for message in messages:
                 await self.send_message(chanid, message, rootid)
 
-    async def mcp_message(self, userid, params, chaninfo, rootid):
-        """`@mcp issue|list|revoke|usage`: the keys of the MCP server (matterbot_keys.py).
+    def _mcp_store(self):
+        return matterbot_keys.KeyStore(self._runner.quota.path)
 
-        For bot admins, and only in a direct message: the answer to `issue` IS
-        the key.
+    def _mcp_grants(self, userids):
+        """{userid: [modules]}: what each user's own MCP key may call, as of now.
+
+        The rule of isallowed_module() for a direct message, for the modules the
+        MCP server can expose: a module is yours if you are a member of a
+        channel it is bound to. A deactivated user gets nothing. Blocking: it
+        asks Mattermost for the members of every such channel, once, however
+        many users are asked about.
+        """
+        import matterbot_mcp
+        exposable = matterbot_mcp.exposable(options.Modules['commanddir'], options.MCP)
+        bindings = {module: list(self.commands[module].get('chans') or [])
+                    for module in exposable if module in self.commands}
+        members = {}
+        for channel in {name for channels in bindings.values() for name in channels if name != 'any'}:
+            members[channel] = set()
+            chanid = self.channame_to_chanid(channel)
+            page = 0
+            while chanid:
+                batch = self.mmDriver.channels.get_channel_members(chanid, params={'page': page, 'per_page': 200})
+                if not batch:
+                    break
+                members[channel].update(member['user_id'] for member in batch)
+                page += 1
+        grants = {}
+        for userid in userids:
+            active = not self.mmDriver.users.get_user(userid).get('delete_at')
+            grants[userid] = matterbot_keys.granted_modules(userid, bindings, members) if active else []
+        return grants
+
+    def _mcp_sync_forever(self):
+        """Keep the modules of self-service keys in step with channel membership.
+
+        The MCP server holds no Mattermost credential, so it cannot check this
+        itself: it trusts what is written here, for MCP.self_service_grant
+        seconds. If a check fails nothing is written, and the keys open nothing
+        once that time is up.
+        """
+        interval = max(30, int(options.MCP.get('self_service_refresh', 300)))
+        while True:
+            time.sleep(interval)
+            try:
+                store = self._mcp_store()
+                owners = store.owners()
+                if owners:
+                    for userid, modules in self._mcp_grants(owners).items():
+                        store.refresh(userid, modules)
+            except Exception:
+                log.exception("mcp: self-service keys could not be re-checked; they open nothing "
+                              "until a check succeeds")
+
+    async def mcp_message(self, userid, params, chaninfo, rootid):
+        """`@mcp ...`: the keys of the MCP server (matterbot_keys.py).
+
+        `issue|list|revoke|usage` are for bot admins. `key` is for any user, if
+        MCP.self_service is on. Only in a direct message: the answer to `issue`
+        and to `key` IS the key.
         """
         chanid = chaninfo['id']
         username = self.userid_to_username(userid)
-        if not self.isadmin(userid):
-            logging.warning(f"User {username} ({userid}) attempted to use an MCP key command without proper authorization.")
-            text = f"@{username}, you do not have permission to manage MCP keys."
-        elif chaninfo['type'] != 'D':
+        loop = asyncio.get_running_loop()
+        self_service = bool(options.MCP.get('self_service'))
+        if chaninfo['type'] != 'D':
             text = f"@{username}, MCP keys are managed in a direct message to me, not in a channel."
         elif not self._runner.quota:
             text = "MCP keys are kept in `Modules.statefile`, and it is switched off in the configuration."
+        elif params and params[0].lower() == 'key':
+            if not self_service:
+                text = f"@{username}, you cannot request an MCP key yourself here. Ask a bot admin for one."
+            else:
+                def own_key():
+                    import matterbot_mcp
+                    try:
+                        # Only a new key needs the channels looked up.
+                        modules = self._mcp_grants([userid])[userid] if len(params) == 1 else []
+                    except Exception:
+                        log.exception(f"mcp: could not work out the modules of user {userid}")
+                        return "I could not check which channels you are in. Try again in a moment."
+                    return matterbot_keys.self_command(
+                        self._mcp_store(), params[1:], userid, username, modules,
+                        defaults=matterbot_mcp.key_defaults(options.MCP))
+                text = await loop.run_in_executor(None, own_key)
+        elif not self.isadmin(userid):
+            logging.warning(f"User {username} ({userid}) attempted to use an MCP key command without proper authorization.")
+            text = matterbot_keys.SELF_USAGE if self_service else f"@{username}, you do not have permission to manage MCP keys."
         else:
             def work():
                 import matterbot_mcp
                 return matterbot_keys.admin_command(
-                    matterbot_keys.KeyStore(self._runner.quota.path), params, actor=username,
+                    self._mcp_store(), params, actor=username,
                     known=matterbot_mcp.exposable(options.Modules['commanddir'], options.MCP),
                     defaults=matterbot_mcp.key_defaults(options.MCP))
-            text = await asyncio.get_running_loop().run_in_executor(None, work)
+            text = await loop.run_in_executor(None, work)
         await self.send_message(chanid, text, rootid)
 
     async def help_message(self, userid, params, chaninfo, rootid):
