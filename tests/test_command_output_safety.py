@@ -57,6 +57,7 @@ SAMPLES = {
     'md5': 'd41d8cd98f00b204e9800998ecf8427e',
     'sha1': 'da39a3ee5e6b4b0d3255bfef95601890afd80709',
     'sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    'cve': 'CVE-2021-44228', 'asn': 'AS15169',
 }
 FREE_TEXT = 'hello there'
 KEY_NAME = re.compile(r'^(key|apikey|api_key|token|secret|password|apitoken)$', re.I)

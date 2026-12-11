@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import re
 import requests
 
@@ -159,6 +160,8 @@ def _format(asn, net_record, ix_records, fac_records, max_ix, max_fac):
     return '\n'.join(lines)
 
 
+@cmdutils.ai_accepts(cmdutils.ASN)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:

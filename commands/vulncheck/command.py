@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import re
 import requests
 
@@ -185,6 +186,8 @@ def _format_cve(cve_id, cve_obj, exploits, max_refs, max_desc):
     return '\n'.join(lines)
 
 
+@cmdutils.ai_accepts(cmdutils.CVE)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:

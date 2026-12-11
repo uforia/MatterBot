@@ -84,8 +84,39 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual('url', cmdutils.classify('hxxp://bad[.]com/x')[1])
         self.assertEqual('domain', cmdutils.classify('bad[.]com')[1])
 
+    def test_cve_identifiers(self):
+        self.assertEqual(('CVE-2021-44228', 'cve'), cmdutils.classify('CVE-2021-44228'))
+        self.assertEqual(('CVE-2021-44228', 'cve'), cmdutils.classify(' cve-2021-44228 '))
+        self.assertEqual('cve', self._type('CVE-2024-1234567'))
+
+    def test_things_that_only_look_like_a_cve_are_not(self):
+        for value in ('CVE-2021', 'CVE-2021-123', 'CVE-21-44228', '2021-44228', 'CVE-2021-44228x',
+                      'XCVE-2021-44228', 'CVE-2021-123456789', 'CVE 2021 44228'):
+            with self.subTest(value=value):
+                self.assertIsNone(self._type(value))
+
+    def test_as_numbers(self):
+        self.assertEqual(('AS15169', 'asn'), cmdutils.classify('AS15169'))
+        self.assertEqual(('AS15169', 'asn'), cmdutils.classify('as15169'))
+        self.assertEqual(('AS15169', 'asn'), cmdutils.classify('AS015169'))
+        self.assertEqual('asn', self._type('AS4294967295'))
+
+    def test_a_bare_number_is_not_an_as_number(self):
+        # A port, a count, an id: far more often than an AS number. The AI
+        # analyst may look up whatever classifies, so the prefix is required.
+        for value in ('15169', 'AS', 'AS-15169', 'AS 15169', 'ASN15169', 'AS15169x', 'AS4294967296',
+                      'AS12345678901', 'as.15169'):
+            with self.subTest(value=value):
+                self.assertIsNone(self._type(value))
+
+    def test_the_new_types_do_not_take_anything_from_the_old_ones(self):
+        self.assertEqual('domain', self._type('as15169.net'))
+        self.assertEqual('domain', self._type('cve-2021-44228.example.com'))
+        self.assertEqual('md5', self._type('a5' * 16))
+
     def test_every_returned_type_is_in_the_vocabulary(self):
-        for value in ['8.8.8.8', '::1', 'a.io', 'http://a.io', 'a' * 32, 'a' * 40, 'a' * 64]:
+        for value in ['8.8.8.8', '::1', 'a.io', 'http://a.io', 'a' * 32, 'a' * 40, 'a' * 64,
+                      'CVE-2021-44228', 'AS15169']:
             self.assertIn(cmdutils.classify(value)[1], cmdutils.TYPES)
 
 

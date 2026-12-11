@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import logging
 import re
 import requests
@@ -31,13 +32,18 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
+@cmdutils.ai_accepts(cmdutils.ASN)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         params = params[0]
         try:
             data = None
-            if re.search(r"^[0-9]+$", params):
-                data = params
+            # `AS15169` as well as `15169`: the first is how an AS number is
+            # written, and what the AI analyst sends.
+            number = re.sub(r"(?i)^AS", "", params)
+            if re.search(r"^[0-9]+$", number):
+                data = number
             if data:
                 headers = {
                     'Content-Type': settings.CONTENTTYPE,

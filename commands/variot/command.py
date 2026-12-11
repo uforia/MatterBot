@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 from bs4 import BeautifulSoup
 import collections
 import datetime
@@ -34,6 +35,8 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
+@cmdutils.ai_accepts(cmdutils.CVE)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     # Methods to query the current API account info (credits etc.)
     stripchars = r'`\[\]\n\r\'\"|'
