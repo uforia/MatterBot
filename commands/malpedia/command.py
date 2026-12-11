@@ -108,7 +108,9 @@ def process(command, channel, username, params, files, conn):
                     if mitre_lookups:
                         def _fetch_mitre(actorname):
                             try:
-                                with requests.get(settings.APIURL['mitre']['url'] + 'Actors/' + actorname, headers=headers, timeout=(10, 30)) as response:
+                                # Not `headers`: that carries the Malpedia token, and this is another host.
+                                with requests.get(settings.APIURL['mitre']['url'] + 'Actors/' + actorname,
+                                                  headers={'Content-Type': settings.CONTENTTYPE}, timeout=(10, 30)) as response:
                                     return response.json()
                             except Exception:
                                 return None
