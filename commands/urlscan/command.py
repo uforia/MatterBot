@@ -35,7 +35,7 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
-@cmdutils.ai_accepts(cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.handles(cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if len(params)>0:

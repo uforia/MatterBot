@@ -188,7 +188,7 @@ def _format(query, label, endpoint, payload, max_tags, max_blacklist):
     return '\n'.join(lines)
 
 
-@cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.SHA256)
+@cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
