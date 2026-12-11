@@ -213,8 +213,8 @@ def process(command, channel, username, params, files, conn):
                                 message += '|\n'
                                 message += '\n\n'
                                 messages.append({'text': message})
-        except Exception as e:
+        except Exception:
             log.exception("abuseipdb module error")
-            messages.append({'text': 'A Python error occurred searching the AbuseIPDB API: `%s`' % (str(e))})
+            messages.append({'text': 'The AbuseIPDB lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

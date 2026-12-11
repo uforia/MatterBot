@@ -212,8 +212,8 @@ def process(command, channel, username, params, files, conn):
                                     if count>0 and count<settings.LEAKLIMIT:
                                         message += '\n\n'
                                         messages.append({'text': message})
-    except Exception as e:
+    except Exception:
         log.exception("leakix module error")
-        messages.append({'text': 'A Python error occurred querying the LeakIX API: `%s`' % (str(e))})
+        messages.append({'text': 'The LeakIX lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

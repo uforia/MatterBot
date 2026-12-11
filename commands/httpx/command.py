@@ -257,9 +257,9 @@ def process(command, channel, username, params, files, conn):
         )
     except subprocess.TimeoutExpired:
         return {'messages': [{'text': f"httpx timed out after {timeout_secs}s on `{target}`."}]}
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError):
         log.exception("httpx subprocess failed")
-        return {'messages': [{'text': f"httpx failed to launch: `{e}`"}]}
+        return {'messages': [{'text': 'httpx failed to launch; see the bot log for details.'}]}
 
     if proc.returncode != 0 and not proc.stdout.strip():
         stderr_tail = (proc.stderr or '').strip().splitlines()[-1:] or ['(no stderr)']

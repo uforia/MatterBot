@@ -132,8 +132,8 @@ def process(command, channel, username, params, files, conn):
                         messages.append({'text': f"The MISP API returned an unexpected response {answer['message']}."})
         else:
             messages.append({'text': 'At least ask me something, %s!' % (username,)})
-    except Exception as e:
+    except Exception:
         log.exception("misp module error")
-        messages.append({'text': 'An error occurred searching MISP\nError: `%s`' % (str(e),)})
+        messages.append({'text': 'The MISP lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

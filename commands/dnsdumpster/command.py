@@ -147,7 +147,7 @@ def process(command, channel, username, params, files, conn):
         else:
             messages.append({'text': f"No DNS data found for `{param}`."}) # No records are found at all.
 
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         if response.status_code == 400:
             messages.append({'text': f"Domain `{param}` is invalid."})
         elif response.status_code == 429:
@@ -155,10 +155,10 @@ def process(command, channel, username, params, files, conn):
         else:    
             # Handle HTTP request errors
             log.exception("dnsdumpster module error")
-            messages.append({'text': f"An HTTP error occurred querying DNSDumpster:\nError: {str(e)}"})
-    except Exception as e:
+            messages.append({'text': 'The DNSDumpster lookup failed; see the bot log for details.'})
+    except Exception:
         # Catch other unexpected errors
         log.exception("dnsdumpster module error")
-        messages.append({'text': f"An error occurred querying DNSDumpster:\nError: {str(e)}"})
+        messages.append({'text': 'The DNSDumpster lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

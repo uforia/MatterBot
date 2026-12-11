@@ -88,8 +88,8 @@ def process(command, channel, username, params, files, conn):
                                     message += '\n'
                                 if len(data)>0:
                                     messages.append({'text': message.strip()})
-        except Exception as e:
+        except Exception:
             log.exception("threatfox module error")
-            messages.append({'text': 'A Python error occurred searching ThreatFox: %s' % (str(e))})
+            messages.append({'text': 'The ThreatFox lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

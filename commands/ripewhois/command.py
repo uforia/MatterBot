@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import re
+import logging
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -30,6 +31,9 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 # IPv4 only: the module validates with a v4 regex and does not handle IPv6.
+log = logging.getLogger('MatterBot')
+
+
 @cmdutils.handles(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -84,7 +88,8 @@ def process(command, channel, username, params, files, conn):
                         return {'messages': [
                             {'text': message.strip()}
                         ]}
-        except Exception as e:
+        except Exception:
+            log.exception("ripewhois module error")
             return {'messages': [
-                {'text': 'An error occurred searching RIPE WHOIS:\nError: ' + str(e)}
+                {'text': 'The RIPE WHOIS lookup failed; see the bot log for details.'}
             ]}

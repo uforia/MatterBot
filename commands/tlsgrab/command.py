@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import logging
 import OpenSSL
 import ipaddress
 import re
@@ -29,6 +30,9 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+log = logging.getLogger('MatterBot')
+
 
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
@@ -62,7 +66,8 @@ def process(command, channel, username, params, files, conn):
                         message += 'could not be retrieved.'
                     messages.append({'text': message})
             return {'messages': messages}
-        except Exception as e:
+        except Exception:
+            log.exception("tlsgrab module error")
             return {'messages': [
-                {'text': 'An error occurred in TLSGrab: `%s`' % str(e)},
+                {'text': 'The TLSGrab lookup failed; see the bot log for details.'},
             ]}

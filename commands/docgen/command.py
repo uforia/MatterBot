@@ -13,7 +13,6 @@ import pypandoc
 import re
 import requests
 import textwrap
-import traceback
 import weasyprint
 
 ### Dynamic configuration loader (do not change/edit)
@@ -474,8 +473,8 @@ def process(command, channel, username, params, files, conn):
                     messages.append({'text': 'Case `%s` does not yet exist.' % (casenumber,)})
             else:
                 messages.append({'text': 'Command or language `%s` not recognized.' % (subcommand,)})
-    except Exception as e:
+    except Exception:
         log.exception("docgen module error")
-        messages.append({'text': 'A Python error occurred during document generation:\nError:' + str(e)})
+        messages.append({'text': 'Document generation failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

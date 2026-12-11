@@ -167,10 +167,10 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         # Note: api_key is in the query string. Don't echo the URL.
         log.exception("malshare request failed")
-        return {'messages': [{'text': f"MalShare request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The MalShare lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'MalShare: authentication failed — check API key.'}]}

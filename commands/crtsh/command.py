@@ -86,10 +86,10 @@ def process(command, channel, username, params, files, conn):
                         if length == settings.ENTRIES:
                             break
                 messages.append({'text': table_message.strip()})
-        except Exception as e:
+        except Exception:
             # Append error message to the messages list
             log.exception("crtsh module error")
-            messages.append({'text': 'An error occurred in crtsh:\nError: ' + str(e)})
+            messages.append({'text': 'The crt.sh lookup failed; see the bot log for details.'})
         finally:
             # Return the messages list
             return {'messages': messages}

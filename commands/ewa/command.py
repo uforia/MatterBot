@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import logging
 import ast
 import datetime
 import json
@@ -33,6 +34,9 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+log = logging.getLogger('MatterBot')
+
 
 def process(command, channel, username, params, files, conn):
     messages = []
@@ -347,7 +351,8 @@ def process(command, channel, username, params, files, conn):
                                 messages.append({'text': "`%s` does not exist in the NVD." % (cve,)})
                         else:
                             messages.append({'text': "An error occurred querying the NVD!"})
-    except Exception as e:
-        messages.append({'text': "An error occurred: %s" % (str(e),)})
+    except Exception:
+        log.exception("ewa module error")
+        messages.append({'text': 'The EWA command failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

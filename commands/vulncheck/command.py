@@ -230,9 +230,9 @@ def process(command, channel, username, params, files, conn):
                 allow_redirects=False,
                 timeout=(10, 30),
             )
-        except requests.RequestException as e:
+        except requests.RequestException:
             log.exception("vulncheck request failed")
-            return {'messages': [{'text': f"VulnCheck request failed: `{e}`"}]}
+            return {'messages': [{'text': 'The VulnCheck lookup failed; see the bot log for details.'}]}
         last_status = resp.status_code
         if resp.status_code == 200:
             try:

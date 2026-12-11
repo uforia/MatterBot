@@ -121,8 +121,8 @@ def process(command, channel, username, params, files, conn):
                             message += data
                             message += '\n\n'
                             messages.append({'text': message})
-        except Exception as e:
+        except Exception:
             log.exception("bssc module error")
-            messages.append({'text': "An error occurred searching Broadcom Symantec Security Cloud:`%s`\nError: %s" % (str(e))})
+            messages.append({'text': 'The Broadcom Symantec Security Cloud lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

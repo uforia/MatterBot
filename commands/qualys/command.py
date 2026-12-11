@@ -310,19 +310,19 @@ def process(command, channel, username, params, files, conn):
                                                         else:
                                                             messages.append({'text': f'No Qualys assets were found matching for `{querytype}`: `{query}`.'})
 
-                                        except Exception as e:
+                                        except Exception:
                                             log.exception("qualys module error")
-                                            messages.append({'text': 'A Python error occurred parsing the Qualys API response: `%s`' % (str(e))})
+                                            messages.append({'text': 'The Qualys lookup failed; see the bot log for details.'})
                             else:
                                 messages.append({'text': f'No Qualys assets were found matching for `{querytype}`: `{query}`.'})
-                        except Exception as e:
+                        except Exception:
                             log.exception("qualys module error")
-                            messages.append({'text': 'The Qualys Cyber Security Asset Management API call returned an unexpected result/error: `%s`\n```%s```' % (str(e), response.content)})
+                            messages.append({'text': 'The Qualys lookup failed; see the bot log for details.'})
                 else:
                     messages.append({'text': 'The Qualys module could not obtain a valid JWT token. Check your credentials and/or subscription permissions.'})
-    except Exception as e:
+    except Exception:
         log.exception("qualys module error")
-        messages.append({'text': 'A Python error occurred searching the Qualys API: `%s`' % (str(e))})
+        messages.append({'text': 'The Qualys lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}
 

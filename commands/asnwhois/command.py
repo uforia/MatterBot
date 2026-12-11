@@ -78,8 +78,8 @@ def process(command, channel, username, params, files, conn):
                             return {'messages': [
                                 {'text': message.strip()},
                             ]}
-        except Exception as e:
+        except Exception:
             log.exception("asnwhois module error")
             return {'messages': [
-                {'text': 'An error occurred in GTFOBins:\nError: ' + str(e)}
+                {'text': 'The ASN WHOIS lookup failed; see the bot log for details.'}
             ]}

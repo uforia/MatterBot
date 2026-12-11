@@ -60,16 +60,16 @@ def process(command, channel, username, params, files, conn):
             messages.append({'text': f"Vendor: `{response.text}`"})
         else:
             messages.append({'text': "Vendor not found"})
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         if response.status_code == 429:
             messages.append({'text': "Rate limit exceeded."})
         else:    
             # Handle HTTP request errors
             log.exception("macvendors module error")
-            messages.append({'text': f"An HTTP error occurred querying MACVendors:\nError: {str(e)}"})
-    except Exception as e:
+            messages.append({'text': 'The MACVendors lookup failed; see the bot log for details.'})
+    except Exception:
         # Catch other unexpected errors
         log.exception("macvendors module error")
-        messages.append({'text': f"An error occurred querying MACVendors:\nError: {str(e)}"})
+        messages.append({'text': 'The MACVendors lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

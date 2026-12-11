@@ -202,10 +202,10 @@ def process(command, channel, username, params, files, conn):
             allow_redirects=False,
             timeout=(10, 30),
         )
-    except requests.RequestException as e:
+    except requests.RequestException:
         # Note: the apikey is in the query string. Don't echo the URL.
         log.exception("pulsedive request failed")
-        return {'messages': [{'text': f"PulseDive request failed: `{e}`"}]}
+        return {'messages': [{'text': 'The PulseDive lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 401 or resp.status_code == 403:
         return {'messages': [{'text': 'PulseDive: authentication failed — check `key`.'}]}

@@ -99,8 +99,8 @@ def process(command, channel, username, params, files, conn):
                                             message += f"| {regex.sub('',result)} |\n"
                             message += "\n\n"
                             messages.append({'text': message.strip()})
-        except Exception as e:
+        except Exception:
             log.exception("onionlookup module error")
-            messages.append({'text': 'A Python error occurred searching onionlookup: %s' % (str(e))})
+            messages.append({'text': 'The onion lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

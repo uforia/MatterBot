@@ -69,8 +69,8 @@ def process(command, channel, username, params, files, conn):
                     message += '|\n'
                     message += '\n\n'
                     messages.append({'text': message})
-        except Exception as e:
+        except Exception:
             log.exception("iplocation module error")
-            messages.append({'text': 'A Python error occurred searching the IPLocation API: `%s`' % (str(e))})
+            messages.append({'text': 'The IPLocation lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

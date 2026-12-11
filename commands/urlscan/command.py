@@ -144,8 +144,8 @@ def process(command, channel, username, params, files, conn):
                                 message += "\n\n"
                                 if length>0:
                                     messages.append({'text': message})
-        except Exception as e:
+        except Exception:
             log.exception("urlscan module error")
-            messages.append({'text': 'A Python error occurred searching Urlscan: %s' % (str(e))})
+            messages.append({'text': 'The Urlscan lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

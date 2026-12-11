@@ -88,13 +88,13 @@ def process(command, channel, username, params, files, conn):
         else:
             messages.append({'text': f"No IPinfo data found for `{param}`."})
 
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         # Handle HTTP request errors
         log.exception("ipinfo module error")
-        messages.append({'text': 'An HTTP error occurred querying ipinfo:\nError: ' + str(e)})
-    except Exception as e:
+        messages.append({'text': 'The ipinfo lookup failed; see the bot log for details.'})
+    except Exception:
         # Catch other unexpected errors
         log.exception("ipinfo module error")
-        messages.append({'text': 'An error occurred querying ipinfo:\nError: ' + str(e)})
+        messages.append({'text': 'The ipinfo lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

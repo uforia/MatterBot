@@ -389,8 +389,8 @@ def process(command, channel, username, params, files, conn):
                                 messages.append({'text': message})
         else:
             messages.append({'text': f"ReversingLabs module does not understand type/query: {query}"})
-    except Exception as e:
+    except Exception:
         log.exception("reversinglabs module error")
-        messages.append({'text': 'A Python error occurred searching the ReversingLabs API: `%s`' % (str(e))})
+        messages.append({'text': 'The ReversingLabs lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

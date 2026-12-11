@@ -128,10 +128,10 @@ def process(command, channel, username, params, files, conn):
                 }
             ]
         }
-    except Exception as e:
+    except Exception:
         log.exception("holehe module: subprocess failure")
         return {
-            "messages": [{"text": f"An error occurred in Holehe:\nError: {str(e)}"}]
+            "messages": [{"text": 'Holehe failed; see the bot log for details.'}]
         }
 
     hits = []

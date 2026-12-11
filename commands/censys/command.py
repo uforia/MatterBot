@@ -4,6 +4,7 @@ from commands import cmdutils
 import collections
 import datetime
 import re
+import logging
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -30,6 +31,9 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+log = logging.getLogger('MatterBot')
+
 
 @cmdutils.ai_accepts(cmdutils.IP)
 @cmdutils.aitool
@@ -213,9 +217,10 @@ def process(command, channel, username, params, files, conn):
                     text += '\n**Next reset at**: ' + query_credits_reset
                     messages.append({'text': text})
             return {'messages': messages}
-        except Exception as e:
+        except Exception:
+            log.exception("censys module error")
             return {'messages': [
-                {'text': 'A Python error occurred searching Censys:\nError:'+str(e)}
+                {'text': 'The Censys lookup failed; see the bot log for details.'}
             ]}
     else:
         querytypes = ('ip', 'cert', 'credits', 'account')

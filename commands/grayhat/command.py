@@ -126,7 +126,7 @@ def process(command, channel, username, params, files, conn,):
         else:
             messages.append({'text': "No public records found."})
 
-    except requests.exceptions.RequestException as e:
+    except requests.exceptions.RequestException:
         if response.status_code == 400:
             messages.append({'text': f"Input `{param}` is invalid."})
         elif response.status_code == 429:
@@ -134,10 +134,10 @@ def process(command, channel, username, params, files, conn,):
         else:    
             # Handle HTTP request errors
             log.exception("grayhat module error")
-            messages.append({'text': f"An HTTP error occurred querying grayhat:\n\n{response.status_code} Error: {str(e)} "})
-    except Exception as e:
+            messages.append({'text': 'The Grayhat Warfare lookup failed; see the bot log for details.'})
+    except Exception:
         # Catch other unexpected errors
         log.exception("grayhat module error")
-        messages.append({'text': f"An error occurred querying grayhat:\n\nError: {str(e)}"})
+        messages.append({'text': 'The Grayhat Warfare lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

@@ -195,8 +195,8 @@ def process(command, channel, username, params, files, conn):
                             messages.append(result)
                 finally:
                     pool.shutdown(wait=False, cancel_futures=True)
-    except Exception as e:
+    except Exception:
         log.exception("alienvault module error")
-        messages.append({'text': 'A Python error occurred searching AlienVault OTX:%s' % (str(e))})
+        messages.append({'text': 'The AlienVault OTX lookup failed; see the bot log for details.'})
     finally:
         return {'messages': messages}

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import logging
 import collections
 import graphviz
 import re
@@ -31,6 +32,9 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
+log = logging.getLogger('MatterBot')
+
+
 def process(command, channel, username, params, files, conn):
     messages = []
     querytypes = ('search', 'mitre', 'actoroverlap', 'ttpoverlap', 'findactor', 'matrices', 'config')
@@ -192,11 +196,10 @@ def process(command, channel, username, params, files, conn):
                                         try:
                                             with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
                                                 json_response = response.json()
-                                        except (requests.RequestException, ValueError) as e:
-                                            # No module-level `log` is set up in attackmatrix yet;
-                                            # surface the failure to the operator via channel
-                                            # message and move on to the next actor.
-                                            messages.append({'text': 'AttackMatrix: per-actor follow-up failed for `'+actor+'`: `'+str(e)+'`'})
+                                        except (requests.RequestException, ValueError):
+                                            # Log it, tell the channel, and move on to the next actor.
+                                            log.exception("attackmatrix per-actor follow-up failed")
+                                            messages.append({'text': 'AttackMatrix: per-actor follow-up failed for `'+actor+'`; see the bot log for details.'})
                                             continue
                                         if not isinstance(json_response, dict):
                                             continue
@@ -484,7 +487,8 @@ def process(command, channel, username, params, files, conn):
                                                 table += ' |\n'
                                         table += '\n\n'
                                         messages.append({'text': table})
-        except Exception as e:
-            messages.append({'text': 'An error occurred querying AttackMatrix:\nError: '+str(type(e))+': '+str(e)})
+        except Exception:
+            log.exception("attackmatrix module error")
+            messages.append({'text': 'The AttackMatrix lookup failed; see the bot log for details.'})
         finally:
             return {'messages': messages}

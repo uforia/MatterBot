@@ -69,8 +69,8 @@ def process(command, channel, username, params, files, conn):
         for autoexec in autoexecs:
             for command in settings.AUTOEXEC:
                 messages.append({'text': '%s %s' % (command, autoexec)})
-    except Exception as e:
+    except Exception:
         log.exception("analyze module error")
-        messages.append({'text': 'A Python error occurred searching Tweetfeed: %s' % (str(e))})
+        messages.append({'text': 'The analysis failed; see the bot log for details.'})
     finally:
         return {'messages': messages}
