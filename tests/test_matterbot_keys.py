@@ -1,0 +1,606 @@
+"""Tests for the MCP server's keys: matterbot_keys.py, the per-key budget in
+matterbot_core.Quota, what a key can see and call in matterbot_mcp.ToolService,
+and the HTTP transport that checks the key on every request.
+
+Everything but the last class runs on the standard library.
+"""
+
+import ast
+import asyncio
+import importlib.util
+import json
+import re
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import matterbot_core
+import matterbot_keys
+import matterbot_mcp
+from test_matterbot_core import CommandTree
+from test_matterbot_mcp import FIXTURE
+from test_matterbot_quota import TABLE, Clock
+
+MATTERBOT = ROOT / 'matterbot.py'
+
+
+class StoreCase(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix='mbkeys-'))
+        self.addCleanup(lambda: shutil.rmtree(self.dir, ignore_errors=True))
+        self.clock = Clock()
+        self.path = self.dir / 'state.db'
+        self.store = matterbot_keys.KeyStore(self.path, clock=self.clock)
+
+    def issue(self, name='soc-agent', modules=('crtsh', 'abuseipdb'), per_hour=60, per_day=500, **kwargs):
+        return self.store.issue(name, modules, per_hour, per_day, **kwargs)
+
+
+class KeyStoreTests(StoreCase):
+    def test_an_issued_key_authenticates_and_carries_what_it_was_issued_with(self):
+        token = self.issue(issued_by='admin')
+        self.assertTrue(token.startswith('mbk_'))
+        self.assertGreaterEqual(len(token), 40)
+        key = self.store.authenticate(token)
+        self.assertEqual(key.name, 'soc-agent')
+        self.assertEqual(key.modules, frozenset({'crtsh', 'abuseipdb'}))
+        self.assertEqual(key.limits, {'per_hour': 60, 'per_day': 500})
+        self.assertEqual(key.issued_by, 'admin')
+        self.assertEqual(self.store.get('soc-agent'), key)
+
+    def test_the_key_itself_is_not_in_the_file(self):
+        token = self.issue()
+        raw = self.path.read_bytes()
+        self.assertNotIn(token.encode(), raw)
+        self.assertNotIn(token[4:].encode(), raw)
+        self.assertIn(matterbot_keys.digest(token).encode(), raw)
+
+    def test_two_keys_are_never_the_same(self):
+        self.assertNotEqual(self.issue('a'), self.issue('b'))
+
+    def test_what_is_not_a_key_is_refused(self):
+        token = self.issue()
+        for wrong in (None, '', 42, b'mbk_x', 'mbk_', token[:-1], token + 'x', token[4:],
+                      matterbot_keys.digest(token), "mbk_' OR 1=1 --"):
+            self.assertIsNone(self.store.authenticate(wrong), wrong)
+
+    def test_a_revoked_key_stops_working_and_cannot_be_revoked_twice(self):
+        token = self.issue()
+        self.assertTrue(self.store.revoke('soc-agent'))
+        self.assertIsNone(self.store.authenticate(token))
+        self.assertIsNone(self.store.get('soc-agent'))
+        self.assertFalse(self.store.revoke('soc-agent'))
+        self.assertFalse(self.store.revoke('never-existed'))
+
+    def test_a_key_expires(self):
+        token = self.issue(expires_days=2)
+        self.clock.tick(2 * 86400 - 1)
+        self.assertIsNotNone(self.store.authenticate(token))
+        self.clock.tick(2)
+        self.assertIsNone(self.store.authenticate(token))
+        self.assertEqual(self.store.list()[0].state(self.clock()), 'expired')
+
+    def test_a_name_in_use_is_refused_until_the_key_is_revoked(self):
+        old = self.issue()
+        with self.assertRaises(matterbot_keys.KeyError_):
+            self.issue()
+        self.assertIsNotNone(self.store.authenticate(old))
+        self.store.revoke('soc-agent')
+        new = self.issue(modules=['crtsh'])
+        self.assertIsNone(self.store.authenticate(old))
+        self.assertEqual(self.store.authenticate(new).modules, frozenset({'crtsh'}))
+
+    def test_bad_requests_are_refused(self):
+        for kwargs in ({'name': 'Has Space'}, {'name': ''}, {'name': '../x'}, {'name': 'x' * 65},
+                       {'modules': []}, {'per_hour': 0}, {'per_day': -1}, {'per_hour': True},
+                       {'per_day': '500'}, {'expires_days': -1}):
+            with self.assertRaises(matterbot_keys.KeyError_, msg=kwargs):
+                self.issue(**kwargs)
+        self.assertEqual(self.store.list(), [])
+
+    def test_a_store_that_cannot_be_read_accepts_no_key(self):
+        token = self.issue()
+        self.path.write_text('this is not sqlite ' * 100)
+        with self.assertLogs('MatterBot', level='ERROR') as logs:
+            self.assertIsNone(self.store.authenticate(token))
+            self.assertIsNone(self.store.get('soc-agent'))
+        self.assertIn('no key is accepted', logs.output[0])
+
+    def test_a_row_whose_modules_cannot_be_read_grants_nothing(self):
+        token = self.issue()
+        db = sqlite3.connect(self.path)
+        db.execute("UPDATE mcp_keys SET modules = 'not json'")
+        db.commit()
+        db.close()
+        self.assertEqual(self.store.authenticate(token).modules, frozenset())
+
+    def test_usage_is_counted_per_key_module_and_outcome(self):
+        self.issue()
+        for outcome in ('calls', 'calls', 'cached', 'refused'):
+            self.store.record('soc-agent', 'crtsh', outcome)
+        self.store.record('soc-agent', 'abuseipdb', 'calls')
+        self.assertEqual(self.store.usage(), [('soc-agent', 'abuseipdb', 1, 0, 0), ('soc-agent', 'crtsh', 2, 1, 1)])
+        self.assertEqual(self.store.usage('someone-else'), [])
+        self.assertEqual(self.store.get('soc-agent').last_used, self.clock())
+        self.clock.tick(8 * 86400)
+        self.assertEqual(self.store.usage(days=7), [])
+        with self.assertRaises(ValueError):
+            self.store.record('soc-agent', 'crtsh', 'calls = calls + 100, cached')
+
+    def test_it_shares_the_file_with_the_call_counters(self):
+        quota = matterbot_core.Quota(self.path, clock=self.clock)
+        token = self.issue()
+        quota.acquire('crtsh', {'per_minute': 5})
+        quota.cache_put('crtsh', 'example.com', 'result')
+        self.assertIsNotNone(self.store.authenticate(token))
+        self.assertEqual(quota.cache_get('crtsh', 'example.com', 900), ('result', 0))
+
+
+class AdminCommandTests(StoreCase):
+    KNOWN = {'crtsh', 'abuseipdb', 'virustotal'}
+
+    def run_command(self, line, **kwargs):
+        kwargs.setdefault('known', self.KNOWN)
+        return matterbot_keys.admin_command(self.store, line.split(), actor='admin', **kwargs)
+
+    def test_issue_shows_the_key_once_with_what_it_may_do(self):
+        answer = self.run_command('issue SOC-Agent modules=virustotal,crtsh per_day=200 expires=30')
+        token = re.search(r'`(mbk_[\w-]+)`', answer).group(1)
+        key = self.store.authenticate(token)
+        self.assertEqual((key.name, key.per_hour, key.per_day), ('soc-agent', 60, 200))
+        self.assertEqual(key.modules, frozenset({'virustotal', 'crtsh'}))
+        self.assertEqual(key.issued_by, 'admin')
+        self.assertAlmostEqual(key.expires, self.clock() + 30 * 86400)
+        self.assertIn('60 calls an hour, 200 a day, valid for 30 days', answer)
+        self.assertIn('Authorization: Bearer', answer)
+        self.assertNotIn(token, self.run_command('list'))
+
+    def test_the_operators_defaults_apply_when_none_are_given(self):
+        self.run_command('issue a modules=crtsh', defaults={'per_hour': 5, 'per_day': 9, 'expires_days': 7})
+        key = self.store.get('a')
+        self.assertEqual((key.per_hour, key.per_day), (5, 9))
+        self.assertAlmostEqual(key.expires, self.clock() + 7 * 86400)
+        self.run_command('issue b modules=crtsh', defaults={'per_hour': None})
+        self.assertEqual(self.store.get('b').per_hour, 60)
+
+    def test_a_key_cannot_be_issued_for_a_module_the_server_does_not_expose(self):
+        answer = self.run_command('issue a modules=crtsh,watch,nosuch')
+        self.assertIn('`nosuch`, `watch` cannot be exposed', answer)
+        self.assertEqual(self.store.list(), [])
+
+    def test_a_malformed_issue_is_explained_and_issues_nothing(self):
+        for line in ('issue', 'issue a', 'issue a b modules=crtsh', 'issue a modules=crtsh per_week=3',
+                     'issue a modules=crtsh per_day=lots', 'issue a modules=crtsh per_day=0',
+                     'issue a modules=', 'issue bad/name modules=crtsh'):
+            answer = self.run_command(line)
+            self.assertNotIn('mbk_', answer, line)
+        self.assertEqual(self.store.list(), [])
+
+    def test_list_revoke_and_usage(self):
+        self.assertEqual(self.run_command('list'), 'No keys have been issued.')
+        self.run_command('issue a modules=crtsh')
+        self.run_command('issue b modules=crtsh,abuseipdb per_hour=5')
+        listing = self.run_command('list')
+        self.assertIn('| a | active | crtsh | 60 | 500 |', listing)
+        self.assertIn('| b | active | abuseipdb, crtsh | 5 | 500 |', listing)
+        self.assertIn('Key `a` is revoked', self.run_command('revoke A'))
+        self.assertIn('| a | revoked |', self.run_command('list'))
+        self.assertIn('no active key named `a`', self.run_command('revoke a'))
+        self.assertIn('Which key?', self.run_command('revoke'))
+        self.assertIn('No calls recorded', self.run_command('usage'))
+        self.store.record('b', 'crtsh', 'calls')
+        self.store.record('b', 'crtsh', 'cached')
+        self.assertIn('| b | crtsh | 1 | 1 | 0 |', self.run_command('usage'))
+        self.assertIn('| b | crtsh | 1 | 1 | 0 |', self.run_command('usage b days=1'))
+        self.assertIn('No calls recorded for `a`', self.run_command('usage a'))
+
+    def test_anything_else_gets_the_help(self):
+        for line in ('', 'help', 'frobnicate'):
+            self.assertEqual(self.run_command(line), matterbot_keys.USAGE)
+
+    def test_a_broken_store_is_reported_without_its_details(self):
+        self.path.write_text('this is not sqlite ' * 100)
+        with self.assertLogs('MatterBot', level='ERROR'):
+            answer = self.run_command('list')
+        self.assertEqual(answer, 'The key store could not be read or written. The log has the details.')
+
+
+class BudgetTests(StoreCase):
+    def setUp(self):
+        super().setUp()
+        self.quota = matterbot_core.Quota(self.path, clock=self.clock)
+
+    @staticmethod
+    def budget(name='alice', share=1.0, **limits):
+        return {'key': name, 'limits': limits or {'per_hour': 2}, 'share': share}
+
+    def test_a_keys_budget_counts_its_calls_to_every_module_together(self):
+        self.quota.acquire('crtsh', None, self.budget())
+        self.quota.acquire('abuseipdb', None, self.budget())
+        with self.assertRaises(matterbot_core.QuotaExceeded) as refused:
+            self.quota.acquire('shodan', None, self.budget())
+        self.assertEqual(refused.exception.scope, 'key')
+        self.assertEqual(str(refused.exception),
+                         'The `shodan` lookup was not run: the budget of key `alice`, 2 calls per hour, '
+                         'is used up. Try again in 60 minutes.')
+        # Someone else's key, and the people in the channel, are not affected.
+        self.quota.acquire('shodan', None, self.budget('bob'))
+        self.quota.acquire('shodan', None)
+        self.clock.tick(3601)
+        self.quota.acquire('shodan', None, self.budget())
+
+    def test_both_windows_of_a_budget_hold(self):
+        budget = self.budget(per_hour=2, per_day=3)
+        for _ in range(2):
+            self.quota.acquire('crtsh', None, budget)
+        self.clock.tick(3601)
+        self.quota.acquire('crtsh', None, budget)
+        with self.assertRaises(matterbot_core.QuotaExceeded) as refused:
+            self.quota.acquire('crtsh', None, budget)
+        self.assertEqual(refused.exception.window, 'per_day')
+
+    def test_a_call_the_module_limit_refused_is_not_taken_from_the_key(self):
+        self.quota.acquire('crtsh', {'per_minute': 1})
+        budget = self.budget(per_hour=1)
+        with self.assertRaises(matterbot_core.QuotaExceeded) as refused:
+            self.quota.acquire('crtsh', {'per_minute': 1}, budget)
+        self.assertEqual(refused.exception.scope, 'module')
+        self.quota.acquire('abuseipdb', None, budget)
+
+    def test_a_call_the_budget_refused_is_not_taken_from_the_module(self):
+        budget = self.budget(per_hour=1)
+        self.quota.acquire('crtsh', {'per_minute': 2}, budget)
+        with self.assertRaises(matterbot_core.QuotaExceeded):
+            self.quota.acquire('crtsh', {'per_minute': 2}, budget)
+        self.quota.acquire('crtsh', {'per_minute': 2})
+        with self.assertRaises(matterbot_core.QuotaExceeded):
+            self.quota.acquire('crtsh', {'per_minute': 2})
+
+    def test_keys_together_get_only_their_share_of_a_modules_limit(self):
+        limits = {'per_day': 10}
+        for name in ('alice', 'bob', 'alice', 'bob', 'carol'):
+            self.quota.acquire('vt', limits, self.budget(name, share=0.5, per_hour=100))
+        with self.assertRaises(matterbot_core.QuotaExceeded) as refused:
+            self.quota.acquire('vt', limits, self.budget('dave', share=0.5, per_hour=100))
+        self.assertEqual(refused.exception.scope, 'share')
+        self.assertIn('MCP clients may use 5 of its calls per day between them', str(refused.exception))
+        # The other half is still there for commands typed in Mattermost...
+        for _ in range(5):
+            self.quota.acquire('vt', limits)
+        # ...and then the module's own limit is what says no.
+        with self.assertRaises(matterbot_core.QuotaExceeded) as refused:
+            self.quota.acquire('vt', limits)
+        self.assertEqual(refused.exception.scope, 'module')
+
+    def test_the_share_never_rounds_down_to_nothing_and_does_not_touch_unlimited_modules(self):
+        self.quota.acquire('vt', {'per_minute': 1}, self.budget(share=0.1, per_hour=100))
+        for _ in range(20):
+            self.quota.acquire('free', None, self.budget(share=0.1, per_hour=100))
+
+    def test_a_cached_answer_is_not_taken_from_the_budget(self):
+        calls = []
+
+        def process(command, channame, username, params, files, conn):
+            calls.append(params)
+            return {'messages': [{'text': TABLE}]}
+
+        runner = matterbot_core.CommandRunner(workers=2, timeout=5, quota=self.quota, commands={'mod': {}})
+        self.addCleanup(lambda: runner.executor.shutdown(wait=False, cancel_futures=True))
+
+        def lookup(query):
+            return asyncio.run(runner.run_outcome('mod', process, '@mod', 'mcp', 'key:alice', [query],
+                                                  origin='mcp', budget=self.budget(per_hour=1)))
+
+        self.assertEqual(lookup('example.com')[1], 'ok')
+        for _ in range(3):
+            self.assertEqual(lookup('example.com')[1], 'cached')
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            text, status = lookup('example.org')
+        self.assertEqual(status, 'limited')
+        self.assertIn('the budget of key `alice`', text)
+        self.assertIn('key limit per hour', logs.output[0])
+        self.assertEqual(len(calls), 1)
+
+
+class ServiceTests(StoreCase):
+    def service(self, **config):
+        tree = CommandTree(dict(FIXTURE))
+        self.addCleanup(tree.close)
+        quota = matterbot_core.Quota(self.path, clock=self.clock)
+        service = matterbot_mcp.ToolService.load(str(tree.dir), config, quota=quota, keys=self.store)
+        self.addCleanup(lambda: service.runner.executor.shutdown(wait=False, cancel_futures=True))
+        return service
+
+    def key(self, name='alice', modules=('domains',), **kwargs):
+        return self.store.authenticate(self.issue(name, modules, **kwargs))
+
+    def call(self, service, name, query, key):
+        return asyncio.run(service.call(name, {'query': query}, key))
+
+    def test_a_key_sees_only_its_own_modules(self):
+        service = self.service()
+        names = [tool['name'] for tool in service.tool_definitions(self.key())]
+        self.assertEqual(names, ['domains', 'ioc_lookup', 'list_modules'])
+        listing = service.list_modules(self.key('bob', ['addresses']))
+        self.assertIn('| addresses |', listing)
+        self.assertNotIn('| domains |', listing)
+        # Without a key (stdio) nothing changes.
+        self.assertIn('addresses', [tool['name'] for tool in service.tool_definitions()])
+
+    def test_a_key_cannot_call_a_module_it_was_not_issued_for(self):
+        service = self.service()
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            text, ok = self.call(service, 'addresses', '8.8.8.8', self.key())
+        self.assertFalse(ok)
+        self.assertEqual(text, 'There is no `addresses` tool available.')
+        self.assertIn("caller=key:alice reason=not-a-tool", logs.output[0])
+
+    def test_a_key_cannot_widen_what_the_operator_exposes(self):
+        service = self.service(blocked_modules=['domains'])
+        key = self.key(modules=['domains', 'watch', 'plain'])
+        self.assertEqual([tool['name'] for tool in service.tool_definitions(key)], ['ioc_lookup', 'list_modules'])
+        for name in ('domains', 'watch', 'plain'):
+            with self.assertLogs('MatterBot', level='WARNING'):
+                self.assertFalse(self.call(service, name, 'example.com', key)[1], name)
+
+    def test_ioc_lookup_asks_only_the_keys_modules(self):
+        service = self.service()
+        text, ok = self.call(service, 'ioc_lookup', 'example.com', self.key(modules=['domains']))
+        self.assertTrue(ok)
+        self.assertIn('from 1 source(s)', text)
+        self.assertIn('### domains', text)
+        self.assertNotIn('### leaky', text)
+
+    def test_the_module_and_the_log_are_told_which_key_called(self):
+        service = self.service()
+        with self.assertLogs('MatterBot', level='INFO') as logs:
+            text, _ok = self.call(service, 'domains', 'example.com', self.key())
+        self.assertIn('as key:alice in mcp', text)
+        self.assertTrue(any('arg=example.com caller=key:alice' in line for line in logs.output))
+
+    def test_the_budget_is_enforced_and_the_refusal_is_an_error_result(self):
+        service = self.service()
+        key = self.key(modules=['domains', 'addresses'], per_hour=2)
+        self.assertTrue(self.call(service, 'domains', 'a.example', key)[1])
+        self.assertTrue(self.call(service, 'addresses', '8.8.8.8', key)[1])
+        with self.assertLogs('MatterBot', level='WARNING'):
+            text, ok = self.call(service, 'domains', 'b.example', key)
+        self.assertFalse(ok)
+        self.assertIn('the budget of key `alice`, 2 calls per hour, is used up', text)
+
+    def test_usage_records_calls_cache_hits_and_refusals(self):
+        service = self.service()
+        key = self.key(modules=['big', 'domains'], per_hour=2)
+        self.call(service, 'big', 'example.com', key)          # runs; long enough to be cached
+        self.call(service, 'big', 'example.com', key)          # cached
+        self.call(service, 'domains', 'example.com', key)      # runs
+        with self.assertLogs('MatterBot', level='WARNING'):
+            self.call(service, 'domains', 'example.org', key)  # over budget
+            self.call(service, 'domains', 'not an indicator', key)
+            self.call(service, 'made-up-' + 'x' * 50, 'example.com', key)
+        self.assertEqual(self.store.usage('alice'), [
+            ('alice', '-', 0, 0, 1), ('alice', 'big', 1, 1, 0), ('alice', 'domains', 1, 0, 2)])
+
+    def test_the_configured_share_reaches_the_counter(self):
+        self.assertEqual(self.service().share, 0.5)
+        self.assertEqual(self.service(quota_share=1).share, 1.0)
+
+    def test_modules_a_key_can_be_issued_for_are_found_without_importing_any(self):
+        tree = CommandTree(dict(FIXTURE))
+        self.addCleanup(tree.close)
+        names = matterbot_mcp.exposable(str(tree.dir), {'blocked_modules': ['boom']})
+        self.assertEqual(names, {'addresses', 'big', 'domains', 'leaky', 'silent'})
+        self.assertEqual(matterbot_mcp.key_defaults({'key_per_day': 9}),
+                         {'per_hour': None, 'per_day': 9, 'expires_days': None})
+
+
+def _method(name):
+    tree = ast.parse(MATTERBOT.read_text())
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return ast.get_source_segment(MATTERBOT.read_text(), node)
+    raise AssertionError(name)
+
+
+class BotWiringTests(unittest.TestCase):
+    """matterbot.py cannot be imported without its dependencies, so its part is
+    read from the source: who may run `@mcp`, and where."""
+
+    def test_only_admins_and_only_in_a_direct_message(self):
+        source = _method('mcp_message')
+        admin, direct, work = (source.index(text) for text in (
+            'if not self.isadmin(userid)', "chaninfo['type'] != 'D'", 'matterbot_keys.admin_command('))
+        self.assertLess(admin, direct)
+        self.assertLess(direct, work)
+        # One answer is sent, whichever branch was taken.
+        self.assertEqual(source.count('self.send_message('), 1)
+
+    def test_the_command_is_only_recognised_as_the_first_word(self):
+        source = _method('handle_post')
+        self.assertIn('idx == 0 and word.lower() in MCP_COMMANDS', source)
+        self.assertLess(source.index('elif command in MCP_COMMANDS:'), source.index('elif self.ai and command'))
+        self.assertIn("MCP_COMMANDS = ('!mcp', '@mcp')", MATTERBOT.read_text())
+
+    def test_no_command_module_claims_the_name(self):
+        self.assertFalse((ROOT / 'commands' / 'mcp').exists())
+        for defaults in (ROOT / 'commands').glob('*/defaults.py'):
+            self.assertNotRegex(defaults.read_text(encoding='utf-8', errors='replace'), r"""['"][!@]mcp['"]""")
+
+    def test_packaging_and_config(self):
+        self.assertIn('"matterbot_keys"', (ROOT / 'pyproject.toml').read_text())
+        tree = ast.parse((ROOT / 'matterbot_keys.py').read_text())
+        imported = {alias.name.split('.')[0] for node in tree.body if isinstance(node, ast.Import)
+                    for alias in node.names}
+        imported |= {node.module.split('.')[0] for node in tree.body if isinstance(node, ast.ImportFrom)}
+        self.assertLessEqual(imported, set(sys.stdlib_module_names))
+
+
+HAVE_HTTP = all(importlib.util.find_spec(name) for name in
+                ('mcp', 'uvicorn', 'starlette', 'httpx2', 'configargparse', 'yaml'))
+
+HTTP_CLIENT = textwrap.dedent("""
+    import asyncio, json, sys
+    import httpx2
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
+    async def one(url, token, calls):
+        out = {}
+        async with httpx2.AsyncClient(headers={'Authorization': 'Bearer ' + token}, timeout=60) as http:
+            async with streamable_http_client(url, http_client=http) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    out['tools'] = [t.name for t in (await session.list_tools()).tools]
+                    out['calls'] = []
+                    for name, arguments in calls:
+                        result = await session.call_tool(name, arguments)
+                        out['calls'].append([result.is_error, result.content[0].text])
+        return out
+
+    async def main():
+        url, jobs = sys.argv[1], json.loads(sys.argv[2])
+        # At the same time, so that one key's request cannot be answered as another's.
+        results = await asyncio.gather(*(one(url, token, calls) for token, calls in jobs))
+        print(json.dumps(results))
+
+    asyncio.run(main())
+""")
+
+
+@unittest.skipUnless(HAVE_HTTP, 'needs the mcp SDK with its HTTP parts, ConfigArgParse and PyYAML')
+class HttpEndToEndTests(unittest.TestCase):
+    """The real server process on a local port, the keys issued with the real
+    command line, and the SDK's own HTTP client."""
+
+    def setUp(self):
+        self.tree = CommandTree(dict(FIXTURE))
+        self.addCleanup(self.tree.close)
+        self.workdir = Path(tempfile.mkdtemp(prefix='mbhttp-'))
+        self.addCleanup(lambda: shutil.rmtree(self.workdir, ignore_errors=True))
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            self.port = sock.getsockname()[1]
+        self.logfile = self.workdir / 'mcp.log'
+        self.config = self.workdir / 'config.yaml'
+        self.config.write_text(
+            f'Matterbot:\n  host: "unused"\n'
+            f'Modules:\n  commanddir: "{self.tree.dir}"\n  statefile: "{self.workdir / "state.db"}"\n'
+            f'MCP:\n  blocked_modules: ["boom"]\n  logfile: "{self.logfile}"\n  port: {self.port}\n'
+            f'debug: False\n')
+        self.url = f'http://127.0.0.1:{self.port}/mcp'
+
+    def cli(self, *words):
+        run = subprocess.run([sys.executable, str(ROOT / 'matterbot_mcp.py'), '--config', str(self.config),
+                              'keys', *words], capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+        return run.stdout
+
+    def issue(self, *words):
+        return re.search(r'`(mbk_[\w-]+)`', self.cli('issue', *words)).group(1)
+
+    def start(self):
+        server = subprocess.Popen([sys.executable, str(ROOT / 'matterbot_mcp.py'), '--config', str(self.config),
+                                   '--http'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+        def stop():
+            server.terminate()
+            try:
+                server.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.communicate()
+        self.addCleanup(stop)
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            if server.poll() is not None:
+                self.fail('the server stopped: ' + server.communicate()[1][-2000:])
+            try:
+                socket.create_connection(('127.0.0.1', self.port), timeout=0.5).close()
+                return
+            except OSError:
+                time.sleep(0.1)
+        self.fail('the server did not start listening')
+
+    def post(self, token=None):
+        body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list', 'params': {}}).encode()
+        headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+        if token is not None:
+            headers['Authorization'] = 'Bearer ' + token
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.url, body, headers), timeout=20) as answer:
+                return answer.status, answer.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode()
+
+    def client(self, jobs):
+        script = self.workdir / 'client.py'
+        script.write_text(HTTP_CLIENT)
+        run = subprocess.run([sys.executable, str(script), self.url, json.dumps(jobs)],
+                             capture_output=True, text=True, timeout=90)
+        self.assertEqual(run.returncode, 0, run.stderr[-3000:])
+        return json.loads(run.stdout)
+
+    def test_keys_decide_who_gets_in_what_they_see_and_how_much_they_may_call(self):
+        alice = self.issue('alice', 'modules=domains,addresses')
+        bob = self.issue('bob', 'modules=domains', 'per_hour=2')
+        self.assertIn('cannot be exposed', self.cli('issue', 'mallory', 'modules=boom'))
+        self.start()
+
+        # No key, a wrong key, a key-shaped guess: refused before MCP is spoken.
+        for token in (None, '', 'not-a-key', 'mbk_' + 'A' * 43, alice[:-1]):
+            status, body = self.post(token)
+            self.assertEqual(status, 401, (token, body))
+            self.assertNotIn('domains', body)
+        self.assertEqual(self.post(alice)[0], 200)
+
+        alice_out, bob_out = self.client([
+            [alice, [['domains', {'query': 'example.com'}], ['addresses', {'query': '8.8.8.8'}],
+                     ['big', {'query': 'example.com'}]]],
+            [bob, [['addresses', {'query': '8.8.8.8'}], ['domains', {'query': 'a.example'}],
+                   ['domains', {'query': 'b.example'}], ['domains', {'query': 'c.example'}]]],
+        ])
+        self.assertEqual(alice_out['tools'], ['addresses', 'domains', 'ioc_lookup', 'list_modules'])
+        self.assertEqual(bob_out['tools'], ['domains', 'ioc_lookup', 'list_modules'])
+        self.assertEqual(alice_out['calls'][0][0], False)
+        self.assertIn('as key:alice in mcp', alice_out['calls'][0][1])
+        self.assertEqual(alice_out['calls'][1], [False, 'addresses saw 8.8.8.8'])
+        self.assertEqual(alice_out['calls'][2], [True, 'There is no `big` tool available.'])
+        self.assertEqual(bob_out['calls'][0], [True, 'There is no `addresses` tool available.'])
+        self.assertIn('as key:bob in mcp', bob_out['calls'][1][1])
+        self.assertEqual(bob_out['calls'][2][0], False)
+        self.assertEqual(bob_out['calls'][3][0], True)
+        self.assertIn('the budget of key `bob`, 2 calls per hour, is used up', bob_out['calls'][3][1])
+
+        usage = self.cli('usage')
+        self.assertIn('| alice | addresses | 1 | 0 | 0 |', usage)
+        self.assertIn('| alice | - | 0 | 0 | 1 |', usage)
+        self.assertIn('| bob | domains | 2 | 0 | 1 |', usage)
+
+        # Revoked while the server runs: the very next request is refused.
+        self.assertIn('revoked', self.cli('revoke', 'alice'))
+        self.assertEqual(self.post(alice)[0], 401)
+        self.assertEqual(self.post(bob)[0], 200)
+
+        log = self.logfile.read_text()
+        self.assertIn('caller=key:alice', log)
+        self.assertIn('mcp: DENIED request reason=unknown-key', log)
+        for token in (alice, bob):
+            self.assertNotIn(token, log)
+            self.assertNotIn(token, (self.workdir / 'state.db').read_bytes().decode('latin-1'))
+
+
+if __name__ == '__main__':
+    unittest.main()

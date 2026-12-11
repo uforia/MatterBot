@@ -138,5 +138,17 @@ MCP:
   timeout: 30              # Seconds to wait for one module.
   workers: 8               # Module calls running at once.
   logfile: "matterbot-mcp.log" # Every call and every refusal is logged here.
+  # The rest is for `matterbot_mcp.py --http`, the server other people connect to.
+  # Every request needs a key: `@mcp issue ...` in a direct message to the bot, or
+  # `python3 matterbot_mcp.py keys issue ...`. See docs/MCP.md.
+  host: "127.0.0.1"        # There is no TLS here: put a reverse proxy in front.
+  port: 8765
+  path: "/mcp"
+  allowed_hosts: []        # Host headers to accept, e.g. ["mcp.example.org"]. Empty = any.
+  quota_share: 0.5         # The part of each module's RATELIMIT that all keys together
+                           # may use. The rest stays for commands typed in Mattermost.
+  key_per_hour: 60         # Budget of a key that is issued without one.
+  key_per_day: 500
+  key_expires_days: 0      # 0 = a key does not expire unless issued with expires=DAYS.
 
 debug: False

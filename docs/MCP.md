@@ -1,13 +1,18 @@
 # MatterBot as an MCP server
 
 `matterbot_mcp.py` serves MatterBot's lookup modules to MCP clients such as
-Claude Code, Claude Desktop, Cursor or your own agent. The client starts the
-program and talks to it over stdin/stdout. Mattermost is not involved: the
-server runs with or without the bot.
+Claude Code, Claude Desktop, Cursor or your own agent. Mattermost is not
+involved: the server runs with or without the bot.
 
-This is the local, single-user form. There is no key, no login and no network
-listener: whoever can start the process can use it, with the API keys in your
-`commands/<module>/settings.py` files.
+It runs in one of two ways:
+
+- **Local, for one person.** The client starts the program and talks to it over
+  stdin/stdout. There is no key and no network listener: whoever can start the
+  process can use it, with the API keys in your `commands/<module>/settings.py`
+  files. This is the default, described first.
+- **Shared, over HTTP.** One server that several people or agents connect to.
+  Every request needs a key, and a key names the modules it may call and how
+  often. See [A shared server](#a-shared-server-http-and-keys).
 
 ## Install
 
@@ -70,6 +75,112 @@ A module becomes a tool only if all of these hold:
 A module that is not exposed is not imported by the server, so its dependencies
 do not have to be installed and its code does not run.
 
+## A shared server: HTTP and keys
+
+```
+python3 matterbot_mcp.py --http
+```
+
+The server listens on `MCP.host` and `MCP.port` (`127.0.0.1:8765`) at `/mcp`.
+It speaks plain HTTP, so put it behind the reverse proxy that already
+terminates TLS for Mattermost, and expose it only to where the clients run.
+
+### Keys
+
+A client sends its key with every request, as `Authorization: Bearer <key>`. A
+request without a valid key gets a 401 and reaches nothing.
+
+A key has:
+
+| | |
+|---|---|
+| Name | Who holds it: a person, a team, an agent. It appears in the log and in the usage view. |
+| Modules | The modules it may call, named one by one. The holder sees no other tools. |
+| Budget | Calls per hour and per day, over all its modules together. |
+| Expiry | Optional, in days. |
+
+Bot admins (`Matterbot.botadmins`) manage keys in a direct message to the bot:
+
+```
+@mcp issue soc-agent modules=crtsh,abuseipdb per_day=200 expires=90
+@mcp list
+@mcp usage
+@mcp usage soc-agent days=30
+@mcp revoke soc-agent
+```
+
+The same commands work without the bot, on the machine the server runs on:
+
+```
+python3 matterbot_mcp.py keys issue soc-agent modules=crtsh,abuseipdb per_day=200
+python3 matterbot_mcp.py keys list
+```
+
+Things to know:
+
+- **A key is shown once,** in the answer to `issue`. Only its SHA-256 is
+  stored, so nobody can look it up later, and reading the database does not
+  give anyone a working key. If it is lost, revoke it and issue a new one. A
+  key issued in Mattermost stays in that direct-message history: delete the
+  message once the key has been handed over.
+- **A key can only narrow.** It cannot be issued for a module the server does
+  not expose, and a module the operator blocks later stops working for every
+  key that names it.
+- **Revoking works at once,** also for a client that is connected. So does
+  expiry.
+- **The holder needs no Mattermost account.** Nothing of Mattermost reaches
+  this server: it holds no Mattermost token and no user's credentials.
+- **A name is free again once its key is revoked or expired.** Its usage
+  history stays under the name.
+
+### Budgets and your API quota
+
+Three limits apply to a call that comes with a key, in this order:
+
+1. **The cache.** A lookup that was answered in the last 15 minutes is returned
+   from the cache and costs nothing: it is not taken from the key's budget.
+2. **The module's `RATELIMIT`,** if you set one (see "Rate limits and the cache"
+   in [COMMANDS.md](COMMANDS.md)). Keys together may use only a part of it,
+   `MCP.quota_share`, half by default. The rest stays for commands typed in
+   Mattermost, so an agent cannot leave the channel with nothing.
+3. **The key's own budget.**
+
+A call that any of these refuses is not made and not counted. The client gets
+an error result that says which limit it was and when to try again.
+
+`@mcp usage` shows calls, cache hits and refusals per key and module. That is
+the view on who is spending which API.
+
+### Connect a client with a key
+
+Claude Code:
+
+```
+claude mcp add --transport http matterbot https://mcp.example.org/mcp \
+  --header "Authorization: Bearer mbk_..."
+```
+
+Clients configured with JSON:
+
+```json
+{
+  "mcpServers": {
+    "matterbot": {
+      "type": "http",
+      "url": "https://mcp.example.org/mcp",
+      "headers": { "Authorization": "Bearer mbk_..." }
+    }
+  }
+}
+```
+
+A client that can only sign in through a browser (OAuth) and cannot send a
+fixed header cannot connect.
+
+A lookup is answered on the request that asked for it, and a slow source can
+take up to `MCP.timeout` (30 seconds). A client you write yourself needs an
+HTTP read timeout longer than that.
+
 ## Configuration
 
 The `MCP:` block in `config.yaml` (see `config.defaults.yaml`):
@@ -84,6 +195,22 @@ The `MCP:` block in `config.yaml` (see `config.defaults.yaml`):
 | `timeout` | `30` | Seconds to wait for one module. |
 | `workers` | `8` | Module calls running at once. |
 | `logfile` | `matterbot-mcp.log` | Where calls and refusals are logged. |
+
+Only for `--http`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `host` | `127.0.0.1` | Address to listen on. |
+| `port` | `8765` | Port to listen on. |
+| `path` | `/mcp` | Path of the endpoint. |
+| `allowed_hosts` | `[]` | `Host` headers to accept, e.g. `["mcp.example.org"]`. Empty accepts any. |
+| `quota_share` | `0.5` | Part of each module's `RATELIMIT` that all keys together may use. `1` reserves nothing for Mattermost. |
+| `key_per_hour` | `60` | Budget of a key issued without `per_hour=`. |
+| `key_per_day` | `500` | Budget of a key issued without `per_day=`. |
+| `key_expires_days` | `0` | Lifetime of a key issued without `expires=`. `0` means it does not expire. |
+
+Keys are stored in `Modules.statefile`, next to the call counters. `--http`
+does not start without it.
 
 ## What to know before you use it
 
@@ -100,6 +227,6 @@ The `MCP:` block in `config.yaml` (see `config.defaults.yaml`):
   The limits you set per module count calls from MatterBot and from this server
   together. See "Rate limits and the cache" in [COMMANDS.md](COMMANDS.md).
 - **Everything is logged.** Each call and each refusal goes to the log file with
-  the module and the argument.
+  the module, the argument and, over HTTP, the name of the key.
 - **File uploads are not returned.** Modules that attach files in Mattermost
   return only their text here. None of the modules exposed today attach files.

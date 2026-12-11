@@ -13,7 +13,11 @@ import configargparse
 from mattermostdriver import Driver
 
 import matterbot_core
+import matterbot_keys
 
+
+# Managing the MCP server's keys. Fixed, like the commands it sits next to.
+MCP_COMMANDS = ('!mcp', '@mcp')
 
 class TokenAuth():
     def __call__(self, r):
@@ -681,6 +685,31 @@ class MattermostManager(object):
             for message in messages:
                 await self.send_message(chanid, message, rootid)
 
+    async def mcp_message(self, userid, params, chaninfo, rootid):
+        """`@mcp issue|list|revoke|usage`: the keys of the MCP server (matterbot_keys.py).
+
+        For bot admins, and only in a direct message: the answer to `issue` IS
+        the key.
+        """
+        chanid = chaninfo['id']
+        username = self.userid_to_username(userid)
+        if not self.isadmin(userid):
+            logging.warning(f"User {username} ({userid}) attempted to use an MCP key command without proper authorization.")
+            text = f"@{username}, you do not have permission to manage MCP keys."
+        elif chaninfo['type'] != 'D':
+            text = f"@{username}, MCP keys are managed in a direct message to me, not in a channel."
+        elif not self._runner.quota:
+            text = "MCP keys are kept in `Modules.statefile`, and it is switched off in the configuration."
+        else:
+            def work():
+                import matterbot_mcp
+                return matterbot_keys.admin_command(
+                    matterbot_keys.KeyStore(self._runner.quota.path), params, actor=username,
+                    known=matterbot_mcp.exposable(options.Modules['commanddir'], options.MCP),
+                    defaults=matterbot_mcp.key_defaults(options.MCP))
+            text = await asyncio.get_running_loop().run_in_executor(None, work)
+        await self.send_message(chanid, text, rootid)
+
     async def help_message(self, userid, params, chaninfo, rootid):
         chanid = chaninfo['id']
         commands = set()
@@ -944,7 +973,8 @@ class MattermostManager(object):
                         and message[idx-1] not in options.Matterbot['feedcmds'] ) \
                         or (word in options.Matterbot['helpcmds']) \
                         or ((word in options.Matterbot['mapcmds']) and (message[idx-1] not in options.Matterbot['helpcmds'] )) \
-                        or ((word in options.Matterbot['feedcmds']) and (message[idx-1] not in options.Matterbot['helpcmds'] ))  ):
+                        or ((word in options.Matterbot['feedcmds']) and (message[idx-1] not in options.Matterbot['helpcmds'] )) \
+                        or (idx == 0 and word.lower() in MCP_COMMANDS)  ):
                         messages.append({'command':word.lower(),'parameters':[]})
                         addparams = True
                     elif addparams:
@@ -962,6 +992,9 @@ class MattermostManager(object):
                 elif command in options.Matterbot['feedcmds']:
                     await self.log_message(userid, command, params, chaninfo, rootid)
                     await self.feed_message(userid, post, params, chaninfo, rootid)
+                elif command in MCP_COMMANDS:
+                    await self.log_message(userid, command, params, chaninfo, rootid)
+                    await self.mcp_message(userid, params, chaninfo, rootid)
                 elif self.ai and command == self.ai.bind:
                     await self.log_message(userid, command, params, chaninfo, rootid)
                     # The AI reads the thread itself; params are not enough (it needs
@@ -1051,6 +1084,7 @@ if __name__ == '__main__' :
     parser.add('--Matterbot', type=str, help='MatterBot configuration, as a dictionary (see YAML config)')
     parser.add('--Modules', type=str, help='Modules configuration, as a dictionary (see YAML config)')
     parser.add('--AI', type=str, default=None, help='Optional AI analyst configuration, as a dictionary (see YAML config)')
+    parser.add('--MCP', type=str, default=None, help='Optional MCP server configuration, as a dictionary (see YAML config)')
     parser.add('--debug', default=False, action='store_true', help='Enable debug mode and log to foreground')
     options, unknown = parser.parse_known_args()
     options.Matterbot = ast.literal_eval(options.Matterbot)
@@ -1058,6 +1092,7 @@ if __name__ == '__main__' :
     # An existing config.yaml with no AI: block must keep working, so a missing
     # section means "AI off", not a crash.
     options.AI = ast.literal_eval(options.AI) if options.AI else {}
+    options.MCP = ast.literal_eval(options.MCP) if options.MCP else {}
     if not options.debug:
         logging.basicConfig(level=logging.INFO, filename=options.Matterbot['logfile'], format='%(levelname)s - %(name)s - %(asctime)s - %(message)s')
     else:

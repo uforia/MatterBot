@@ -374,7 +374,7 @@ class RunnerTests(QuotaCase):
         self.assertEqual(status, 'limited')
         self.assertIn('its limit of 1 calls per minute is used up', text)
         self.assertEqual(len(calls), 1)
-        self.assertIn('mcp: module mod not run for user=user: limit per minute', logs.output[0])
+        self.assertIn('mcp: module mod not run for user=user: module limit per minute', logs.output[0])
 
     def test_typed_commands_and_models_share_one_count(self):
         runner = self.runner({'ratelimit': {'per_minute': 2}}, cache_seconds=0)

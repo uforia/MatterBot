@@ -24,7 +24,7 @@ Repository = "https://github.com/uforia/matterbot/"
 Issues = "https://github.com/uforia/matterbot/issues"
 
 [tool.setuptools]
-py-modules = ["matterbot", "matterbot_core", "matterbot_mcp", "matterfeed", "ai_analyst", "feedhistory"]
+py-modules = ["matterbot", "matterbot_core", "matterbot_keys", "matterbot_mcp", "matterfeed", "ai_analyst", "feedhistory"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }
