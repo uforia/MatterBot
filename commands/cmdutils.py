@@ -40,19 +40,28 @@ URL = 'url'
 MD5 = 'md5'
 SHA1 = 'sha1'
 SHA256 = 'sha256'
+CVE = 'cve'
+ASN = 'asn'
 
 # CIDR is deliberately distinct from ip/ipv6: a module that looks up a single
 # address (ipinfo, honeydb) is not the same as one that queries a netblock
 # (abuseipdb check-block, CIRCL passive DNS). Keeping them separate is what lets
 # a bare IP and a network route to different modules.
-TYPES = (IP, IPV6, CIDR, DOMAIN, URL, MD5, SHA1, SHA256)
+TYPES = (IP, IPV6, CIDR, DOMAIN, URL, MD5, SHA1, SHA256, CVE, ASN)
 
 # A human-readable list for the "that is not something I can look up" reply.
-TYPES_HUMAN = 'an IP or IPv6 address, a CIDR range, a domain, a URL, or a file hash (MD5/SHA1/SHA256)'
+TYPES_HUMAN = ('an IP or IPv6 address, a CIDR range, a domain, a URL, a file hash (MD5/SHA1/SHA256), '
+               'a CVE identifier, or an AS number (AS15169)')
 
 _MD5_RE = re.compile(r'^[A-Fa-f0-9]{32}$')
 _SHA1_RE = re.compile(r'^[A-Fa-f0-9]{40}$')
 _SHA256_RE = re.compile(r'^[A-Fa-f0-9]{64}$')
+_CVE_RE = re.compile(r'^CVE-(\d{4})-(\d{4,8})$', re.IGNORECASE)
+# The AS prefix is required: a bare number is a port, a count or an id far more
+# often than it is an AS number, and the AI analyst may look up whatever
+# classifies.
+_ASN_RE = re.compile(r'^AS(\d{1,10})$', re.IGNORECASE)
+_ASN_MAX = 4294967295
 _HOSTNAME_RE = re.compile(
     r'^(?=.{1,253}$)'
     r'(?:(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+'
@@ -95,6 +104,15 @@ def classify(value):
         return raw.lower(), SHA1
     if _MD5_RE.match(raw):
         return raw.lower(), MD5
+
+    # Identifiers with a fixed shape. Neither can be a hostname (no dot) or an
+    # address, so the order relative to those checks does not matter.
+    match = _CVE_RE.match(raw)
+    if match:
+        return f'CVE-{match.group(1)}-{match.group(2)}', CVE
+    match = _ASN_RE.match(raw)
+    if match and int(match.group(1)) <= _ASN_MAX:
+        return f'AS{int(match.group(1))}', ASN
 
     norm = _refang(raw)
 

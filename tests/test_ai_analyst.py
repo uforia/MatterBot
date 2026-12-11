@@ -2455,9 +2455,13 @@ class HighlightIndicatorTests(unittest.TestCase):
             with self.subTest(text=text[:20]):
                 self.assertEqual(self.h(text), text)
 
+    def test_cve_identifiers_and_as_numbers_are_indicators(self):
+        self.assertEqual(self.h('Exploits CVE-2021-44228 from AS13335.'),
+                         'Exploits `CVE-2021-44228` from `AS13335`.')
+
     def test_prose_is_untouched(self):
         for text in ('Open report.doc and node.js docs, e.g. tomorrow.',
-                     'The score is 0% across 143 reports, AS13335.',
+                     'The score is 0% across 143 reports, as 13335 said.',
                      '[link](https://example.com) stays a link',
                      ''):
             with self.subTest(text=text[:20]):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import datetime
 import re
 import requests
@@ -32,6 +33,8 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+@cmdutils.ai_accepts(cmdutils.CVE)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     # Methods to query the current API account info (credits etc.)
     stripchars = '`\n\r\'\"'
@@ -47,6 +50,10 @@ def process(command, channel, username, params, files, conn):
             messages.append({'text': 'OpenCVE: you need to specify one of `%s`!' % ('`, `'.join(querytypes),)})
         else:
             querytype = params[0].lower()
+            if querytype not in querytypes and len(params) == 1 and cmdutils.classify(params[0])[1] == cmdutils.CVE:
+                # A bare CVE identifier, with no query type: what the AI analyst
+                # sends, and a shortcut for people.
+                querytype, params = 'cve', ['cve', params[0]]
             if querytype not in querytypes:
                 messages.append({'text': 'OpenCVE: you need to specify one of `%s`!' % ('`, `'.join(querytypes),)})
             else:

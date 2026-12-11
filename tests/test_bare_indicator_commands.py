@@ -79,6 +79,36 @@ class QualysTests(unittest.TestCase):
         self.assertEqual(declared, {'accepts': None, 'aitool': True, 'ai_accepts': ['ip', 'domain']})
 
 
+class CveAndAsnTests(unittest.TestCase):
+    def test_a_bare_cve_is_looked_up(self):
+        for module, ending in (('vulncheck', '/CVE-2021-44228'), ('opencve', '/cve/CVE-2021-44228')):
+            with self.subTest(module=module):
+                _, urls, declared = _run(module, ['CVE-2021-44228'])
+                self.assertTrue(urls and urls[0].endswith(ending), urls)
+                self.assertEqual(declared['ai_accepts'], ['cve'])
+        _, urls, declared = _run('euvd', ['CVE-2021-44228'])
+        self.assertIn('search?text=CVE-2021-44228', urls[0])
+        self.assertEqual(declared['ai_accepts'], ['cve'])
+
+    def test_query_types_work_as_before(self):
+        self.assertTrue(_run('opencve', ['cve', 'CVE-2021-44228'])[1][0].endswith('/cve/CVE-2021-44228'))
+        self.assertIn('/cve?search=log4j', _run('opencve', ['search', 'log4j'])[1][0])
+        self.assertIn('search?text=log4j', _run('euvd', ['search', 'log4j'])[1][0])
+        for module in ('opencve', 'euvd'):
+            text, urls, _ = _run(module, ['log4j'])
+            self.assertEqual(urls, [], module)
+            self.assertIn('you need to specify one of', text)
+
+    def test_an_as_number_is_looked_up_with_or_without_its_prefix(self):
+        for value in ('AS15169', '15169'):
+            with self.subTest(value=value):
+                self.assertTrue(_run('asnwhois', [value])[1][0].endswith('15169'))
+                self.assertTrue(_run('peeringdb', [value])[1])
+        for module in ('asnwhois', 'peeringdb'):
+            self.assertEqual(_run(module, ['AS15169'])[2]['ai_accepts'], ['asn'])
+            self.assertEqual(_run(module, ['example.com'])[1], [], module)
+
+
 class AlreadyRoutedTests(unittest.TestCase):
     """These chose a query type for a bare indicator before they were marked."""
 
