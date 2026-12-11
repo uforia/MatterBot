@@ -54,6 +54,11 @@ def process(command, channel, username, params, files, conn):
                 messages.append({'text': 'Failed NetAPI lookup, check the address or domain or try again later ...'})
                 return {'messages': messages}
             json_response = response.json()
+        # "Not listed" is a verdict the AI analyst acts on, so only an answer that
+        # carries both verdict fields may produce it; anything else is a failed lookup.
+        if not isinstance(json_response, dict) or not {'listed_now', 'listed_ever'} <= json_response.keys():
+            messages.append({'text': 'Failed NetAPI lookup, check the address or domain or try again later ...'})
+            return {'messages': messages}
         if json_response.get('listed_now'):
             verdict = ':exclamation: Listed now'
         elif json_response.get('listed_ever'):
