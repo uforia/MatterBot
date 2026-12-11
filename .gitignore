@@ -38,6 +38,8 @@ commands/docgen/*
 CVE-*
 *.bak
 *.json
+# Recorded API answers that tests/test_command_output_safety.py checks modules against
+!tests/fixtures/commands/*.json
 *.log
 develop-eggs/
 dist/

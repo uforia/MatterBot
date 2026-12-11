@@ -1,0 +1,22 @@
+{
+  "query": "1.0.166.69",
+  "answer": {
+    "value": "1.0.166.69",
+    "type": "ip",
+    "listed_now": true,
+    "listed_ever": true,
+    "matched_value": "1.0.166.69",
+    "first_seen": "2026-11-03",
+    "last_seen": "2026-12-11 08:07:15 UTC",
+    "block_reason": "NetAPI network sensors: service exploit",
+    "threat_type": null,
+    "registrar": null,
+    "note": "Seen in the compromised feed within the last 48 hours.",
+    "lists": {
+      "page": "https://netapi.com/compromised-ips/",
+      "current": "https://netapi.com/api2/?method=compromised&dataset_type=ip",
+      "all_time": "https://netapi.com/api2/?method=compromised&dataset_type=ip-all"
+    },
+    "source": "NetAPI Nightwatch compromised IP feed, updated hourly (CC BY 4.0)"
+  }
+}
