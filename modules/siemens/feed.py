@@ -17,13 +17,17 @@ import sys
 import requests
 import traceback
 
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
+
 def importScore():
-    running = os.path.abspath(__file__)
-    cwd = os.path.abspath(os.path.join(os.path.dirname(running), '..'))
-    if cwd not in sys.path:
-        sys.path.append(cwd)
-    from opencve.defaults import ADVISORYTHRESHOLD # Import threshold score from opencve module
-    return ADVISORYTHRESHOLD
+    # The threshold score from the opencve module.
+    return feedutils.module_default('opencve', 'ADVISORYTHRESHOLD')
 
 def query(settings=None):
     if settings:
