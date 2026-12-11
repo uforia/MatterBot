@@ -2,11 +2,14 @@
 
 """MatterBot's lookups as an MCP server.
 
-    python3 matterbot_mcp.py            # speaks MCP over stdin/stdout
+    python3 matterbot_mcp.py            # speaks MCP over stdin/stdout, for one local user
+    python3 matterbot_mcp.py --http     # a network service; every request needs a key
+    python3 matterbot_mcp.py keys ...   # issue, list and revoke those keys
 
-An MCP client (Claude Code, Claude Desktop, Cursor, another agent) starts this
-process and gets one tool per exposed command module, plus `ioc_lookup`, which
-runs every module that accepts the indicator, and `list_modules`.
+An MCP client (Claude Code, Claude Desktop, Cursor, another agent) gets one tool
+per exposed command module, plus `ioc_lookup`, which runs every module that
+accepts the indicator, and `list_modules`. Over HTTP a client sees and can call
+only the modules its key names (matterbot_keys.py), within the key's budget.
 
 Three rules, the same ones ai_analyst.py lives by:
 
@@ -37,6 +40,7 @@ import sys
 from pathlib import Path
 
 import matterbot_core
+import matterbot_keys
 from commands import cmdutils
 
 log = logging.getLogger('MatterBot')
@@ -62,6 +66,15 @@ DEFAULTS = {
     'timeout': 30,            # seconds per module call
     'workers': 8,             # module calls running at once
     'logfile': 'matterbot-mcp.log',
+    # Only for --http:
+    'host': '127.0.0.1',
+    'port': 8765,
+    'path': '/mcp',
+    'allowed_hosts': [],      # Host headers to accept; empty = any
+    'quota_share': 0.5,       # part of each module's RATELIMIT that keys may use between them
+    'key_per_hour': 60,       # budget of a key issued without one
+    'key_per_day': 500,
+    'key_expires_days': 0,    # 0 = keys do not expire unless issued with expires=
 }
 
 _TRUNCATED = '\n\n[cut: `{name}` returned more than {limit} characters for `{query}`]'
@@ -124,7 +137,7 @@ def aitool_candidates(commanddir):
 
 class ToolService(object):
 
-    def __init__(self, commands, config=None, runner=None, caller='mcp', quota=None):
+    def __init__(self, commands, config=None, runner=None, caller='mcp', quota=None, keys=None):
         self.config = dict(DEFAULTS)
         self.config.update(config or {})
         self.commands = commands
@@ -138,6 +151,9 @@ class ToolService(object):
             workers=int(self.config['workers']), timeout=self.config['timeout'],
             quota=quota, commands=commands)
         self._slots = asyncio.Semaphore(int(self.config['workers']))
+        # A matterbot_keys.KeyStore when clients identify themselves with a key.
+        self.keys = keys
+        self.share = float(self.config['quota_share'])
 
     @classmethod
     def load(cls, commanddir, config=None, **kwargs):
@@ -163,23 +179,25 @@ class ToolService(object):
             return False
         return not self.allowed_modules or name in self.allowed_modules
 
-    def exposed(self):
+    def exposed(self, key=None):
         """The modules a client may call, as {name: registry entry}.
 
         Applied in ONE place so the tool list and the executor cannot disagree: a
         withheld module is neither offered nor runnable if a client names it
-        anyway.
+        anyway. With a key, only the modules that key names: a key can narrow
+        what the server exposes, never widen it.
         """
         registry = matterbot_core.tool_registry(self.commands)
         return {name: entry for name, entry in registry.items()
-                if entry.get('aitool') and self._name_allowed(name)}
+                if entry.get('aitool') and self._name_allowed(name)
+                and (key is None or name in key.modules)}
 
     # -- what a client is shown --
 
-    def tool_definitions(self):
+    def tool_definitions(self, key=None):
         """Name, description and input schema of every tool, as plain dicts."""
         tools = []
-        for name, entry in sorted(self.exposed().items()):
+        for name, entry in sorted(self.exposed(key).items()):
             desc = ((entry.get('help') or {}).get('DEFAULT') or {}).get('desc') or 'No help available.'
             types = self._types(entry)
             tools.append({
@@ -205,8 +223,8 @@ class ToolService(object):
         accepts = entry.get('accepts')
         return ', '.join(accepts) if accepts else cmdutils.TYPES_HUMAN
 
-    def list_modules(self):
-        exposed = self.exposed()
+    def list_modules(self, key=None):
+        exposed = self.exposed(key)
         if not exposed:
             return 'No lookup sources are available.'
         lines = ['| Source | Looks up | Description |', '| :- | :- | :- |']
@@ -217,29 +235,42 @@ class ToolService(object):
 
     # -- the door --
 
-    async def call(self, name, arguments):
+    async def call(self, name, arguments, key=None):
         """Run one tool call. Returns (text, ok). Never raises.
 
         `name` and `arguments` come from the client, which may be relaying a
         model's malformed output: neither is trusted to be the right type.
+        `key` is the matterbot_keys.Key the request came with, if any.
         """
         if not isinstance(arguments, dict):
             arguments = {}
         query = arguments.get('query')
         try:
             if name == LIST_MODULES:
-                return self.list_modules(), True
+                return self.list_modules(key), True
             if name == IOC_LOOKUP:
-                return await self._ioc_lookup(query), True
-            return await self._lookup(name, query)
+                return await self._ioc_lookup(query, key), True
+            return await self._lookup(name, query, key)
         except Denied as denied:
             # Audit refusals as loudly as executions.
             log.warning('mcp: DENIED tool=%r arg=%r caller=%s reason=%s',
-                        name, query, self.caller, denied.reason)
+                        name, query, self._caller(key), denied.reason)
+            # Filed under the tool only if it is one of the key's own, so that a
+            # client inventing names cannot fill the usage table with them.
+            known = isinstance(name, str) and (name in RESERVED or name in self.exposed(key))
+            await self._record(key, name if known else '-', 'refused')
             return denied.message, False
         except Exception:
             log.exception('mcp: tool %r failed', name)
             return 'The lookup failed with an internal error.', False
+
+    def _caller(self, key):
+        return f'key:{key.name}' if key else self.caller
+
+    async def _record(self, key, module, outcome):
+        if key and self.keys:
+            await asyncio.get_running_loop().run_in_executor(
+                None, self.keys.record, key.name, module, outcome)
 
     def _indicator(self, query):
         """The query as (normalised value, indicator type), or a refusal."""
@@ -259,38 +290,41 @@ class ToolService(object):
                          f'`{query}` is not {cmdutils.TYPES_HUMAN}, so it cannot be looked up.')
         return value, indicator_type
 
-    async def _lookup(self, name, query):
-        entry = self.exposed().get(name) if isinstance(name, str) else None
+    async def _lookup(self, name, query, key=None):
+        entry = self.exposed(key).get(name) if isinstance(name, str) else None
         if not entry:
             raise Denied('not-a-tool', f'There is no `{name}` tool available.')
         value, indicator_type = self._indicator(query)
         if not cmdutils.accepts(entry, indicator_type):
             raise Denied('type', f'The `{name}` source does not accept {indicator_type} indicators.')
-        text, status = await self._run(name, entry, value, self.max_result_chars)
+        text, status = await self._run(name, entry, value, self.max_result_chars, key)
         return text, status not in ('limited', 'timeout', 'error')
 
-    async def _ioc_lookup(self, query):
+    async def _ioc_lookup(self, query, key=None):
         value, indicator_type = self._indicator(query)
-        sources = [(name, entry) for name, entry in sorted(self.exposed().items())
+        sources = [(name, entry) for name, entry in sorted(self.exposed(key).items())
                    if cmdutils.accepts(entry, indicator_type)]
         if not sources:
             raise Denied('no-source', f'No source here looks up {indicator_type} indicators.')
         # Split the budget so that a talkative source cannot crowd the others out.
         limit = max(500, min(self.max_result_chars, self.max_total_chars // len(sources)))
         answers = await asyncio.gather(
-            *(self._run(name, entry, value, limit) for name, entry in sources))
+            *(self._run(name, entry, value, limit, key) for name, entry in sources))
         parts = [f'Results for `{value}` ({indicator_type}) from {len(sources)} source(s).']
         parts.extend(f'### {name}\n{answer}' for (name, _), (answer, _status) in zip(sources, answers))
         return '\n\n'.join(parts)
 
-    async def _run(self, name, entry, value, limit):
+    async def _run(self, name, entry, value, limit, key=None):
         command = (entry.get('binds') or [name])[0]
+        caller = self._caller(key)
         log.info('mcp: tool call module=%s command=%s arg=%s caller=%s',
-                 name, command, value, self.caller)
+                 name, command, value, caller)
+        budget = {'key': key.name, 'limits': key.limits, 'share': self.share} if key else None
         async with self._slots:
             text, status = await self.runner.run_outcome(
-                name, self.commands[name]['process'], command, 'mcp', self.caller, [value],
-                conn=None, origin='mcp')
+                name, self.commands[name]['process'], command, 'mcp', caller, [value],
+                conn=None, origin='mcp', budget=budget)
+        await self._record(key, name, {'cached': 'cached', 'limited': 'refused'}.get(status, 'calls'))
         if not text:
             return f'The `{name}` source returned no data for `{value}`.', status
         if not isinstance(text, str):
@@ -311,8 +345,12 @@ def _query_schema(description):
 
 # --- The MCP SDK: nothing below decides anything ------------------------------
 
-def build_server(service):
-    """Wrap a ToolService in an MCP server. Needs the `mcp` package (2.x)."""
+def build_server(service, current_key=None):
+    """Wrap a ToolService in an MCP server. Needs the `mcp` package (2.x).
+
+    `current_key` is given when clients must identify themselves: it returns
+    the key of the request being handled, or raises Denied.
+    """
     from mcp import types
     from mcp.server.lowlevel import Server
 
@@ -320,14 +358,24 @@ def build_server(service):
     annotations = types.ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
     async def on_list_tools(ctx, params):
+        try:
+            key = await current_key() if current_key else None
+        except Denied:
+            return types.ListToolsResult(tools=[])
         return types.ListToolsResult(tools=[
             types.Tool(name=tool['name'], description=tool['description'],
                        input_schema=tool['input_schema'], annotations=annotations)
-            for tool in service.tool_definitions()
+            for tool in service.tool_definitions(key)
         ])
 
     async def on_call_tool(ctx, params):
-        text, ok = await service.call(params.name, params.arguments)
+        try:
+            key = await current_key() if current_key else None
+        except Denied as denied:
+            log.warning('mcp: DENIED tool=%r reason=%s', params.name, denied.reason)
+            text, ok = denied.message, False
+        else:
+            text, ok = await service.call(params.name, params.arguments, key)
         return types.CallToolResult(
             content=[types.TextContent(type='text', text=text)], is_error=not ok)
 
@@ -353,6 +401,94 @@ async def serve_stdio(modules, config):
         await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
+def build_http_app(service, keys):
+    """The ASGI app for --http: bearer-key authentication in front of the server.
+
+    Built from the SDK's own parts. Its ready-made app wants the settings of an
+    OAuth issuer, and there is none: a key is checked here and nowhere else.
+    """
+    from mcp.server.auth.middleware.auth_context import AuthContextMiddleware, get_access_token
+    from mcp.server.auth.middleware.bearer_auth import BearerAuthBackend, RequireAuthMiddleware
+    from mcp.server.auth.provider import AccessToken
+    from mcp.server.streamable_http_manager import StreamableHTTPASGIApp, StreamableHTTPSessionManager
+    from mcp.server.transport_security import TransportSecuritySettings
+    from starlette.applications import Starlette
+    from starlette.middleware import Middleware
+    from starlette.middleware.authentication import AuthenticationMiddleware
+    from starlette.routing import Route
+
+    loop_call = asyncio.to_thread
+
+    class Verifier(object):
+        async def verify_token(self, token):
+            key = await loop_call(keys.authenticate, token)
+            if key is None:
+                log.warning('mcp: DENIED request reason=unknown-key')
+                return None
+            # The name is all that is carried forward; the key itself is not kept.
+            return AccessToken(token='', client_id=key.name, scopes=[],
+                               expires_at=int(key.expires) if key.expires else None)
+
+    async def current_key():
+        # Looked up again for every call, not remembered from the request that
+        # opened the connection: a revoked key, or one whose modules changed,
+        # is treated as it stands now.
+        token = get_access_token()
+        key = await loop_call(keys.get, token.client_id) if token else None
+        if key is None:
+            raise Denied('no-key', 'This request did not come with a valid key.')
+        return key
+
+    hosts = list(service.config.get('allowed_hosts') or [])
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=bool(hosts), allowed_hosts=hosts)
+    # Stateless: every request stands alone and is authenticated on its own.
+    # The tools need no session, and none can then outlive its key.
+    manager = StreamableHTTPSessionManager(
+        app=build_server(service, current_key), json_response=True, stateless=True,
+        security_settings=security)
+
+    async def lifespan(app):
+        async with manager.run():
+            yield
+
+    import contextlib
+    return Starlette(
+        routes=[Route(service.config['path'],
+                      endpoint=RequireAuthMiddleware(StreamableHTTPASGIApp(manager), []))],
+        middleware=[Middleware(AuthenticationMiddleware, backend=BearerAuthBackend(Verifier())),
+                    Middleware(AuthContextMiddleware)],
+        lifespan=contextlib.asynccontextmanager(lifespan))
+
+
+async def serve_http(modules, config):
+    import uvicorn
+
+    quota = matterbot_core.quota_from_config(modules)
+    if quota is None:
+        raise SystemExit('--http needs Modules.statefile: the keys are kept in it.')
+    keys = matterbot_keys.KeyStore(quota.path)
+    service = ToolService.load(modules.get('commanddir') or 'commands', config, quota=quota, keys=keys)
+    host, port = service.config['host'], int(service.config['port'])
+    log.info(f"mcp: listening on http://{host}:{port}{service.config['path']}; {len(keys.list())} key(s) issued")
+    # No TLS here: this belongs behind the reverse proxy that terminates it.
+    server = uvicorn.Server(uvicorn.Config(
+        build_http_app(service, keys), host=host, port=port, log_config=None, access_log=False))
+    await server.serve()
+
+
+def exposable(commanddir, config):
+    """Names of the modules a key can be issued for, without importing any."""
+    service = ToolService({}, config)
+    return {name for name in aitool_candidates(commanddir) if service._name_allowed(name)}
+
+
+def key_defaults(config):
+    config = config or {}
+    return {'per_hour': config.get('key_per_hour'), 'per_day': config.get('key_per_day'),
+            'expires_days': config.get('key_expires_days')}
+
+
 def main():
     import configargparse
 
@@ -361,15 +497,34 @@ def main():
     os.chdir(Path(__file__).resolve().parent)
     parser = configargparse.ArgParser(
         config_file_parser_class=configargparse.YAMLConfigFileParser,
-        description='Serves MatterBot command modules to MCP clients over stdin/stdout.',
+        description='Serves MatterBot command modules to MCP clients. `keys` as the first '
+                    'argument manages the keys for --http instead: keys issue|list|revoke|usage.',
         default_config_files=['config.yaml'])
     parser.add('--config', is_config_file=True, help='Path to the YAML config (default: config.yaml)')
     parser.add('--Modules', type=str, default=None, help='Modules configuration, as a dictionary (see YAML config)')
     parser.add('--MCP', type=str, default=None, help='MCP server configuration, as a dictionary (see YAML config)')
+    parser.add('--http', default=False, action='store_true',
+               help='Serve over HTTP (MCP.host, MCP.port) to clients that send a key, instead of over stdin/stdout')
     parser.add('--debug', default=False, action='store_true', help='Log at debug level, to stderr')
-    options, _unknown = parser.parse_known_args()
+    # `keys` and what follows it are words for matterbot_keys, not options. They
+    # are cut off before parsing: the parser returns what it does not know mixed
+    # with the config file's other sections, in no order to rely on.
+    argv = sys.argv[1:]
+    words = None
+    if 'keys' in argv:
+        argv, words = argv[:argv.index('keys')], argv[argv.index('keys') + 1:]
+    options, _unknown = parser.parse_known_args(argv)
     modules = ast.literal_eval(options.Modules) if options.Modules else {}
     config = ast.literal_eval(options.MCP) if options.MCP else {}
+
+    if words is not None:
+        quota = matterbot_core.quota_from_config(modules)
+        if quota is None:
+            raise SystemExit('Keys are kept in Modules.statefile, and it is switched off.')
+        print(matterbot_keys.admin_command(
+            matterbot_keys.KeyStore(quota.path), words, actor=f"cli:{os.environ.get('USER', '?')}",
+            known=exposable(modules.get('commanddir') or 'commands', config), defaults=key_defaults(config)))
+        return
 
     fmt = '%(levelname)s - %(name)s - %(asctime)s - %(message)s'
     if options.debug:
@@ -377,9 +532,9 @@ def main():
     else:
         logging.basicConfig(level=logging.INFO, format=fmt,
                             filename=config.get('logfile') or DEFAULTS['logfile'])
-    log.info('Starting MatterBot MCP server (stdio)')
+    log.info(f"Starting MatterBot MCP server ({'http' if options.http else 'stdio'})")
     try:
-        asyncio.run(serve_stdio(modules, config))
+        asyncio.run((serve_http if options.http else serve_stdio)(modules, config))
     except KeyboardInterrupt:
         pass
     except Exception:

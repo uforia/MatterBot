@@ -263,12 +263,21 @@ def _duration(seconds):
 class QuotaExceeded(Exception):
     """A call that was not made, because a limit says so. str() is for the caller."""
 
-    def __init__(self, module, retry_after, limit=None, window=None):
+    def __init__(self, module, retry_after, limit=None, window=None, key=None, shared=False):
         self.module = module
         self.retry_after = retry_after
         self.limit = limit
         self.window = window
-        if window:
+        self.key = key
+        # Which limit said no: the module's own, a key's budget, the part of a
+        # module's limit that keys may use between them, or the API itself.
+        self.scope = 'key' if key else 'share' if shared else 'module' if window else 'api'
+        if key:
+            why = f'the budget of key `{key}`, {limit} calls per {_WINDOW_NAMES[window]}, is used up'
+        elif shared:
+            why = (f'MCP clients may use {limit} of its calls per {_WINDOW_NAMES[window]} between them, '
+                   'and those are used up')
+        elif window:
             why = f'its limit of {limit} calls per {_WINDOW_NAMES[window]} is used up'
         else:
             why = 'the API behind it is rate limiting requests'
@@ -312,11 +321,19 @@ class Quota(object):
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
-        db.execute('CREATE TABLE IF NOT EXISTS calls (module TEXT NOT NULL, ts REAL NOT NULL)')
-        db.execute('CREATE INDEX IF NOT EXISTS calls_module_ts ON calls (module, ts)')
-        db.execute('CREATE TABLE IF NOT EXISTS blocked (module TEXT PRIMARY KEY, until REAL NOT NULL)')
-        db.execute('CREATE TABLE IF NOT EXISTS cache (module TEXT NOT NULL, query TEXT NOT NULL, '
-                   'text TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY (module, query))')
+        try:
+            db.execute('CREATE TABLE IF NOT EXISTS calls (module TEXT NOT NULL, ts REAL NOT NULL)')
+            db.execute('CREATE INDEX IF NOT EXISTS calls_module_ts ON calls (module, ts)')
+            db.execute('CREATE TABLE IF NOT EXISTS blocked (module TEXT PRIMARY KEY, until REAL NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS cache (module TEXT NOT NULL, query TEXT NOT NULL, '
+                       'text TEXT NOT NULL, ts REAL NOT NULL, PRIMARY KEY (module, query))')
+            # Calls made with an MCP key, next to `calls`: who made them.
+            db.execute('CREATE TABLE IF NOT EXISTS key_calls (key TEXT NOT NULL, module TEXT NOT NULL, ts REAL NOT NULL)')
+            db.execute('CREATE INDEX IF NOT EXISTS key_calls_key_ts ON key_calls (key, ts)')
+            db.execute('CREATE INDEX IF NOT EXISTS key_calls_module_ts ON key_calls (module, ts)')
+        except BaseException:
+            db.close()
+            raise
         return db
 
     def _complain(self, what):
@@ -326,11 +343,18 @@ class Quota(object):
             self._complained = now
             log.exception(f"Quota store {self.path}: {what} failed; carrying on without it")
 
-    def acquire(self, module, limits):
+    def acquire(self, module, limits, budget=None):
         """Count one call to `module`, or raise QuotaExceeded.
 
         Checked and counted in one transaction, so that two processes cannot
-        both take the last call. A refused call is not counted.
+        both take the last call. A refused call is not counted, against the
+        module or against the key.
+
+        `budget` is given for a call made with an MCP key:
+        {'key': name, 'limits': {'per_hour': 60, ...}, 'share': 0.5}. The key's
+        own limits count its calls to every module together. `share` is the
+        part of each of the module's limits that all keys together may use, so
+        that MCP clients cannot leave nothing for the people in the channel.
         """
         now = self.clock()
         try:
@@ -338,11 +362,12 @@ class Quota(object):
         except sqlite3.Error:
             return self._complain('opening')
         try:
-            if not limits:
+            if not limits and not budget:
                 row = db.execute('SELECT until FROM blocked WHERE module = ?', (module,)).fetchone()
                 if row and row[0] > now:
                     raise QuotaExceeded(module, row[0] - now)
                 return
+            limits = limits or {}
             db.execute('BEGIN IMMEDIATE')
             try:
                 row = db.execute('SELECT until FROM blocked WHERE module = ?', (module,)).fetchone()
@@ -357,8 +382,14 @@ class Quota(object):
                         (module, now - span, limit - 1)).fetchone()
                     if row:
                         raise QuotaExceeded(module, row[0] + span - now, limit, window)
-                db.execute('DELETE FROM calls WHERE module = ? AND ts <= ?', (module, now - _LONGEST_WINDOW))
-                db.execute('INSERT INTO calls (module, ts) VALUES (?, ?)', (module, now))
+                if budget:
+                    self._check_budget(db, module, limits, budget, now)
+                    db.execute('DELETE FROM key_calls WHERE ts <= ?', (now - _LONGEST_WINDOW,))
+                    db.execute('INSERT INTO key_calls (key, module, ts) VALUES (?, ?, ?)',
+                               (budget['key'], module, now))
+                if limits:
+                    db.execute('DELETE FROM calls WHERE module = ? AND ts <= ?', (module, now - _LONGEST_WINDOW))
+                    db.execute('INSERT INTO calls (module, ts) VALUES (?, ?)', (module, now))
                 db.execute('COMMIT')
             except BaseException:
                 db.execute('ROLLBACK')
@@ -367,6 +398,26 @@ class Quota(object):
             self._complain('counting a call')
         finally:
             db.close()
+
+    @staticmethod
+    def _check_budget(db, module, limits, budget, now):
+        for window, limit in (budget.get('limits') or {}).items():
+            span = WINDOWS[window]
+            row = db.execute(
+                'SELECT ts FROM key_calls WHERE key = ? AND ts > ? ORDER BY ts DESC LIMIT 1 OFFSET ?',
+                (budget['key'], now - span, limit - 1)).fetchone()
+            if row:
+                raise QuotaExceeded(module, row[0] + span - now, limit, window, key=budget['key'])
+        share = budget.get('share')
+        if share is None or share >= 1:
+            return
+        for window, limit in limits.items():
+            span, allowed = WINDOWS[window], max(1, int(limit * share))
+            row = db.execute(
+                'SELECT ts FROM key_calls WHERE module = ? AND ts > ? ORDER BY ts DESC LIMIT 1 OFFSET ?',
+                (module, now - span, allowed - 1)).fetchone()
+            if row:
+                raise QuotaExceeded(module, row[0] + span - now, allowed, window, shared=True)
 
     def block(self, module, retry_after=None):
         """Stop calling `module` for a while: its API said the limit is reached."""
@@ -479,7 +530,8 @@ class CommandRunner(object):
             return None
         return _cmdutils().classify(params[0])[0]
 
-    async def run(self, process, command, channame, username, params, files, conn, module=None):
+    async def run(self, process, command, channame, username, params, files, conn, module=None,
+                  budget=None):
         """Run a handler and return its result dict.
 
         No timeout here: the caller's asyncio.timeout bounds the wall-clock
@@ -496,7 +548,7 @@ class CommandRunner(object):
         metered = bool(self.quota and module)
         limits, ttl = self._settings(module) if metered else (None, 0)
         if metered:
-            await loop.run_in_executor(None, self.quota.acquire, module, limits)
+            await loop.run_in_executor(None, self.quota.acquire, module, limits, budget)
         try:
             result = await loop.run_in_executor(
                 self.executor, process, command, channame, username, params, files, conn)
@@ -529,8 +581,11 @@ class CommandRunner(object):
         return text
 
     async def run_outcome(self, module, process, command, channame, username, params,
-                          conn=None, origin='ai'):
+                          conn=None, origin='ai', budget=None):
         """run_text(), with how it went: (text, status).
+
+        `budget` is an MCP key's, see Quota.acquire(). A cached answer is
+        returned before it is looked at: what costs nothing is not budgeted.
 
         status is 'ok', 'empty' (the module had nothing to say), 'cached',
         'limited' (not run: a limit is used up), 'timeout' or 'error'.
@@ -548,10 +603,11 @@ class CommandRunner(object):
         try:
             async with asyncio.timeout(self.timeout):
                 result = await self.run(process, command, channame, username, params, [], conn,
-                                        module=module)
+                                        module=module, budget=budget)
         except QuotaExceeded as refused:
             log.warning(f"{origin}: module {module} not run for user={username}: "
-                        f"{'limit per ' + _WINDOW_NAMES[refused.window] if refused.window else 'blocked by its API'}, "
+                        f"{refused.scope} limit"
+                        f"{' per ' + _WINDOW_NAMES[refused.window] if refused.window else ''}, "
                         f"retry in {refused.retry_after:.0f}s")
             return str(refused), 'limited'
         except asyncio.TimeoutError:
