@@ -214,6 +214,50 @@ A lookup is answered on the request that asked for it, and a slow source can
 take up to `MCP.timeout` (30 seconds). A client you write yourself needs an
 HTTP read timeout longer than that.
 
+## The AI analyst as a client
+
+By default the bot's AI analyst (`@ai`) runs the modules itself, in the bot's
+process. With `AI.tools: "mcp"` it asks an MCP server instead:
+
+```yaml
+AI:
+  tools: "mcp"
+  mcp_url: "https://mcp.example.org/mcp"
+  mcp_key: "mbk_..."
+```
+
+Issue the key like any other, for the modules the AI should have:
+
+```
+@mcp issue ai-analyst modules=crtsh,abuseipdb,ipinfo per_hour=200 per_day=2000
+```
+
+What changes:
+
+- **The lookups run in the MCP server.** That can be on another host, so the
+  API keys in `commands/<module>/settings.py` need to exist only there. The bot
+  still needs the `commands/` tree itself: the tool descriptions and the
+  indicator types come from it.
+- **The AI has the modules that both sides allow:** marked `@cmdutils.aitool`
+  and passing `AI.modules`/`AI.blocked_modules` in the bot, and on the key's
+  list in the server. The bot asks the server for its list when a question
+  comes in, at most once every five minutes.
+- **The key's budget and the server's limits apply** to the AI, next to
+  `AI.max_tool_calls_per_turn` and `per_thread`.
+- **The bot needs the MCP SDK:** `pip install -r requirements-mcp.txt`.
+
+What does not change: who may ask, which indicators may be looked up (only
+those a person put in the thread), the channel permissions, the call caps, and
+the redaction of every result. Those are decided in the bot before a call
+leaves it, and applied to the answer when it comes back.
+
+The MCP server's log shows these calls under the key's name, not under the
+Mattermost user who asked. The bot's own log has the user.
+
+If the server cannot be reached, the AI's lookups fail, or it has no tools at
+all if the server has not answered since the bot started. The bot's log says
+which.
+
 ## Configuration
 
 The `MCP:` block in `config.yaml` (see `config.defaults.yaml`):

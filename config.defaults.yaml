@@ -115,6 +115,14 @@ AI:
                                 # to prompt by itself the first time the endpoint
                                 # returns a call as text. The same allow-lists, indicator
                                 # authorisation and call budgets apply in every mode.
+  tools: "inprocess"            # "inprocess": the bot runs the modules itself. "mcp": it
+                                # asks an MCP server to (matterbot_mcp.py --http), with the
+                                # key below. The API keys can then live with that server,
+                                # and the AI spends that key's budget. Needs
+                                # `pip install -r requirements-mcp.txt`. See docs/MCP.md.
+  mcp_url: ""                   # e.g. "https://mcp.example.org/mcp"
+  mcp_key: ""                   # A key issued for the AI: `@mcp issue ai-analyst modules=...`
+  mcp_timeout: 45               # Seconds per lookup. Keep it above the server's MCP.timeout.
   max_history_turns: 20         # Thread-reconstruction cap. Trims the model's context
                                 # only; indicator authorization is never trimmed.
   system_prompt: ""             # Optional override of the built-in analyst prompt. The
