@@ -75,6 +75,11 @@ DEFAULTS = {
     'key_per_hour': 60,       # budget of a key issued without one
     'key_per_day': 500,
     'key_expires_days': 0,    # 0 = keys do not expire unless issued with expires=
+    # Keys that Mattermost users request for themselves (`@mcp key`). MatterBot
+    # writes what each may call; this server only reads it.
+    'self_service': False,
+    'self_service_refresh': 300,   # seconds between MatterBot's checks of channel membership
+    'self_service_grant': 900,     # how long this server trusts a check
 }
 
 _TRUNCATED = '\n\n[cut: `{name}` returned more than {limit} characters for `{query}`]'
@@ -467,7 +472,8 @@ async def serve_http(modules, config):
     quota = matterbot_core.quota_from_config(modules)
     if quota is None:
         raise SystemExit('--http needs Modules.statefile: the keys are kept in it.')
-    keys = matterbot_keys.KeyStore(quota.path)
+    keys = matterbot_keys.KeyStore(
+        quota.path, grant_seconds=float((config or {}).get('self_service_grant', DEFAULTS['self_service_grant'])))
     service = ToolService.load(modules.get('commanddir') or 'commands', config, quota=quota, keys=keys)
     host, port = service.config['host'], int(service.config['port'])
     log.info(f"mcp: listening on http://{host}:{port}{service.config['path']}; {len(keys.list())} key(s) issued")

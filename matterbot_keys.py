@@ -13,6 +13,14 @@ the SQLite file that holds the call counters (matterbot_core.Quota), which is
 what lets MatterBot issue a key that the MCP server, another process, honours
 at once.
 
+There are two kinds. An admin issues a key for anyone and names its modules.
+With self-service switched on, a Mattermost user can also ask for a key of
+their own: its modules are whatever that user may use in a direct message to
+the bot, and MatterBot keeps that list up to date. The MCP server never talks
+to Mattermost. It reads the list MatterBot last wrote, and if that is older
+than `grant_seconds` it grants nothing: a bot that has stopped checking must
+not leave yesterday's permissions standing.
+
 Standard library only: MatterBot imports this for its `@mcp` commands, and the
 CI runner installs nothing.
 """
@@ -30,7 +38,9 @@ from collections import namedtuple
 log = logging.getLogger('MatterBot')
 
 PREFIX = 'mbk_'
-NAME_RE = re.compile(r'\A[a-z0-9][a-z0-9._-]{0,63}\Z')
+NAME_RE = re.compile(r'\A[a-z0-9][a-z0-9._-]{0,79}\Z')
+# Names of self-service keys: `user.<mattermost username>`. An admin cannot issue one.
+SELF_PREFIX = 'user.'
 DEFAULTS = {'per_hour': 60, 'per_day': 500, 'expires_days': 0}
 
 USAGE = (
@@ -47,7 +57,9 @@ class KeyError_(Exception):
     """A request about keys that cannot be carried out. str() is for the admin."""
 
 
-_FIELDS = 'name modules per_hour per_day created issued_by expires revoked last_used'
+# owner: the Mattermost user id a self-service key belongs to, else None.
+# checked: when MatterBot last wrote that key's modules.
+_FIELDS = 'name modules per_hour per_day created issued_by expires revoked last_used owner checked'
 
 
 class Key(namedtuple('Key', _FIELDS)):
@@ -79,9 +91,10 @@ class KeyStore(object):
     anyone in.
     """
 
-    def __init__(self, path, clock=time.time):
+    def __init__(self, path, clock=time.time, grant_seconds=900):
         self.path = str(path)
         self.clock = clock
+        self.grant_seconds = grant_seconds
         if not os.path.exists(self.path):
             try:
                 os.close(os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600))
@@ -99,12 +112,17 @@ class KeyStore(object):
                        'key TEXT NOT NULL, module TEXT NOT NULL, day TEXT NOT NULL, '
                        'calls INTEGER NOT NULL DEFAULT 0, cached INTEGER NOT NULL DEFAULT 0, '
                        'refused INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, module, day))')
+            # Added with self-service keys; a file from before has neither.
+            have = {row[1] for row in db.execute('PRAGMA table_info(mcp_keys)')}
+            for column, kind in (('owner', 'TEXT'), ('checked', 'REAL')):
+                if column not in have:
+                    db.execute(f'ALTER TABLE mcp_keys ADD COLUMN {column} {kind}')
         except BaseException:
             db.close()
             raise
         return db
 
-    _COLUMNS = 'name, modules, per_hour, per_day, created, issued_by, expires, revoked, last_used'
+    _COLUMNS = 'name, modules, per_hour, per_day, created, issued_by, expires, revoked, last_used, owner, checked'
 
     @staticmethod
     def _key(row):
@@ -140,7 +158,14 @@ class KeyStore(object):
         if not row:
             return None
         key = self._key(row)
-        return key if key.state(self.clock()) == 'active' else None
+        now = self.clock()
+        if key.state(now) != 'active':
+            return None
+        if key.owner and (key.checked is None or now - key.checked > self.grant_seconds or now < key.checked):
+            # Still that person's key, but nobody has confirmed lately what
+            # they may use. It opens nothing until MatterBot checks again.
+            return key._replace(modules=frozenset())
+        return key
 
     def record(self, name, module, outcome):
         """Count one call for the usage view. outcome: calls, cached or refused."""
@@ -162,10 +187,16 @@ class KeyStore(object):
 
     # -- for the admin --
 
-    def issue(self, name, modules, per_hour, per_day, expires_days=0, issued_by=''):
-        """Create a key and return it. This is the only time it exists in full."""
+    def issue(self, name, modules, per_hour, per_day, expires_days=0, issued_by='', owner=None):
+        """Create a key and return it. This is the only time it exists in full.
+
+        With `owner`, a Mattermost user id, it is that user's self-service key
+        and replaces any they had: one person, one key.
+        """
         if not isinstance(name, str) or not NAME_RE.match(name):
-            raise KeyError_('A key name is 1 to 64 characters: lower-case letters, digits, `.`, `_` and `-`.')
+            raise KeyError_('A key name is 1 to 80 characters: lower-case letters, digits, `.`, `_` and `-`.')
+        if bool(owner) != name.startswith(SELF_PREFIX):
+            raise KeyError_(f'Names that start with `{SELF_PREFIX}` are for the keys people request themselves.')
         modules = sorted({str(module).lower() for module in modules})
         if not modules:
             raise KeyError_('A key needs at least one module: `modules=crtsh,abuseipdb`.')
@@ -181,13 +212,17 @@ class KeyStore(object):
             db.execute('BEGIN IMMEDIATE')
             try:
                 row = db.execute(f'SELECT {self._COLUMNS} FROM mcp_keys WHERE name = ?', (name,)).fetchone()
-                if row and self._key(row).state(now) == 'active':
+                existing = self._key(row) if row else None
+                if existing and existing.state(now) == 'active' and not (owner and existing.owner == owner):
                     raise KeyError_(f'There is already an active key named `{name}`. Revoke it first.')
+                if owner:
+                    db.execute('DELETE FROM mcp_keys WHERE owner = ?', (owner,))
                 db.execute('DELETE FROM mcp_keys WHERE name = ?', (name,))
                 db.execute('INSERT INTO mcp_keys (name, hash, modules, per_hour, per_day, created, issued_by, '
-                           'expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                           'expires, owner, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                            (name, digest(token), json.dumps(modules), per_hour, per_day, now, str(issued_by),
-                            now + expires_days * 86400 if expires_days else None))
+                            now + expires_days * 86400 if expires_days else None,
+                            owner or None, now if owner else None))
                 db.execute('COMMIT')
             except BaseException:
                 db.execute('ROLLBACK')
@@ -208,6 +243,42 @@ class KeyStore(object):
         if done:
             log.info(f"mcp: key {name} revoked by {revoked_by or '?'}")
         return bool(done)
+
+    # -- self-service keys: MatterBot writes, the server reads --
+
+    def owners(self):
+        """Mattermost user ids that hold a self-service key which is not revoked or expired."""
+        db = self._connect()
+        try:
+            rows = db.execute('SELECT owner FROM mcp_keys WHERE owner IS NOT NULL AND revoked IS NULL '
+                              'AND (expires IS NULL OR expires > ?)', (self.clock(),)).fetchall()
+        finally:
+            db.close()
+        return [row[0] for row in rows]
+
+    def owned(self, owner):
+        """The self-service key of this user as it is stored, whatever its state, or None."""
+        db = self._connect()
+        try:
+            row = db.execute(f'SELECT {self._COLUMNS} FROM mcp_keys WHERE owner = ?', (owner,)).fetchone()
+        finally:
+            db.close()
+        return self._key(row) if row else None
+
+    def refresh(self, owner, modules):
+        """Record what this user may use, as of now. False if they hold no live key."""
+        modules = sorted({str(module).lower() for module in modules})
+        db = self._connect()
+        try:
+            done = db.execute('UPDATE mcp_keys SET modules = ?, checked = ? WHERE owner = ? AND revoked IS NULL',
+                              (json.dumps(modules), self.clock(), owner)).rowcount
+        finally:
+            db.close()
+        return bool(done)
+
+    def revoke_owner(self, owner):
+        key = self.owned(owner)
+        return bool(key) and self.revoke(key.name, revoked_by=key.name)
 
     def list(self):
         db = self._connect()
@@ -335,3 +406,67 @@ def _usage(store, name, days):
     lines.extend(f'| {key} | {module} | {calls} | {cached} | {refused} |'
                  for key, module, calls, cached, refused in rows)
     return '\n'.join(lines)
+
+
+# --- Self-service: `@mcp key` from any Mattermost user, if the operator allows it --
+
+SELF_USAGE = (
+    '**Your MCP key**\n'
+    '- `key`: get a key of your own. If you already have one, it is replaced.\n'
+    '- `key status`: what your key may call, and when it was last used.\n'
+    '- `key revoke`: stop your key working.'
+)
+
+
+def granted_modules(userid, bindings, members):
+    """The modules a user's own key may call.
+
+    The rule MatterBot applies to a command in a direct message: a module is
+    yours if you are a member of a channel it is bound to. `bindings` is
+    {module: [channel names]} and `members` is {channel name: user ids}. A
+    module bound to `any` is open to every user.
+    """
+    return sorted(module for module, channels in bindings.items()
+                  if 'any' in channels or any(userid in members.get(channel, ()) for channel in channels))
+
+
+def self_command(store, words, owner, username, modules, defaults=None):
+    """Carry out `@mcp key ...` for one user and return the answer as Markdown.
+
+    `modules` is what granted_modules() says this user may call right now. The
+    caller has established who the user is and that self-service is on.
+    """
+    settings = dict(DEFAULTS)
+    settings.update({k: v for k, v in (defaults or {}).items() if k in DEFAULTS and v is not None})
+    action = str(words[0]).lower() if words else 'issue'
+    try:
+        if action == 'issue' and len(words) <= 1:
+            if not modules:
+                raise KeyError_('No key issued: you are not in a channel that an MCP module is bound to.')
+            name = SELF_PREFIX + str(username).lower()
+            token = store.issue(name, modules, settings['per_hour'], settings['per_day'],
+                                settings['expires_days'], issued_by='self-service', owner=owner)
+            return (f'Your key `{name}`: {settings["per_hour"]} calls an hour, {settings["per_day"]} a day'
+                    + (f', valid for {settings["expires_days"]} days' if settings['expires_days'] else '') + '.\n\n'
+                    f'`{token}`\n\n'
+                    'This is the only time the key is shown, and any key you had before has stopped working. '
+                    'Your client sends it as the header `Authorization: Bearer <key>`.\n\n'
+                    f'It can call `{"`, `".join(modules)}` now. That follows the channels you are in: '
+                    'join or leave a channel and the list changes within a few minutes.')
+        if action == 'status' and len(words) == 1:
+            key = store.owned(owner)
+            if not key:
+                return 'You have no MCP key. Send `@mcp key` to get one.'
+            return (f'Your key `{key.name}` is {key.state(store.clock())}. Modules as last checked '
+                    f'({_when(key.checked)} UTC): `{"`, `".join(sorted(key.modules)) or "none"}`. '
+                    f'Budget: {key.per_hour} calls an hour, {key.per_day} a day. Last used: {_when(key.last_used)}.')
+        if action == 'revoke' and len(words) == 1:
+            if not store.revoke_owner(owner):
+                return 'You have no active MCP key.'
+            return 'Your MCP key is revoked. It stops working at once.'
+        return SELF_USAGE
+    except KeyError_ as problem:
+        return str(problem)
+    except sqlite3.Error:
+        log.exception(f"Key store {store.path}: a self-service command failed")
+        return 'The key store could not be read or written. Ask a bot admin to look at the log.'

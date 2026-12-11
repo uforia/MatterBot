@@ -150,5 +150,13 @@ MCP:
   key_per_hour: 60         # Budget of a key that is issued without one.
   key_per_day: 500
   key_expires_days: 0      # 0 = a key does not expire unless issued with expires=DAYS.
+  # Let Mattermost users request a key of their own with `@mcp key`, in a direct
+  # message to the bot. Such a key may call a module only while its user is a member
+  # of a channel that module is bound to (`!bind`), the rule for commands in a direct
+  # message. Off: only bot admins issue keys.
+  self_service: False
+  self_service_refresh: 300  # Seconds between MatterBot's checks of channel membership.
+  self_service_grant: 900    # How long the MCP server trusts a check. If MatterBot stops
+                             # checking, self-service keys open nothing after this long.
 
 debug: False

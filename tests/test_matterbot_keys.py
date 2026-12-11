@@ -104,7 +104,7 @@ class KeyStoreTests(StoreCase):
         self.assertEqual(self.store.authenticate(new).modules, frozenset({'crtsh'}))
 
     def test_bad_requests_are_refused(self):
-        for kwargs in ({'name': 'Has Space'}, {'name': ''}, {'name': '../x'}, {'name': 'x' * 65},
+        for kwargs in ({'name': 'Has Space'}, {'name': ''}, {'name': '../x'}, {'name': 'x' * 81}, {'name': 'user.alice'},
                        {'modules': []}, {'per_hour': 0}, {'per_day': -1}, {'per_hour': True},
                        {'per_day': '500'}, {'expires_days': -1}):
             with self.assertRaises(matterbot_keys.KeyError_, msg=kwargs):
@@ -421,12 +421,30 @@ class BotWiringTests(unittest.TestCase):
 
     def test_only_admins_and_only_in_a_direct_message(self):
         source = _method('mcp_message')
-        admin, direct, work = (source.index(text) for text in (
-            'if not self.isadmin(userid)', "chaninfo['type'] != 'D'", 'matterbot_keys.admin_command('))
-        self.assertLess(admin, direct)
-        self.assertLess(direct, work)
+        direct, own, admin, work = (source.index(text) for text in (
+            "if chaninfo['type'] != 'D'", "elif params and params[0].lower() == 'key':",
+            'elif not self.isadmin(userid)', 'matterbot_keys.admin_command('))
+        # Nothing is answered in a channel; everything but `key` needs an admin.
+        self.assertLess(direct, own)
+        self.assertLess(own, admin)
+        self.assertLess(admin, work)
         # One answer is sent, whichever branch was taken.
         self.assertEqual(source.count('self.send_message('), 1)
+
+    def test_a_user_gets_a_key_only_if_self_service_is_on(self):
+        source = _method('mcp_message')
+        self.assertIn("self_service = bool(options.MCP.get('self_service'))", source)
+        self.assertLess(source.index('if not self_service:'), source.index('matterbot_keys.self_command('))
+        # The modules come from the channels, never from what the user typed.
+        self.assertIn('self._mcp_grants([userid])[userid]', source)
+        init = _method('__init__')
+        self.assertLess(init.index("if options.MCP.get('self_service') and self._runner.quota:"),
+                        init.index('target=self._mcp_sync_forever'))
+
+    def test_a_failed_check_writes_nothing(self):
+        source = _method('_mcp_sync_forever')
+        self.assertLess(source.index('self._mcp_grants(owners)'), source.index('store.refresh(userid, modules)'))
+        self.assertIn('except Exception:', source)
 
     def test_the_command_is_only_recognised_as_the_first_word(self):
         source = _method('handle_post')
@@ -446,6 +464,225 @@ class BotWiringTests(unittest.TestCase):
                     for alias in node.names}
         imported |= {node.module.split('.')[0] for node in tree.body if isinstance(node, ast.ImportFrom)}
         self.assertLessEqual(imported, set(sys.stdlib_module_names))
+
+
+class SelfServiceStoreTests(StoreCase):
+    def own(self, owner='uid-alice', username='alice', modules=('crtsh',), **kwargs):
+        return self.store.issue('user.' + username, modules, 60, 500, issued_by='self-service',
+                                owner=owner, **kwargs)
+
+    def test_a_users_own_key_works_and_records_whose_it_is(self):
+        key = self.store.authenticate(self.own())
+        self.assertEqual((key.name, key.owner, key.modules), ('user.alice', 'uid-alice', frozenset({'crtsh'})))
+        self.assertEqual(key.checked, self.clock())
+        self.assertEqual(self.store.owners(), ['uid-alice'])
+
+    def test_the_two_kinds_of_name_cannot_be_mixed_up(self):
+        with self.assertRaises(matterbot_keys.KeyError_):
+            self.store.issue('user.alice', ['crtsh'], 60, 500)                      # an admin key
+        with self.assertRaises(matterbot_keys.KeyError_):
+            self.store.issue('alice', ['crtsh'], 60, 500, owner='uid-alice')         # a self-service key
+        self.assertIn('are for the keys people request themselves',
+                      matterbot_keys.admin_command(self.store, 'issue user.alice modules=crtsh'.split()))
+        self.assertEqual(self.store.list(), [])
+
+    def test_asking_again_replaces_the_key_also_after_a_rename(self):
+        old = self.own()
+        new = self.own(username='alice.b')
+        self.assertIsNone(self.store.authenticate(old))
+        self.assertEqual(self.store.authenticate(new).name, 'user.alice.b')
+        self.assertEqual(len(self.store.list()), 1)
+
+    def test_one_user_cannot_take_over_anothers_active_name(self):
+        token = self.own()
+        with self.assertRaises(matterbot_keys.KeyError_):
+            self.own(owner='uid-mallory')
+        self.assertEqual(self.store.authenticate(token).owner, 'uid-alice')
+
+    def test_a_key_nobody_re_checked_opens_nothing(self):
+        token = self.own(modules=['crtsh', 'abuseipdb'])
+        self.clock.tick(900)
+        self.assertEqual(len(self.store.authenticate(token).modules), 2)
+        self.clock.tick(1)
+        stale = self.store.authenticate(token)
+        self.assertEqual((stale.name, stale.modules), ('user.alice', frozenset()))
+        self.assertEqual(self.store.get('user.alice').modules, frozenset())
+        # MatterBot checks again: the key opens what the user may use NOW.
+        self.assertTrue(self.store.refresh('uid-alice', ['crtsh']))
+        self.assertEqual(self.store.authenticate(token).modules, frozenset({'crtsh'}))
+        self.assertTrue(self.store.refresh('uid-alice', []))
+        self.assertEqual(self.store.authenticate(token).modules, frozenset())
+
+    def test_a_check_dated_in_the_future_is_not_trusted(self):
+        token = self.own()
+        self.clock.tick(-3600)
+        self.assertEqual(self.store.authenticate(token).modules, frozenset())
+
+    def test_an_admin_key_does_not_go_stale(self):
+        token = self.issue()
+        self.clock.tick(30 * 86400)
+        self.assertEqual(len(self.store.authenticate(token).modules), 2)
+
+    def test_revoked_and_expired_keys_are_not_re_checked(self):
+        self.own()
+        self.own(owner='uid-bob', username='bob', expires_days=1)
+        self.assertEqual(sorted(self.store.owners()), ['uid-alice', 'uid-bob'])
+        self.assertTrue(self.store.revoke_owner('uid-alice'))
+        self.assertFalse(self.store.revoke_owner('uid-alice'))
+        self.assertFalse(self.store.refresh('uid-alice', ['crtsh']))
+        self.clock.tick(86401)
+        self.assertEqual(self.store.owners(), [])
+        self.assertFalse(self.store.refresh('uid-nobody', ['crtsh']))
+
+    def test_a_state_file_from_before_self_service_still_works(self):
+        db = sqlite3.connect(self.path)
+        db.execute('CREATE TABLE mcp_keys (name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, modules TEXT NOT NULL, '
+                   'per_hour INTEGER NOT NULL, per_day INTEGER NOT NULL, created REAL NOT NULL, '
+                   'issued_by TEXT NOT NULL, expires REAL, revoked REAL, last_used REAL)')
+        db.execute("INSERT INTO mcp_keys VALUES ('old', ?, '[\"crtsh\"]', 60, 500, 1.0, 'admin', NULL, NULL, NULL)",
+                   (matterbot_keys.digest('mbk_old'),))
+        db.commit()
+        db.close()
+        key = self.store.authenticate('mbk_old')
+        self.assertEqual((key.name, key.owner, key.modules), ('old', None, frozenset({'crtsh'})))
+        self.assertIsNotNone(self.store.authenticate(self.own()))
+
+    def test_which_modules_a_user_gets(self):
+        bindings = {'crtsh': ['soc'], 'abuseipdb': ['soc', 'ir'], 'ipinfo': ['any'], 'shodan': ['management'],
+                    'unbound': []}
+        members = {'soc': {'uid-alice'}, 'ir': {'uid-bob'}, 'management': set()}
+        grant = matterbot_keys.granted_modules
+        self.assertEqual(grant('uid-alice', bindings, members), ['abuseipdb', 'crtsh', 'ipinfo'])
+        self.assertEqual(grant('uid-bob', bindings, members), ['abuseipdb', 'ipinfo'])
+        self.assertEqual(grant('uid-carol', bindings, members), ['ipinfo'])
+        # A channel whose members could not be fetched grants nothing.
+        self.assertEqual(grant('uid-alice', {'crtsh': ['soc']}, {}), [])
+
+
+class SelfCommandTests(StoreCase):
+    def run_command(self, line='', modules=('abuseipdb', 'crtsh'), owner='uid-alice', username='Alice', **kwargs):
+        return matterbot_keys.self_command(self.store, line.split(), owner, username, list(modules), **kwargs)
+
+    def test_a_user_gets_a_key_for_exactly_the_modules_they_may_use(self):
+        answer = self.run_command()
+        key = self.store.authenticate(re.search(r'`(mbk_[\w-]+)`', answer).group(1))
+        self.assertEqual((key.name, key.owner, key.issued_by), ('user.alice', 'uid-alice', 'self-service'))
+        self.assertEqual(key.modules, frozenset({'abuseipdb', 'crtsh'}))
+        self.assertEqual((key.per_hour, key.per_day, key.expires), (60, 500, None))
+        self.assertIn('It can call `abuseipdb`, `crtsh` now.', answer)
+
+    def test_the_user_cannot_choose_modules_budget_or_name(self):
+        for line in ('issue modules=shodan', 'modules=shodan', 'issue per_day=100000', 'issue bob'):
+            self.assertEqual(self.run_command(line), matterbot_keys.SELF_USAGE, line)
+        self.assertEqual(self.store.list(), [])
+
+    def test_the_operators_defaults_set_budget_and_lifetime(self):
+        self.run_command(defaults={'per_hour': 5, 'per_day': 20, 'expires_days': 30})
+        key = self.store.owned('uid-alice')
+        self.assertEqual((key.per_hour, key.per_day), (5, 20))
+        self.assertAlmostEqual(key.expires, self.clock() + 30 * 86400)
+
+    def test_someone_in_no_bound_channel_gets_no_key(self):
+        self.assertIn('you are not in a channel', self.run_command(modules=[]))
+        self.assertEqual(self.store.list(), [])
+
+    def test_status_and_revoke_touch_only_ones_own_key(self):
+        self.assertIn('You have no MCP key', self.run_command('status'))
+        self.assertEqual(self.run_command('revoke'), 'You have no active MCP key.')
+        mine = re.search(r'`(mbk_[\w-]+)`', self.run_command()).group(1)
+        theirs = re.search(r'`(mbk_[\w-]+)`', self.run_command(owner='uid-bob', username='bob')).group(1)
+        self.assertIn('Your key `user.alice` is active. Modules as last checked', self.run_command('status'))
+        self.assertNotIn('mbk_', self.run_command('status'))
+        self.assertIn('is revoked', self.run_command('revoke'))
+        self.assertIsNone(self.store.authenticate(mine))
+        self.assertIsNotNone(self.store.authenticate(theirs))
+        self.assertIn('is revoked', self.run_command('status'))
+
+    def test_an_admin_sees_and_can_revoke_a_users_key(self):
+        token = re.search(r'`(mbk_[\w-]+)`', self.run_command()).group(1)
+        self.assertIn('| user.alice | active | abuseipdb, crtsh |',
+                      matterbot_keys.admin_command(self.store, ['list']))
+        matterbot_keys.admin_command(self.store, ['revoke', 'user.alice'])
+        self.assertIsNone(self.store.authenticate(token))
+
+
+class Namespace(dict):
+    __getattr__ = dict.__getitem__
+
+
+class GrantLookupTests(unittest.TestCase):
+    """MattermostManager._mcp_grants, run for real against a stand-in for
+    Mattermost. matterbot.py cannot be imported here, so the method is taken
+    from its source."""
+
+    def setUp(self):
+        self.tree = CommandTree(dict(FIXTURE))
+        self.addCleanup(self.tree.close)
+        options = Namespace(Modules={'commanddir': str(self.tree.dir)}, MCP={'blocked_modules': ['leaky']})
+        scope = {'options': options, 'matterbot_keys': matterbot_keys}
+        exec(textwrap.dedent(_method('_mcp_grants')), scope)
+        self.grants = scope['_mcp_grants']
+        self.asked = []
+        channels = {'soc': ['uid-%d' % n for n in range(450)] + ['uid-alice'], 'ir': ['uid-bob', 'uid-gone']}
+        users = {'uid-alice': 0, 'uid-bob': 0, 'uid-gone': 1700000000000, 'uid-carol': 0}
+        test = self
+
+        class Channels(object):
+            def get_channel_members(self, chanid, params):
+                test.asked.append((chanid, params['page']))
+                start = params['page'] * params['per_page']
+                return [{'user_id': uid} for uid in channels[chanid][start:start + params['per_page']]]
+
+        class Users(object):
+            def get_user(self, userid):
+                return {'id': userid, 'delete_at': users[userid]}
+
+        self.bot = Namespace(
+            commands={'domains': {'chans': ['soc']}, 'addresses': {'chans': ['ir', 'nosuch']},
+                      'big': {'chans': ['any']}, 'leaky': {'chans': ['soc']}, 'silent': {'chans': []},
+                      'plain': {'chans': ['soc']}},
+            channame_to_chanid=lambda name: name if name in channels else None,
+            mmDriver=Namespace(channels=Channels(), users=Users()))
+
+    def test_each_user_gets_the_modules_of_the_channels_they_are_in(self):
+        grants = self.grants(self.bot, ['uid-alice', 'uid-bob', 'uid-carol', 'uid-gone'])
+        self.assertEqual(grants['uid-alice'], ['big', 'domains'])     # the 451st member of `soc`
+        self.assertEqual(grants['uid-bob'], ['addresses', 'big'])
+        self.assertEqual(grants['uid-carol'], ['big'])                # in no channel: only `any`
+        self.assertEqual(grants['uid-gone'], [])                      # deactivated: nothing, not even `any`
+        # Modules the MCP server does not expose are never granted: `leaky` is
+        # blocked, `plain` is not marked for it.
+        self.assertNotIn('leaky', grants['uid-alice'])
+        self.assertNotIn('plain', grants['uid-alice'])
+
+    def test_every_channel_is_fetched_once_however_many_users_are_asked_about(self):
+        self.grants(self.bot, ['uid-alice', 'uid-bob', 'uid-carol'])
+        self.assertEqual(sorted(self.asked), [('ir', 0), ('ir', 1), ('soc', 0), ('soc', 1), ('soc', 2), ('soc', 3)])
+
+    def test_an_error_from_mattermost_is_raised_not_read_as_no_access_or_as_access(self):
+        def broken(chanid, params):
+            raise RuntimeError('mattermost is down')
+        self.bot.mmDriver.channels.get_channel_members = broken
+        with self.assertRaises(RuntimeError):
+            self.grants(self.bot, ['uid-alice'])
+
+
+class SelfServiceServiceTests(StoreCase):
+    service = ServiceTests.service
+    call = ServiceTests.call
+
+    def test_a_stale_self_service_key_sees_and_calls_nothing(self):
+        service = self.service()
+        token = self.store.issue('user.alice', ['domains'], 60, 500, owner='uid-alice')
+        self.assertEqual([t['name'] for t in service.tool_definitions(self.store.authenticate(token))],
+                         ['domains', 'ioc_lookup', 'list_modules'])
+        self.clock.tick(901)
+        key = self.store.authenticate(token)
+        self.assertEqual([t['name'] for t in service.tool_definitions(key)], ['ioc_lookup', 'list_modules'])
+        with self.assertLogs('MatterBot', level='WARNING'):
+            self.assertEqual(self.call(service, 'domains', 'example.com', key),
+                             ('There is no `domains` tool available.', False))
+            self.assertFalse(self.call(service, 'ioc_lookup', 'example.com', key)[1])
 
 
 HAVE_HTTP = all(importlib.util.find_spec(name) for name in
@@ -600,6 +837,25 @@ class HttpEndToEndTests(unittest.TestCase):
         for token in (alice, bob):
             self.assertNotIn(token, log)
             self.assertNotIn(token, (self.workdir / 'state.db').read_bytes().decode('latin-1'))
+
+
+    def test_a_self_service_key_lapses_when_nobody_re_checks_it_and_returns_when_they_do(self):
+        self.config.write_text(self.config.read_text().replace(
+            'MCP:\n', 'MCP:\n  self_service: True\n  self_service_grant: 2\n'))
+        store = matterbot_keys.KeyStore(self.workdir / 'state.db')
+        token = store.issue('user.alice', ['domains'], 60, 500, issued_by='self-service', owner='uid-alice')
+        self.start()
+
+        def tools():
+            return self.client([[token, []]])[0]['tools']
+
+        self.assertEqual(tools(), ['domains', 'ioc_lookup', 'list_modules'])
+        time.sleep(2.5)                                    # MatterBot did not check in
+        self.assertEqual(tools(), ['ioc_lookup', 'list_modules'])
+        store.refresh('uid-alice', ['addresses'])          # it does, and the channels have changed
+        self.assertEqual(tools(), ['addresses', 'ioc_lookup', 'list_modules'])
+        store.revoke_owner('uid-alice')
+        self.assertEqual(self.post(token)[0], 401)
 
 
 if __name__ == '__main__':
