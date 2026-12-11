@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -30,6 +31,8 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+@cmdutils.ai_accepts(cmdutils.DOMAIN)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
 
     if not params:

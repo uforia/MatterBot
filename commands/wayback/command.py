@@ -35,6 +35,7 @@ settings = SimpleNamespace(**_settings_dict)
  
 # URL only: the module gates on '://', so bare domains are not accepted.
 @cmdutils.handles(cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     # Methods to query the current API account info (credits etc.)
     stripchars = '`\n\r\'\"'

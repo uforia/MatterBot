@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import ipaddress
 import re
 import requests
@@ -183,6 +184,8 @@ def _format_whois(target, target_kind, data):
     return '\n'.join(lines)
 
 
+@cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     messages = []
     if not params:
