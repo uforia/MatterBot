@@ -110,8 +110,19 @@ class MattermostManager(object):
         # Optional AI analyst. Absent or disabled config => self.ai stays None, the
         # @ai bind is never registered, and every path above is untouched.
         self.ai = None
+        # Set when the AI's lookups go to an MCP server instead of being run here.
+        self._ai_mcp = None
         ai_config = getattr(options, 'AI', None) or {}
         if ai_config.get('enabled'):
+            tools = ai_config.get('tools') or 'inprocess'
+            if tools not in ('inprocess', 'mcp'):
+                raise ValueError('AI.tools must be "inprocess" or "mcp"')
+            if tools == 'mcp':
+                import matterbot_mcpclient
+                self._ai_mcp = matterbot_mcpclient.McpTools(
+                    ai_config.get('mcp_url'), ai_config.get('mcp_key'),
+                    timeout=ai_config.get('mcp_timeout') or matterbot_mcpclient.DEFAULT_TIMEOUT)
+                log.info(f"AI analyst runs its lookups through the MCP server at {self._ai_mcp.url}")
             # Module-level global, not a local name: `import ai_analyst` here without
             # `global` would only bind inside __init__'s frame, and _ai_get_thread()
             # (a different method, called later) would NameError on
@@ -929,8 +940,15 @@ class MattermostManager(object):
     # logic that does not get tested.
 
     def _ai_registry(self):
-        """The command registry, in the shape ai_analyst.build_tool_definitions wants."""
-        return matterbot_core.tool_registry(self.commands)
+        """The command registry, in the shape ai_analyst.build_tool_definitions wants.
+
+        In MCP mode, only the modules the MCP server will also run for the AI's
+        key. The server's list can take modules away; it cannot add one.
+        """
+        registry = matterbot_core.tool_registry(self.commands)
+        if self._ai_mcp:
+            return self._ai_mcp.filter(registry)
+        return registry
 
     async def _ai_run_tool(self, module, command, channame, username, params):
         """Run one module for the AI and return its text. Never raises, never leaks.
@@ -938,7 +956,12 @@ class MattermostManager(object):
         The result is fed into the model's context and, in `full` mode, posted.
         The timeout, the error handling and the reason neither may leak are in
         matterbot_core.CommandRunner.run_text().
+
+        In MCP mode the module is not run here: the MCP server is asked to, and
+        matterbot_mcpclient.McpTools.call() keeps the same promises.
         """
+        if self._ai_mcp:
+            return await self._ai_mcp.call(module, params[0])
         return await self._runner.run_text(
             module, self.commands[module]['process'],
             command, channame, username, params, conn=self.mmDriver)
@@ -1079,6 +1102,9 @@ class MattermostManager(object):
                     # the analyst's prose, not a word list). Bounded by the per-user
                     # semaphore like any other command.
                     async with self._semaphore_for(userid):
+                        if self._ai_mcp:
+                            # No-op unless the tool list is due for a fresh look.
+                            await self._ai_mcp.refresh()
                         await self.ai.handle(
                             userid=userid, username=username, chanid=chanid,
                             channame=channame, chaninfo=chaninfo, rootid=rootid,

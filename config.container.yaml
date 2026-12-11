@@ -103,6 +103,14 @@ AI:
   timeout: 60                   # Seconds per LLM call.
   temperature: 0                # Analysis, not prose: same evidence, same read.
   max_tokens: 0                 # 0 = let the endpoint decide.
+  tools: "inprocess"            # "inprocess": the bot runs the modules itself. "mcp": it
+                                # asks an MCP server to (matterbot_mcp.py --http), with the
+                                # key below. The API keys can then live with that server,
+                                # and the AI spends that key's budget. Needs
+                                # `pip install -r requirements-mcp.txt`. See docs/MCP.md.
+  mcp_url: ""                   # e.g. "https://mcp.example.org/mcp"
+  mcp_key: ""                   # A key issued for the AI: `@mcp issue ai-analyst modules=...`
+  mcp_timeout: 45               # Seconds per lookup. Keep it above the server's MCP.timeout.
   max_history_turns: 20         # Thread-reconstruction cap. Trims the model's context
                                 # only; indicator authorization is never trimmed.
   system_prompt: ""             # Optional override of the built-in analyst prompt. The
