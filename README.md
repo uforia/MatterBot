@@ -18,6 +18,8 @@ MatterBot consists of two parts, `matterbot` and `matterfeed`, that can be run m
 
 Both `matterbot` and `matterfeed` should be run within a `tmux` or `screen` session. The code does not daemonize itself, and there are no plans to implement this currently.
 
+There is also an optional third program, `matterbot_mcp.py`, that offers the lookup commands to MCP clients such as Claude Code, Claude Desktop or your own agent. See [MCP server (optional)](#mcp-server-optional).
+
 ## `matterfeed` Sources
 
 `matterfeed` aggregates **200+ news, advisory, and threat-intel sources** (RSS plus a
@@ -100,10 +102,11 @@ A `Dockerfile` and `docker-compose.yml` are included. Instead of editing `config
 
 Notes:
 - Values go through a YAML config that is parsed as Python literals, so keep quote characters and backslashes out of them.
-- State (`bindmap.json`, `feedmap.json`, the log) lives in the `matterbot-data` volume.
+- State (`bindmap.json`, `feedmap.json`, `matterbot-state.db`, the log) lives in the `matterbot-data` volume.
 - Per-module credentials (`commands/<module>/settings.py`) are deliberately not baked into the image. Bind-mount the ones you need (see the comment in `docker-compose.yml`).
 - If your Mattermost or AI endpoint uses a certificate signed by a private CA, put the public root `*.crt` file in `ca/` before building. Files there are git-ignored.
 - The optional AI analyst is configured with the `AI_*` variables (see below).
+- The image does not contain the MCP server's dependency, so `matterbot_mcp.py` and the AI analyst's `tools: "mcp"` setting do not work in it as shipped.
 
 ## Configuring Matterbot behavior
 
@@ -144,6 +147,17 @@ When doing threat intelligence investigations, it is crucial to observe Operatio
   - etc.
 
 - Use the MatterBot modules binding/unbinding feature (see above) to only enable MatterBot modules that align with your 'risk appetite' for each individual Mattermost channel.
+
+### Rate limits and the lookup cache
+
+MatterBot keeps a small SQLite file, `matterbot-state.db` (`Modules.statefile` in `config.yaml`), next to `bindmap.json`. It holds two things:
+
+- **Call counts per module.** Nothing is limited until you say what an API allows, with a `RATELIMIT` in that module's `settings.py`. From then on a call over the limit is not made, and whoever asked is told when to try again.
+- **Recent lookup results.** The AI analyst and MCP clients get a repeated lookup of the same indicator from this cache for 15 minutes (`Modules.cache_seconds`). A command you type in a channel always runs.
+
+Set `statefile: ""` to switch both off, or `cache_seconds: 0` for the cache alone.
+
+**→ [Rate limits and the cache](docs/COMMANDS.md#rate-limits-and-the-cache)**
 
 ## AI Analyst (optional)
 
@@ -303,11 +317,63 @@ Switch per-thread with `@ai full …` or `@ai brief …`; the choice sticks for 
 Raw evidence is tagged and is *not* replayed into the model's context on later turns,
 so turning it on does not inflate token cost as the case grows.
 
+### Lookups through the MCP server
+
+By default the AI runs the modules inside the bot. With `tools: "mcp"` in the `AI:`
+block it asks an [MCP server](#mcp-server-optional) to run them, with a key of its
+own. The API keys can then live with that server, and the AI spends that key's
+budget. Nothing else changes: who may ask, which indicators may be looked up and the
+call limits above are still decided in the bot.
+
+**→ [The AI analyst as a client](docs/MCP.md#the-ai-analyst-as-a-client)**
+
+## MCP server (optional)
+
+`matterbot_mcp.py` offers MatterBot's lookup modules to MCP clients: Claude Code,
+Claude Desktop, Cursor, or an agent of your own. It is a separate program. The bot
+does not need it, and it does not need Mattermost.
+
+It runs in one of two ways:
+
+- **For yourself.** Your MCP client starts it on your own machine. No key, no
+  network listener.
+
+  ```
+  pip install -r requirements.txt -r requirements-mcp.txt
+  claude mcp add matterbot -- python3 /path/to/MatterBot/matterbot_mcp.py
+  ```
+
+- **Shared, over HTTP.** `python3 matterbot_mcp.py --http` is a server that several
+  people or agents connect to. Every request needs a key. A key names the modules
+  it may call and has a budget of calls per hour and per day. Bot admins issue keys
+  in a direct message to the bot (`@mcp issue ...`). Optionally, Mattermost users
+  can request a key of their own, limited to the modules of the channels they are
+  in.
+
+What a client gets is one tool per module, plus `ioc_lookup`, which asks every
+module that knows the indicator's type, as `@ioc` does. Only modules marked
+`@cmdutils.aitool` are offered (see
+[Choosing which modules the AI can use](#choosing-which-modules-the-ai-can-use)),
+and the `MCP:` block in `config.yaml` can withhold more.
+
+Keep in mind:
+
+- **An MCP client decides for itself what to look up.** The rule that the AI analyst
+  may only look up indicators a person put in the thread does not apply to it. Every
+  module on offer is a read-only lookup.
+- **Every call spends your API quota,** unless it is answered from the cache. See
+  [Rate limits and the lookup cache](#rate-limits-and-the-lookup-cache).
+- **The HTTP server has no TLS of its own.** Put it behind your reverse proxy.
+
+**→ [Full MCP guide](docs/MCP.md)**
+
 ## Writing your own module
 
 - For `matterfeed.py`, it is relatively simple to copy an existing module and alter it to your own needs. Make sure to update the `pathlib` construct to reflect the right module and directory names.
 
 - `matterbot.py` is a fully asynchronous setup, which has both advantages and limitations. The `example` command is a good place to learn more and start developing your own command handler. Pay particular attention to the description in the `commands/example/command.py` file for more information on how to get started and to avoid common pitfalls.
+
+- If the API behind your `matterbot.py` module allows only so many calls, say so with a `RATELIMIT` in its `defaults.py`, and raise `cmdutils.RateLimited` when the API answers that the limit is reached. `commands/example/defaults.py` shows the first; [Rate limits and the cache](docs/COMMANDS.md#rate-limits-and-the-cache) explains both.
 
 ## General known issues and to-do's
 
