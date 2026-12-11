@@ -14,13 +14,17 @@ license = { text = "GPL-3.0-only" }
 authors = [{ name = "MatterBot contributors" }]
 dynamic = ["dependencies"]
 
+[project.optional-dependencies]
+# matterbot_mcp.py only. Keep in step with requirements-mcp.txt.
+mcp = ["mcp>=2,<3"]
+
 [project.urls]
 Homepage = "https://github.com/uforia/matterbot/"
 Repository = "https://github.com/uforia/matterbot/"
 Issues = "https://github.com/uforia/matterbot/issues"
 
 [tool.setuptools]
-py-modules = ["matterbot", "matterbot_core", "matterfeed", "ai_analyst", "feedhistory"]
+py-modules = ["matterbot", "matterbot_core", "matterbot_mcp", "matterfeed", "ai_analyst", "feedhistory"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }

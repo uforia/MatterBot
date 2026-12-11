@@ -175,6 +175,18 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(matterbot_core.binds_of(commands),
                          ['@ioc', '@mine', '@plain', '@sub', '@tool'])
 
+    def test_only_the_named_modules_are_imported_when_a_filter_is_given(self):
+        (self.tree.dir / 'plain' / 'command.py').write_text("raise RuntimeError('must not be imported')\n")
+        commands, stale = matterbot_core.load_commands(str(self.tree.dir), only={'tool', 'overridden'})
+        self.assertEqual(sorted(commands), ['overridden', 'tool'])
+        self.assertEqual(stale, [])
+        self.assertFalse(any(name.endswith('.plain.command') for name in sys.modules
+                             if name.startswith(self.tree.prefix)))
+
+    def test_an_empty_filter_loads_nothing(self):
+        commands, _ = matterbot_core.load_commands(str(self.tree.dir), only=set())
+        self.assertEqual(commands, {})
+
     def test_the_command_directory_never_goes_ahead_of_the_stdlib(self):
         # See tests/test_import_path_safety.py: a command directory at the front
         # of sys.path lets a module directory shadow a stdlib module.
