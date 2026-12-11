@@ -100,6 +100,29 @@ class Ip2locationioTests(unittest.TestCase):
                 self.assertEqual(sent, [])
                 self.assertIn('You must specify an IP address', result['messages'][0]['text'])
 
+    # The API controls these strings; they must not post mentions, links or table rows.
+    def test_api_text_cannot_break_out_of_its_cell(self):
+        answer = dict(FREE_ANSWER, country_name='United` States', city_name='a` @here | b\nc',
+                      asn='15169`', proxy={'proxy_type': 'VPN` [x](https://evil.example)'})
+        answer['as'] = 'Org` @all `'
+        result, _ = _run(['8.8.8.8'], payload=answer)
+        lines = result['messages'][0]['text'].splitlines()
+        for expected in ('| **Country** | :flag-us: `United States` |',
+                         '| **City** | `a @here / b c` |',
+                         '| **ASN** | `AS15169` |',
+                         '| **Organisation** | `Org @all ` |',
+                         '| **Proxy Type** | `VPN [x](https://evil.example)` |'):
+            self.assertIn(expected, lines)
+
+    def test_a_country_code_that_is_not_two_letters_gets_no_flag(self):
+        for code in ('US: @all [click](https://evil.example) :x', 'usa', '-', 'U1'):
+            with self.subTest(code=code):
+                result, _ = _run(['8.8.8.8'], payload=dict(FREE_ANSWER, country_code=code))
+                text = result['messages'][0]['text']
+                self.assertNotIn(':flag-', text)
+                self.assertNotIn('@all', text)
+                self.assertIn('| **Country** | `United States of America` |', text)
+
 
 if __name__ == '__main__':
     unittest.main()

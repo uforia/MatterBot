@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import collections
+import re
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -31,6 +32,12 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+# The code goes into a :flag-xx: emoji outside any code span, so only two letters pass.
+_COUNTRY_CODE_RE = re.compile(r'^[A-Za-z]{2}$')
+
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 def _table(title, query, rows):
     if not rows:
@@ -70,8 +77,10 @@ def process(command, channel, username, params, files, conn):
         message = f"**IP2Location.io for:** `{query}`\n\n"
 
         rows = ""
-        if json_response.get('country_code'):
-            rows += f"| **Country** | :flag-{json_response['country_code'].lower()}: `{json_response.get('country_name', '')}` |\n"
+        country_code = str(json_response.get('country_code') or '')
+        if country_code:
+            flag = f":flag-{country_code.lower()}: " if _COUNTRY_CODE_RE.match(country_code) else ""
+            rows += f"| **Country** | {flag}`{_cell(json_response.get('country_name') or '')}` |\n"
         locationfields = collections.OrderedDict({
             'region_name': 'Region',
             'city_name': 'City',
@@ -80,14 +89,14 @@ def process(command, channel, username, params, files, conn):
         })
         for locationfield in locationfields:
             if json_response.get(locationfield) not in (None, '', '-'):
-                rows += f"| **{locationfields[locationfield]}** | `{json_response[locationfield]}` |\n"
+                rows += f"| **{locationfields[locationfield]}** | `{_cell(json_response[locationfield])}` |\n"
         if json_response.get('latitude') is not None and json_response.get('longitude') is not None:
-            rows += f"| **Coordinates** | `{json_response['latitude']}, {json_response['longitude']}` |\n"
+            rows += f"| **Coordinates** | `{_cell(json_response['latitude'])}, {_cell(json_response['longitude'])}` |\n"
         message += _table('Location Information', query, rows)
 
         rows = ""
         if json_response.get('asn') not in (None, '', '-'):
-            rows += f"| **ASN** | `AS{json_response['asn']}` |\n"
+            rows += f"| **ASN** | `AS{_cell(json_response['asn'])}` |\n"
         networkfields = collections.OrderedDict({
             'as': 'Organisation',
             'isp': 'ISP',
@@ -96,7 +105,7 @@ def process(command, channel, username, params, files, conn):
         })
         for networkfield in networkfields:
             if json_response.get(networkfield) not in (None, '', '-'):
-                rows += f"| **{networkfields[networkfield]}** | `{json_response[networkfield]}` |\n"
+                rows += f"| **{networkfields[networkfield]}** | `{_cell(json_response[networkfield])}` |\n"
         message += _table('Network Information', query, rows)
 
         # The free plan returns a single is_proxy flag. Paid plans add a proxy
@@ -120,7 +129,7 @@ def process(command, channel, username, params, files, conn):
                     result = ":exclamation:" if proxy[detectionfield] else ":heavy_minus_sign:"
                     rows += f"| **{detectionfields[detectionfield]}** | {result} |\n"
             if proxy.get('proxy_type') not in (None, '', '-'):
-                rows += f"| **Proxy Type** | `{proxy['proxy_type']}` |\n"
+                rows += f"| **Proxy Type** | `{_cell(proxy['proxy_type'])}` |\n"
         message += _table('Detection Information', query, rows)
 
         message += "Data from [IP2Location.io](https://www.ip2location.io)\n"
