@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import re
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -30,6 +31,13 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+# The list page is rendered as a bare link, so it must be a netapi.com URL made of
+# plain URL characters: no spaces, brackets or @ that could carry markdown or a mention.
+_LIST_PAGE_RE = re.compile(r'^https://netapi\.com/[A-Za-z0-9._~/?#&=%-]*$')
+
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 @cmdutils.handles(cmdutils.IP, cmdutils.DOMAIN)
 @cmdutils.aitool
@@ -82,12 +90,12 @@ def process(command, channel, username, params, files, conn):
             if field == 'matched_value' and value == query:
                 continue
             if value:
-                message += f"| **{title}** | `{value}` |\n"
+                message += f"| **{title}** | `{_cell(value)}` |\n"
         registrar = json_response.get('registrar') or {}
         if isinstance(registrar, dict) and registrar.get('name'):
-            message += f"| **Registrar** | `{registrar['name']}` |\n"
+            message += f"| **Registrar** | `{_cell(registrar['name'])}` |\n"
         lists = json_response.get('lists') or {}
-        if isinstance(lists, dict) and lists.get('page'):
+        if isinstance(lists, dict) and _LIST_PAGE_RE.match(str(lists.get('page') or '')):
             message += f"| **List** | {lists['page']} |\n"
         messages.append({'text': message})
     except Exception:

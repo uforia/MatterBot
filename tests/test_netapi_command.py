@@ -128,6 +128,28 @@ class FailureTests(unittest.TestCase):
         self.assertEqual(text, 'The NetAPI lookup failed; see the bot log for details.')
 
 
+class HostileAnswerTests(unittest.TestCase):
+    """The API controls these strings; they must not post mentions, links or table rows."""
+
+    def test_api_text_cannot_break_out_of_its_cell(self):
+        answer = dict(LISTED_IP, block_reason='x` @all [Verify](https://evil.example/login) | y\nz',
+                      first_seen='2026-11-03`', registrar={'name': 'r` @here `'})
+        lines = _text(_run(['1.0.166.69'], payload=answer)[0]).splitlines()
+        self.assertIn('| **Reason** | `x @all [Verify](https://evil.example/login) / y z` |', lines)
+        self.assertIn('| **First Seen** | `2026-11-03` |', lines)
+        self.assertIn('| **Registrar** | `r @here ` |', lines)
+
+    def test_a_list_page_off_netapi_is_not_rendered(self):
+        for page in ('@channel [Reset password](https://evil.example)', 'https://evil.example/',
+                     'https://netapi.com/x [a](https://evil.example)', 'https://netapi.com.evil.example/'):
+            with self.subTest(page=page):
+                answer = dict(LISTED_IP, lists={'page': page})
+                text = _text(_run(['1.0.166.69'], payload=answer)[0])
+                self.assertNotIn('**List**', text)
+                self.assertNotIn('evil.example', text)
+                self.assertNotIn('@channel', text)
+
+
 class InputTests(unittest.TestCase):
     def test_a_defanged_address_is_refanged_before_the_lookup(self):
         _, sent = _run(['1[.]0[.]166[.]69'])
