@@ -1,0 +1,3 @@
+# Only for matterbot_mcp.py. MatterBot itself does not need this.
+#   pip install -r requirements.txt -r requirements-mcp.txt
+mcp>=2,<3

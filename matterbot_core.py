@@ -63,7 +63,7 @@ def _command_dirs(modulepath):
             yield root.split('/')[-1].lower(), files
 
 
-def discover_commands(commanddir, commands=None):
+def discover_commands(commanddir, commands=None, only=None):
     """First pass: register every command module that is not already known.
 
     `commands` is the registry restored from bindmap.json, or None for an empty
@@ -73,11 +73,17 @@ def discover_commands(commanddir, commands=None):
 
     The entries added here carry no `process` and no `help`, so the registry can
     still be written to bindmap.json as it is. resolve_commands() adds those.
+
+    `only` is a collection of module names. When given, every other module is
+    left alone: not registered and not imported, so its import-time code does
+    not run and its dependencies need not be installed.
     """
     commands = {} if commands is None else commands
     modulepath, prefix = prepare_import_path(commanddir)
     cmdutils = _cmdutils()
     for module_name, files in _command_dirs(modulepath):
+        if only is not None and module_name not in only:
+            continue
         module = importlib.import_module(f"{prefix}.{module_name}.command")
         if module_name in commands:
             continue
@@ -151,9 +157,9 @@ def resolve_commands(commanddir, commands):
     return cmdutils.drop_unloaded(commands)
 
 
-def load_commands(commanddir, commands=None):
+def load_commands(commanddir, commands=None, only=None):
     """Both passes in one call. Returns (registry, names of dropped entries)."""
-    commands = discover_commands(commanddir, commands)
+    commands = discover_commands(commanddir, commands, only)
     stale = resolve_commands(commanddir, commands)
     return commands, stale
 
