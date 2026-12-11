@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import random
 import re
 import requests
@@ -33,6 +34,8 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+@cmdutils.ai_accepts(cmdutils.IP)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if len(settings.APIURL['greynoise']['key']):
         apikey = random.choice(settings.APIURL['greynoise']['key'])

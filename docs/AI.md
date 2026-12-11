@@ -142,17 +142,18 @@ Two independent switches, and a module needs **both**:
 These lists can only ever **restrict**: they cannot expose a module that is not
 decorated with `@cmdutils.aitool`, and they cannot override a user's channel ACLs.
 
-MatterBot ships with these modules opted in: `abuseipdb`, `alienvault`, `botscout`,
-`bssc`, `circlpdns`, `crtsh`, `cyberthreat`, `dnsdumpster`, `fofa`, `fullhunt`,
-`hackertarget`, `honeydb`, `hunterhow`, `hybridanalysis`, `ip2locationio`, `ipinfo`,
-`iplocation`, `ipwhois`, `kaspersky`, `leakix`, `malpedia`, `malshare`,
-`maltiverse`, `malwarebazaar`, `metadefender`, `misp`, `netapi`, `netlas`,
-`onionlookup`, `onyphe`, `phishstats`, `proxycheck`, `pulsedive`, `ripewhois`,
+MatterBot ships with these modules opted in: `abuseipdb`, `alienvault`, `apivoid`,
+`botscout`, `bssc`, `censys`, `circlpdns`, `crtsh`, `cyberthreat`, `dnsdumpster`,
+`fofa`, `fullhunt`, `greynoise`, `hackertarget`, `honeydb`, `hunterhow`,
+`hybridanalysis`, `ip2locationio`, `ipinfo`, `iplocation`, `ipwhois`, `kaspersky`,
+`leakix`, `malpedia`, `malshare`, `maltiverse`, `malwarebazaar`, `metadefender`,
+`misp`, `mwdb`, `netapi`, `netlas`, `onionlookup`, `onyphe`, `phishstats`,
+`proxycheck`, `pulsedive`, `qualys`, `reversinglabs`, `ripewhois`, `shodan`,
 `sslmate`, `threatbook`, `threatfox`, `threatrip`, `tweetfeed`, `unfurl`, `urlhaus`,
 `urlscan`, `validin`, `virustotal`, `vpndetection`, `wayback`, `waybacklister`,
-`yaraify` and `zoomeye`. Everything else is off by default. Some of these call an API with a paid or limited quota:
-`blocked_modules` is how you withhold one, as the example above does with
-`threatbook`.
+`yaraify` and `zoomeye`. Everything else is off by default. Some of these call an
+API with a paid or limited quota: `blocked_modules` is how you withhold one, as the
+example above does with `threatbook`.
 
 ## Evidence modes
 

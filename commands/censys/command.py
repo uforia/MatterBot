@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import collections
 import datetime
 import re
@@ -30,6 +31,8 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+@cmdutils.ai_accepts(cmdutils.IP)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     stripchars = '`\n\r\'\"'
     regex = re.compile('[%s]' % stripchars)

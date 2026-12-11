@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+from commands import cmdutils
 import collections
 import datetime
 import json
@@ -64,6 +65,8 @@ def normalizeFields(filters: list):
             filters = list(map(lambda _: _.replace(filter,normalization[filter.lower()]),filters))
     return filters
 
+@cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN)
+@cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     # Methods to query the current API account info (credits etc.)
     messages = []
@@ -73,6 +76,12 @@ def process(command, channel, username, params, files, conn):
     try:
         if len(params)>0:
             querytype = regex.sub('',params[0].lower())
+            if querytype not in querytypes and len(params) == 1:
+                # A bare indicator, with no query type: what the AI analyst sends,
+                # and a shortcut for people.
+                bare = {cmdutils.IP: 'ip', cmdutils.DOMAIN: 'domain'}.get(cmdutils.classify(params[0])[1])
+                if bare:
+                    querytype, params = bare, [bare, params[0]]
             if querytype not in querytypes:
                 return
             if querytype:
