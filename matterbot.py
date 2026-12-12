@@ -800,6 +800,12 @@ class MattermostManager(object):
             text = await loop.run_in_executor(None, work)
         await self.send_message(chanid, text, rootid)
 
+    def _mcp_help(self, userid, chaninfo):
+        """The help for `@mcp` as this user can use it here, or '' if they cannot."""
+        return matterbot_keys.help_text(
+            chaninfo['type'] == 'D', bool(self._runner.quota),
+            self.isadmin(userid), bool(options.MCP.get('self_service')))
+
     async def help_message(self, userid, params, chaninfo, rootid):
         chanid = chaninfo['id']
         commands = set()
@@ -812,6 +818,9 @@ class MattermostManager(object):
             if self.ai:
                 # The analyst is no module, so the loop above does not find its bind.
                 commands.add('`' + self.ai.bind + '`')
+            if self._mcp_help(userid, chaninfo):
+                # Not a module either. Listed only where and for whom it works.
+                commands.add('`' + MCP_COMMANDS[1] + '`')
             text =  "I know about: `"+'`, `'.join(sorted(options.Matterbot['helpcmds']))+"`, " + ', '.join(sorted(commands)) + " here.\n"
             text += "Every command has its own specific help. For example: `!help @dice` will show you how to use the `@dice` command.\n"
             text += "*Remember: not every command works in every channel: this depends on a module's configuration*"
@@ -820,6 +829,11 @@ class MattermostManager(object):
             if self.ai and self.ai.bind in params:
                 # The text is built in ai_analyst.py, where it can be tested.
                 await self.send_message(chanid, self.ai.help_text(), rootid)
+            if set(params) & set(MCP_COMMANDS):
+                # The text is built in matterbot_keys.py, where it can be tested.
+                text = self._mcp_help(userid, chaninfo)
+                if text:
+                    await self.send_message(chanid, text, rootid)
             # User is asking for specific module help
             for module in self.commands:
                 if self.isallowed_module(userid, module, chaninfo):

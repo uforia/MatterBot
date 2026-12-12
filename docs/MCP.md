@@ -111,6 +111,10 @@ Bot admins (`Matterbot.botadmins`) manage keys in a direct message to the bot:
 @mcp revoke soc-agent
 ```
 
+`@help` lists `@mcp`, and `@help @mcp` shows these commands, in a direct
+message, to whoever can use them there: a bot admin, or anyone if
+[self-service](#letting-users-request-their-own-key) is on.
+
 The same commands work without the bot, on the machine the server runs on:
 
 ```

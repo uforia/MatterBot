@@ -454,6 +454,20 @@ SELF_USAGE = (
 )
 
 
+def help_text(direct, enabled, admin, self_service):
+    """What `!help @mcp` answers one person in one place, or '' if `@mcp` is of
+    no use to them there: it works only in a direct message, with the state
+    file on, for a bot admin or, with self-service on, for anyone.
+    """
+    if not direct or not enabled:
+        return ''
+    parts = [text for text, shown in ((USAGE, admin), (SELF_USAGE, self_service)) if shown]
+    if not parts:
+        return ''
+    return '\n\n'.join(['`@mcp` manages the keys of the MCP server. Send these after `@mcp`, '
+                        'in a direct message to me.'] + parts)
+
+
 def granted_modules(userid, bindings, members):
     """The modules a user's own key may call.
 

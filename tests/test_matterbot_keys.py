@@ -487,6 +487,33 @@ class BotWiringTests(unittest.TestCase):
         # One answer is sent, whichever branch was taken.
         self.assertEqual(source.count('self.send_message('), 1)
 
+    def test_help_covers_the_key_commands(self):
+        # `@mcp` is no module, so the module loop in help_message() never finds
+        # it: it has to be listed, and its help answered, by lines of their own.
+        source = ast.unparse(ast.parse(_method('help_message')))
+        self.assertIn("commands.add('`' + MCP_COMMANDS[1] + '`')", source)
+        self.assertIn('if set(params) & set(MCP_COMMANDS):', source)
+        self.assertEqual(source.count('self._mcp_help(userid, chaninfo)'), 2)
+        helper = ast.unparse(ast.parse(_method('_mcp_help')))
+        self.assertIn("matterbot_keys.help_text(chaninfo['type'] == 'D', bool(self._runner.quota), "
+                      "self.isadmin(userid), bool(options.MCP.get('self_service')))", helper)
+
+    def test_the_help_is_only_for_who_can_use_the_command_and_where(self):
+        text = matterbot_keys.help_text
+        admin = text(True, True, True, False)
+        self.assertIn(matterbot_keys.USAGE, admin)
+        self.assertNotIn(matterbot_keys.SELF_USAGE, admin)
+        self.assertIn('in a direct message', admin)
+        user = text(True, True, False, True)
+        self.assertIn(matterbot_keys.SELF_USAGE, user)
+        self.assertNotIn(matterbot_keys.USAGE, user)
+        both = text(True, True, True, True)
+        self.assertIn(matterbot_keys.USAGE, both)
+        self.assertIn(matterbot_keys.SELF_USAGE, both)
+        # Not for someone who may do nothing with it, not in a channel, not with the state file off.
+        for args in ((True, True, False, False), (False, True, True, True), (True, False, True, True)):
+            self.assertEqual(text(*args), '', args)
+
     def test_a_user_gets_a_key_only_if_self_service_is_on(self):
         source = _method('mcp_message')
         self.assertIn("self_service = bool(options.MCP.get('self_service'))", source)
