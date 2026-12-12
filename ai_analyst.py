@@ -1102,8 +1102,9 @@ DEFAULT_VERDICT_MAX_AGE_DAYS = 30
 DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED = 60
 # The modules that are closed sources unless the config says otherwise:
 # commercial products and private sharing communities.
-DEFAULT_CLOSED_SOURCES = ('apivoid', 'bssc', 'censys', 'cyberthreat', 'kaspersky', 'misp',
-                          'reversinglabs', 'shodan', 'threatbook', 'virustotal')
+DEFAULT_CLOSED_SOURCES = ('apivoid', 'bssc', 'censys', 'cyberthreat', 'domaintools',
+                          'kaspersky', 'misp', 'reversinglabs', 'shodan', 'threatbook',
+                          'virustotal')
 
 
 def age_rule(max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS,
@@ -1261,6 +1262,8 @@ SOURCE_KINDS = {
                  'shodan', 'zoomeye'),
     'network': ('asnwhois', 'ip2locationio', 'ipinfo', 'iplocation', 'ipwhois', 'peeringdb',
                 'ripewhois'),
+    # Who registered a domain and where it is hosted, and the domains on an IP.
+    'registration': ('domaintools',),
     'anonymizer': ('proxycheck', 'vpndetection'),
     'vulnerability': ('euvd', 'opencve', 'variot', 'vulncheck'),
 }
@@ -1705,6 +1708,30 @@ class AIAnalyst(object):
 
         lines.append('**New indicators**: the AI only looks up what you named. When it finds '
                      'another one it asks first; answer `yes` to have it looked up.')
+        if builtin_prompt and self.followups and self.max_followups:
+            count = 'one lookup' if self.max_followups == 1 else f'{self.max_followups} lookups'
+            lines.append(f'**Go deeper**: under an answer the AI may list up to {count} for you '
+                         f'to run yourself, each with what the evidence suggests it would add. '
+                         f'The bot runs none of them.')
+        languages = sorted(self.hunt_templates)
+        example = languages[0] if languages else 'kql'
+        if builtin_prompt:
+            hunt = (f'**Hunt**: `{self.bind} hunt {example}` gives a search for your own '
+                    f'environment for the indicators this thread flagged `MALICIOUS` or '
+                    f'`SUSPICIOUS`; add indicators after the query language to hunt for those '
+                    f'instead.')
+        else:
+            # No verdict scale, so nothing in the thread is flagged: name them.
+            hunt = (f'**Hunt**: `{self.bind} hunt {example} 203.0.113.7` gives a search for your '
+                    f'own environment for the indicators you name after the query language.')
+        if languages:
+            hunt += (f" This bot has its own queries for: {', '.join(languages)}. In another "
+                     f"language the AI writes an example; it cannot see your schema, so check "
+                     f"the table and field names.")
+        else:
+            hunt += (' The query is an example written by the AI; it cannot see your schema, so '
+                     'check the table and field names.')
+        lines.append(hunt)
         lines.append('**Incomplete**: a line under the answer that names the lookups that did '
                      'not come back. The verdict then rests on fewer sources than usual.')
         lines.append(f'**Evidence**: `{self.bind} full …` also posts the raw lookup tables, '

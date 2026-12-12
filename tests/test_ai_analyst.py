@@ -2746,7 +2746,8 @@ class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('too old when it is more than 30 days old.', system)
         self.assertNotIn('{age_rule}', system)
         self.assertIn('the limit is 60 days instead: apivoid, bssc, censys, cyberthreat, '
-                      'kaspersky, misp, reversinglabs, shodan, threatbook, virustotal.', system)
+                      'domaintools, kaspersky, misp, reversinglabs, shodan, threatbook, '
+                      'virustotal.', system)
 
     async def test_no_closed_sources_means_one_limit(self):
         # One limit, and no second one for the model to misread.
@@ -2794,6 +2795,34 @@ class HelpTextTests(unittest.TestCase):
 
     def _help(self, config=None, registry=None):
         return _analyst(FakeLLM([]), config=config, registry=registry).help_text()
+
+    def test_it_explains_follow_ups_and_follows_their_settings(self):
+        self.assertIn('**Go deeper**: under an answer the AI may list up to 2 lookups for you '
+                      'to run yourself', self._help())
+        self.assertIn('up to one lookup for you', self._help({'max_followups': 1}))
+        for config in ({'followups': False}, {'max_followups': 0}, {'system_prompt': 'Mine.'}):
+            self.assertNotIn('Go deeper', self._help(config), config)
+
+    def test_it_explains_the_hunt_keyword(self):
+        text = self._help()
+        self.assertIn('**Hunt**: `@ai hunt kql` gives a search for your own environment', text)
+        self.assertIn('The query is an example written by the AI; it cannot see your schema',
+                      text)
+        # The keyword works whatever the prompt is, but without the verdict
+        # scale nothing in a thread is flagged: the indicators have to be named.
+        custom = self._help({'system_prompt': 'Mine.'})
+        self.assertIn('**Hunt**: `@ai hunt kql 203.0.113.7` gives a search for your own '
+                      'environment for the indicators you name', custom)
+        self.assertNotIn('flagged', custom)
+        self.assertIn('`@analyst hunt kql`', self._help({'bind': '@analyst'}))
+
+    def test_it_names_the_languages_the_operator_wrote_queries_for(self):
+        text = self._help({'hunt_templates': {
+            'spl': {'ip': 'index=net dest_ip="{indicator}"'},
+            'kql': {'ip': 'T | where RemoteIP == "{indicator}"'}}})
+        self.assertIn('`@ai hunt kql`', text)
+        self.assertIn('This bot has its own queries for: kql, spl. In another language the AI '
+                      'writes an example', text)
 
     def test_it_names_the_bind_only_inside_code_spans(self):
         # The bot scans messages for its binds word by word; a bare bind in its
