@@ -121,6 +121,8 @@ AI:
   #       domain: 'DeviceNetworkEvents | where RemoteUrl has "{indicator}"'
   # hunt_languages adds names to the query languages the bot recognises.
   hunt_offer: True
+  cards: True          # An answer that opens with a verdict is posted as a card, in the colour of the
+                       # verdict. False: plain text, as before. See docs/AI.md.
   hunt_templates: {}
   hunt_languages: []
                        # An analyst overrides this per-thread with `@ai full` / `@ai brief`.

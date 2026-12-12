@@ -202,6 +202,28 @@ something the bot checks. A `system_prompt` of your own replaces it. Every verdi
 is logged as `ai: verdict indicator=… label=… thread=…`, so two asks about one
 indicator can be compared.
 
+### Answers as cards
+
+An answer that opens with its verdict line is posted as a card (a Mattermost
+message attachment). `AI.cards: False` posts plain text, as before.
+
+| Part of the answer | Where it is |
+| :- | :- |
+| the verdict line or lines at the top | the post's message |
+| everything after them: the reasoning, **Go deeper**, the hunt offer, the `Queried` and `Incomplete` lines | the card |
+| the worst verdict in the answer | the colour of the card's border: `MALICIOUS` red, `SUSPICIOUS` amber, `BENIGN` and `NO KNOWN BAD` green, `INCONCLUSIVE` Mattermost's default |
+
+- The verdict stays in the message because Mattermost does not search
+  attachments: an answer is found by its indicator and its label, not by a word
+  from the reasoning.
+- An answer without a verdict line (a refusal, a question back, a hunt query)
+  is plain text. So is one whose text after the verdict is longer than 8,000
+  characters, because a long text is split over several posts and a card is not.
+- The thread is the analyst's memory. When it reads a thread it puts the message
+  and the card of each of its answers back together, so a follow-up question
+  sees the same text as before.
+- The raw evidence posts of `full` mode are not cards.
+
 ## Getting the same answer twice
 
 Asked about one indicator twice, the AI can give two different reads. Most of

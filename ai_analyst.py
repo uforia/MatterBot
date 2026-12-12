@@ -668,6 +668,8 @@ def reconstruct(posts, bot_id, default_mode, max_history_turns, bind):
                 # @-commands sharing this thread. None of it is the analyst's
                 # narrative, so none of it is the model's memory.
                 continue
+            # An answer posted as a card has most of its text in the card.
+            message = reply_text(message, props)
             msg_id = props.get(PROP_MSG_ID)
             is_continuation = (
                 msg_id is not None
@@ -1165,6 +1167,55 @@ def extract_verdicts(text):
             for indicator, label in _VERDICT_LINE_RE.findall(text or '')]
 
 
+# --- Answers as cards ----------------------------------------------------------
+#
+# An answer that opens with its verdict line(s) is posted as a card (a Mattermost
+# message attachment): the verdict lines stay the post's message, because
+# Mattermost does not search attachments, and everything after them is the
+# card's text, with a border in the colour of the worst verdict. The thread is
+# the analyst's memory, so reply_text() puts the two back together, character
+# for character, when a thread is read.
+
+CARD_COLOURS = {'MALICIOUS': '#D24B4E', 'SUSPICIOUS': '#E8A317',
+                'BENIGN': '#3DB887', 'NO KNOWN BAD': '#3DB887'}
+# Worst first. INCONCLUSIVE has no colour: the card keeps Mattermost's default.
+_CARD_SEVERITY = ('MALICIOUS', 'SUSPICIOUS', 'INCONCLUSIVE', 'BENIGN', 'NO KNOWN BAD')
+_CARD_SEP = '\n\n'
+# A message this short is never split over several posts (see send_message() in
+# matterbot.py), so the card is posted once. A longer answer than CARD_TEXT_MAX
+# is posted as text, which is split.
+CARD_HEAD_MAX = 2000
+CARD_TEXT_MAX = 8000
+
+
+def answer_card(body):
+    """(message, attachments) for an answer; attachments is None when it is no card.
+
+    A card needs a first paragraph made of verdict lines only, and something
+    after it. message + a blank line + the attachment's text is `body` again.
+    """
+    head, sep, rest = (body or '').partition(_CARD_SEP)
+    lines = [line for line in head.split('\n') if line.strip()]
+    if (not sep or not rest.strip() or not lines or len(head) > CARD_HEAD_MAX
+            or len(rest) > CARD_TEXT_MAX or not all(extract_verdicts(line) for line in lines)):
+        return body, None
+    labels = [label for _, label in extract_verdicts(body)]
+    attachment = {'fallback': ' '.join(head.replace('*', '').replace('`', '').split()), 'text': rest}
+    colour = CARD_COLOURS.get(min(labels, key=_CARD_SEVERITY.index))
+    if colour:
+        attachment['color'] = colour
+    return head, [attachment]
+
+
+def reply_text(message, props):
+    """What the analyst wrote in one of its reply posts: the message and its card."""
+    parts = [message or '']
+    for attachment in (props or {}).get('attachments') or ():
+        if isinstance(attachment, dict) and isinstance(attachment.get('text'), str):
+            parts.append(attachment['text'])
+    return _CARD_SEP.join(parts)
+
+
 # --- Follow-up lookups and hunt queries ---------------------------------------
 #
 # Two things the analyst can do next that the model cannot do itself. A follow-up
@@ -1613,6 +1664,7 @@ class AIAnalyst(object):
         # Hunt queries: the offer under a flagged verdict, the operator's own
         # templates, and the words that count as a query language.
         self.hunt_offer = self.config.get('hunt_offer', True) is not False
+        self.cards = self.config.get('cards', True) is not False
         self.hunt_templates = normalise_hunt_templates(self.config.get('hunt_templates'))
         self.hunt_languages = sorted(
             set(DEFAULT_HUNT_LANGUAGES) | set(self.hunt_templates)
@@ -2352,12 +2404,15 @@ class AIAnalyst(object):
         await self.post(ctx['chanid'], f'Checking {named}…', ctx['rootid'],
                         {PROP_KEY: PROP_PROGRESS})
 
-    async def _post_text(self, ctx, text, calls_this_turn):
-        await self.post(ctx['chanid'], text, ctx['rootid'], {
+    async def _post_text(self, ctx, text, calls_this_turn, attachments=None):
+        props = {
             PROP_KEY: PROP_REPLY,
             PROP_TOOL_CALLS: calls_this_turn,
             PROP_MSG_ID: ctx['message_id'],
-        })
+        }
+        if attachments:
+            props['attachments'] = attachments
+        await self.post(ctx['chanid'], text, ctx['rootid'], props)
 
     async def _post_answer(self, ctx, text, sources, evidence, state, calls_this_turn):
         """Narrative first, then (in `full` mode) the raw tables as tagged evidence."""
@@ -2395,7 +2450,8 @@ class AIAnalyst(object):
                                 for query, items in by_query.items())
             body = (f'{body}\n\n_Incomplete: {missing}. This read rests on fewer sources '
                     f'than usual._')
-        await self._post_text(ctx, body, calls_this_turn)
+        message, attachments = answer_card(body) if self.cards else (body, None)
+        await self._post_text(ctx, message, calls_this_turn, attachments)
         if state.mode != 'full':
             return
         for name, query, result in evidence:
