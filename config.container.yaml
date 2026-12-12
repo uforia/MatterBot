@@ -45,6 +45,8 @@ Matterbot:
   welcome_file: "welcome.msg" # Optionally, add this message to the generic welcome
   recursion: False # Is the bot allowed to respond to its own messages? Default False to prevent feedback loops.
   msglength: 16383 # Change to '4000' if you are using Mattermost <=5.x (seriously, you should upgrade!)
+  cards: True # Show the result of a module that returns structured data as a card (a message attachment).
+              # Set to False for the Markdown table. See docs/structured-output.md.
   logcmd: True
   logcmdparams: False
   command_workers: 8 # Max parallel module command executions. Lower (e.g. 1) effectively serializes commands

@@ -43,6 +43,10 @@ from matterbot_formatting import defang_ioc
 
 RENDERS = ('table', 'list', 'kv')
 MARKDOWN = 'x-mb:markdown'
+# A section's 'tone' is the colour of its card's left border.
+TONES = {'danger': '#D24B4E', 'warning': '#E8A317', 'good': '#3DB887'}
+# A card shows two fields side by side when both values are at most this long.
+SHORT_VALUE = 28
 
 
 class MalformedResponse(ValueError):
@@ -97,6 +101,8 @@ def _validate_response(response, prefix):
     render = response.get('render')
     if render is not None and render not in RENDERS:
         errors.append(f"{prefix}.render must be one of {', '.join(RENDERS)}")
+    if response.get('tone') is not None and response['tone'] not in TONES:
+        errors.append(f"{prefix}.tone must be one of {', '.join(TONES)}")
     records = response.get('records')
     if records is None:
         return errors
@@ -142,6 +148,9 @@ def render_structured(result):
         if response.get('raw_markdown'):
             parts.append(response['raw_markdown'])
     message = {'text': '\n\n'.join(parts)}
+    card = render_card(result)
+    if card:
+        message['card'] = card
     if result.get('uploads'):
         message['uploads'] = result['uploads']
     return {'messages': [message]}
@@ -155,12 +164,65 @@ def _same_shape(records):
     return all(_names(record) == _names(records[0]) for record in records)
 
 
+def render_card(result):
+    """A VALID structured result as a post with message attachments, or None.
+
+    The same data as the text, for a channel that shows cards: the post's
+    message is the source and the first section's preamble (attachments are
+    not searchable, the message is), and every section is one attachment. A
+    field/value section becomes the attachment's fields; several records
+    become one line each in the attachment's text. A card never holds a table. A field value is formatted by
+    format_field() exactly as in the text: Mattermost renders Markdown and
+    mentions in an attachment, so data keeps its code span there too.
+    """
+    source = _one_line(result['source'])
+    head, attachments = [f'**{source}**'], []
+    for index, response in enumerate(result['responses']):
+        text = []
+        if response.get('preamble'):
+            (head if index == 0 else text).append(response['preamble'])
+        attachment = {'fallback': source}
+        records = response.get('records')
+        if records and _render_kind(records, response.get('render')) == 'kv':
+            attachment['fields'] = [
+                {'title': _one_line(field['name']), 'value': format_field(field),
+                 'short': len(str(field['value'])) <= SHORT_VALUE}
+                for record in records for field in record['fields']]
+        elif records:
+            text.append(_render_card_lines(records))
+        if response.get('raw_markdown'):
+            text.append(response['raw_markdown'])
+        if not text and 'fields' not in attachment:
+            continue
+        if text:
+            attachment['text'] = '\n\n'.join(text)
+        if response.get('paragraph'):
+            attachment['title'] = _one_line(response['paragraph'])
+        if response.get('tone'):
+            attachment['color'] = TONES[response['tone']]
+        attachments.append(attachment)
+    if not attachments:
+        return None
+    return {'text': '\n\n'.join(head), 'attachments': attachments}
+
+
+def _render_card_lines(records):
+    """Several records in a card: one bullet a record, its fields side by side."""
+    return '\n'.join(
+        '- ' + ' · '.join(f"**{_cell_markdown(field['name'])}**: {format_field(field)}" for field in record['fields'])
+        for record in records)
+
+
+def _render_kind(records, render):
+    if render is not None:
+        return render
+    if len(records) == 1:
+        return 'kv'
+    return 'table' if _same_shape(records) else 'list'
+
+
 def _render_records(records, render):
-    if render is None:
-        if len(records) == 1:
-            render = 'kv'
-        else:
-            render = 'table' if _same_shape(records) else 'list'
+    render = _render_kind(records, render)
     if render == 'table':
         return _render_table(records)
     if render == 'kv':

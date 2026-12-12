@@ -5,6 +5,7 @@ import unittest
 from matterbot_structured import (
     MalformedResponse,
     is_structured,
+    render_card,
     render_structured,
     to_legacy,
     validate_structured,
@@ -169,6 +170,94 @@ class HostileDataTests(unittest.TestCase):
     def test_module_markdown_cannot_add_a_cell_or_a_line(self):
         lines = _text(_result([_field('Verdict', 'a|b\nc', 'x-mb:markdown')])).split('\n')
         self.assertEqual(lines[4], '| **Verdict** | a/b c |')
+
+
+class CardTests(unittest.TestCase):
+    def _card(self, result):
+        return to_legacy(result)['messages'][0]['card']
+
+    def test_one_record_becomes_the_fields_of_one_attachment(self):
+        card = self._card(_result([_field('Owner', 'Example Ltd'), _field('Address', '192.0.2.1', 'ipv4-addr')],
+                                  preamble='Lookup of `192.0.2.1`:'))
+        self.assertEqual(card, {
+            'text': '**Example source**\n\nLookup of `192.0.2.1`:',
+            'attachments': [{'fallback': 'Example source', 'fields': [
+                {'title': 'Owner', 'value': '`Example Ltd`', 'short': True},
+                {'title': 'Address', 'value': '`192[.]0.2.1`', 'short': True},
+            ]}],
+        })
+
+    def test_the_text_is_unchanged_by_the_card(self):
+        result = _result([_field('Owner', 'Example Ltd')], preamble='Lookup:')
+        self.assertEqual(_text(result), '**Example source**\n\nLookup:\n\n'
+                         '| Field | Value |\n| :- | :- |\n| **Owner** | `Example Ltd` |')
+
+    def test_a_long_value_takes_the_full_width(self):
+        card = self._card(_result([_field('Short', 'x' * 28), _field('Long', 'x' * 29)]))
+        self.assertEqual([field['short'] for field in card['attachments'][0]['fields']], [True, False])
+
+    def test_several_records_are_one_line_each_and_never_a_table(self):
+        records = ([_field('Host', 'a.example'), _field('Seen', '2026-12-01')],
+                   [_field('Host', 'b.example'), _field('Seen', '2026-12-02')])
+        for render in (None, 'table', 'list'):
+            with self.subTest(render=render):
+                attachment = self._card(_result(*records, **({'render': render} if render else {})))['attachments'][0]
+                self.assertNotIn('fields', attachment)
+                self.assertEqual(attachment['text'],
+                                 '- **Host**: `a.example` · **Seen**: `2026-12-01`\n'
+                                 '- **Host**: `b.example` · **Seen**: `2026-12-02`')
+                self.assertNotIn('|', attachment['text'])
+
+    def test_hostile_data_in_a_record_line_stays_in_its_code_span(self):
+        text = self._card(_result([_field('Host', HOSTILE)], [_field('Host', 'b.example')]))['attachments'][0]['text']
+        self.assertEqual(text.count('\n'), 1)
+        self.assertNotIn('@all', ''.join(part for index, part in enumerate(text.split('`')) if index % 2 == 0))
+
+    def test_every_section_is_an_attachment_with_its_heading_and_tone(self):
+        result = {'source': 'Example source', 'responses': [
+            {'preamble': 'First.', 'records': [{'fields': [_field('A', '1')]}], 'tone': 'danger'},
+            {'paragraph': 'Second section', 'preamble': 'Second.', 'raw_markdown': 'After.',
+             'records': [{'fields': [_field('B', '2')]}], 'tone': 'good'},
+        ]}
+        card = self._card(result)
+        self.assertEqual(card['text'], '**Example source**\n\nFirst.')
+        first, second = card['attachments']
+        self.assertEqual((first['color'], second['color']), ('#D24B4E', '#3DB887'))
+        self.assertNotIn('title', first)
+        self.assertNotIn('text', first)
+        self.assertEqual(second['title'], 'Second section')
+        self.assertEqual(second['text'], 'Second.\n\nAfter.')
+        self.assertEqual(second['fields'], [{'title': 'B', 'value': '`2`', 'short': True}])
+
+    def test_a_result_with_nothing_but_a_first_preamble_has_no_card(self):
+        result = _result(preamble='Nothing found.')
+        self.assertIsNone(render_card(result))
+        self.assertNotIn('card', to_legacy(result)['messages'][0])
+
+    def test_a_later_section_with_only_text_is_still_an_attachment(self):
+        result = {'source': 'Example source', 'responses': [
+            {'records': [{'fields': [_field('A', '1')]}]}, {'preamble': 'Attached: `x.zip`'}]}
+        self.assertEqual(self._card(result)['attachments'][1], {'fallback': 'Example source',
+                                                                'text': 'Attached: `x.zip`'})
+
+    def test_hostile_data_stays_in_its_code_span_in_a_card(self):
+        card = self._card(_result([_field('Owner', HOSTILE), _field('Site', HOSTILE, 'url')]))
+        for field in card['attachments'][0]['fields']:
+            value = field['value']
+            self.assertTrue(value.startswith('`') and value.endswith('`'), value)
+            self.assertEqual(value.count('`'), 2)
+            self.assertNotIn('\n', value)
+
+    def test_uploads_and_card_travel_together(self):
+        result = _result([_field('A', '1')])
+        result['uploads'] = [{'filename': 'a.txt', 'bytes': b'x'}]
+        message = to_legacy(result)['messages'][0]
+        self.assertIn('card', message)
+        self.assertEqual(message['uploads'], result['uploads'])
+
+    def test_an_unknown_tone_is_a_shape_error(self):
+        errors = validate_structured(_result([_field('A', '1')], tone='red'))
+        self.assertEqual(errors, ['responses[0].tone must be one of danger, warning, good'])
 
 
 class ValidationTests(unittest.TestCase):
