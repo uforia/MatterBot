@@ -178,6 +178,45 @@ something the bot checks. A `system_prompt` of your own replaces it. Every verdi
 is logged as `ai: verdict indicator=… label=… thread=…`, so two asks about one
 indicator can be compared.
 
+## Getting the same answer twice
+
+Asked about one indicator twice, the AI can give two different reads. Most of
+that comes from the lookups, not the wording: left to itself the model picks a
+handful of the modules on offer, and a different handful the next time.
+
+**A lookup plan** fixes the sources a verdict rests on. The bot runs them itself,
+in order, before the model is asked anything:
+
+```yaml
+AI:
+  lookup_plan:
+    ip: ["abuseipdb", "greynoise", "virustotal", "threatfox", "ipinfo"]
+    domain: ["virustotal", "urlscan", "circlpdns"]
+    sha256: ["virustotal", "malwarebazaar", "threatfox"]
+```
+
+- The plan runs for the indicators a message names, and for a pivot it approves.
+  It does not run again for indicators from earlier in the thread.
+- The model reads the results and may add lookups of its own, for detail, with
+  what is left of `max_tool_calls_per_turn`. Keep a plan shorter than that limit.
+- A planned lookup is checked like any other: a module that is blocked, or that
+  the user may not use in the channel, is left out and the refusal is logged.
+- When a planned lookup fails, times out, is rate limited or is not configured,
+  the bot adds an `Incomplete: …` line under the answer. A read that rests on
+  fewer sources than usual then says so, in the same words every time.
+
+Results are reused for `Modules.cache_seconds` (15 minutes by default, see
+[COMMANDS.md](COMMANDS.md)), so a second ask inside that window gets the same
+evidence. Failures and "no data" notices are not kept.
+
+Two settings narrow what is left:
+
+- `temperature: 0` is the default. An endpoint that takes a seed can be pinned
+  further with `extra_body: {seed: 1}`.
+- `tool_mode: "auto"` can switch to prompt mode after the first request and stay
+  there until restart. Set `"native"` or `"prompt"` once you know which your
+  endpoint needs, so every request is built the same way.
+
 ## Evidence modes
 
 - `compact` (default): an analyst-voice narrative plus a one-line

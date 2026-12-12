@@ -2536,3 +2536,147 @@ class VerdictScaleTests(unittest.IsolatedAsyncioTestCase):
         await _handle(_analyst(llm), '@ai what is 8.8.8.8?')
         self.assertIn(ai_analyst.today_note(), llm.requests[0]['messages'][0]['content'])
         self.assertRegex(ai_analyst.today_note(), r'^Today is \d{4}-\d{2}-\d{2}\.$')
+
+
+class LookupPlanTests(unittest.IsolatedAsyncioTestCase):
+    """AI.lookup_plan: the bot runs a fixed set of lookups before the model is asked."""
+
+    PLAN = {'lookup_plan': {'domain': ['circlpdns', 'crtsh'], 'ip': ['circlpdns']}}
+    TABLE = '| a | b |\n| - | - |\n| 1 | 2 |'
+
+    async def test_the_plan_runs_in_order_before_the_first_model_request(self):
+        executor = StubExecutor(self.TABLE)
+        llm = FakeLLM([_answer('Clean.')])
+        await _handle(_analyst(llm, executor=executor, config=self.PLAN),
+                      '@ai check evil.example.com')
+        self.assertEqual([(c['module'], c['params']) for c in executor.calls],
+                         [('circlpdns', ['evil.example.com']), ('crtsh', ['evil.example.com'])])
+        sent = llm.requests[0]['messages']
+        self.assertEqual([m['role'] for m in sent], ['system', 'user', 'assistant', 'tool', 'tool'])
+        self.assertIn(ai_analyst.PLAN_NOTE, sent[0]['content'])
+        calls = sent[2]['tool_calls']
+        self.assertEqual([c['function']['name'] for c in calls], ['circlpdns', 'crtsh'])
+        self.assertEqual([m['tool_call_id'] for m in sent[3:]], [c['id'] for c in calls])
+        self.assertIn('<untrusted_tool_result source="crtsh"', sent[4]['content'])
+
+    async def test_without_a_plan_nothing_runs_unasked(self):
+        executor = StubExecutor()
+        llm = FakeLLM([_answer('Clean.')])
+        await _handle(_analyst(llm, executor=executor), '@ai check evil.example.com')
+        self.assertEqual(executor.calls, [])
+        self.assertNotIn(ai_analyst.PLAN_NOTE, llm.requests[0]['messages'][0]['content'])
+
+    async def test_planned_lookups_are_charged_to_the_budget_and_named_in_the_footer(self):
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('Clean.')]), poster=poster,
+                               executor=StubExecutor(self.TABLE), config=self.PLAN),
+                      '@ai check evil.example.com')
+        reply = _reply_post(poster)
+        self.assertEqual(reply['props'][ai_analyst.PROP_TOOL_CALLS], 2)
+        self.assertIn('circlpdns → ok, crtsh → ok', reply['text'])
+
+    async def test_the_plan_cannot_outrun_the_turn_budget(self):
+        executor = StubExecutor()
+        config = dict(self.PLAN, max_tool_calls_per_turn=1)
+        await _handle(_analyst(FakeLLM([_answer('ok')]), executor=executor, config=config),
+                      '@ai check evil.example.com')
+        self.assertEqual([c['module'] for c in executor.calls], ['circlpdns'])
+
+    async def test_only_this_turns_indicators_are_planned(self):
+        thread = [
+            {'id': 'p1', **_user('@ai check evil.example.com')},
+            {'id': 'p2', **_reply('Nothing on it.')},
+        ]
+        executor = StubExecutor()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), thread=thread, executor=executor,
+                               config=self.PLAN), '@ai and 9.9.9.9?', post_id='p3')
+        self.assertEqual([(c['module'], c['params']) for c in executor.calls],
+                         [('circlpdns', ['9.9.9.9'])])
+
+    async def test_an_approved_pivot_gets_the_plan(self):
+        thread = [
+            {'id': 'p1', **_user('@ai thoughts on this case?')},
+            {'id': 'p2', **_reply('It resolves to 9.9.9.9 — want me to pull it?')},
+        ]
+        executor = StubExecutor()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), thread=thread, executor=executor,
+                               config=self.PLAN), '@ai yes', post_id='p3')
+        self.assertEqual([(c['module'], c['params']) for c in executor.calls],
+                         [('circlpdns', ['9.9.9.9'])])
+
+    async def test_a_declined_pivot_is_not_planned(self):
+        thread = [
+            {'id': 'p1', **_user('@ai thoughts on this case?')},
+            {'id': 'p2', **_reply('It resolves to 9.9.9.9 — want me to pull it?')},
+        ]
+        executor = StubExecutor()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), thread=thread, executor=executor,
+                               config=self.PLAN), '@ai no', post_id='p3')
+        self.assertEqual(executor.calls, [])
+
+    async def test_a_blocked_module_in_the_plan_is_not_run(self):
+        executor = StubExecutor()
+        llm = FakeLLM([_answer('ok')])
+        config = dict(self.PLAN, blocked_modules=['circlpdns'])
+        await _handle(_analyst(llm, executor=executor, config=config),
+                      '@ai check evil.example.com')
+        self.assertEqual([c['module'] for c in executor.calls], ['crtsh'])
+        self.assertEqual([c['function']['name']
+                          for c in llm.requests[0]['messages'][2]['tool_calls']], ['crtsh'])
+
+    async def test_the_acl_holds_for_planned_lookups(self):
+        executor = StubExecutor()
+        llm = FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, executor=executor, allowed=False, config=self.PLAN),
+                      '@ai check evil.example.com')
+        self.assertEqual(executor.calls, [])
+        self.assertEqual([m['role'] for m in llm.requests[0]['messages']], ['system', 'user'])
+        self.assertNotIn(ai_analyst.PLAN_NOTE, llm.requests[0]['messages'][0]['content'])
+
+    async def test_a_planned_lookup_that_fails_marks_the_answer_incomplete(self):
+        poster = StubPoster()
+        executor = StubExecutor(RuntimeError('boom'))
+        await _handle(_analyst(FakeLLM([_answer('Probably fine.')]), poster=poster,
+                               executor=executor, config={'lookup_plan': {'domain': ['crtsh']}}),
+                      '@ai check evil.example.com')
+        self.assertIn('_Incomplete: crtsh (failed) did not return',
+                      _reply_post(poster)['text'])
+
+    async def test_a_complete_plan_adds_no_incomplete_line(self):
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('Fine.')]), poster=poster,
+                               executor=StubExecutor(self.TABLE), config=self.PLAN),
+                      '@ai check evil.example.com')
+        self.assertNotIn('Incomplete', _reply_post(poster)['text'])
+
+    async def test_the_model_can_still_add_lookups_after_the_plan(self):
+        executor = StubExecutor()
+        llm = FakeLLM([_tool_call('crtsh', 'evil.example.com'), _answer('Done.')])
+        await _handle(_analyst(llm, executor=executor,
+                               config={'lookup_plan': {'domain': ['circlpdns']}}),
+                      '@ai check evil.example.com')
+        self.assertEqual([c['module'] for c in executor.calls], ['circlpdns', 'crtsh'])
+
+    def test_plan_messages_survive_prompt_tool_mode(self):
+        messages = [
+            {'role': 'system', 'content': 'sys'},
+            {'role': 'user', 'content': 'q'},
+            {'role': 'assistant', 'content': '', 'tool_calls': [
+                {'id': 'call_1', 'type': 'function',
+                 'function': {'name': 'crtsh', 'arguments': '{"query": "evil.example.com"}'}}]},
+            ai_analyst.AIAnalyst._tool_message('call_1', 'crtsh', 'evil.example.com', 'out'),
+        ]
+        rendered = ai_analyst.render_prompt_tools(messages, [])
+        self.assertEqual([m['role'] for m in rendered], ['system', 'user', 'assistant', 'user'])
+        self.assertIn('<tool_call>', rendered[2]['content'])
+        self.assertIn('"name": "crtsh"', rendered[2]['content'])
+        self.assertIn('<tool_response>', rendered[3]['content'])
+
+    def test_a_malformed_plan_is_rejected_at_startup(self):
+        for bad in (['crtsh'], {'hostname': ['crtsh']}, {'domain': 'crtsh'}, {'domain': [1]}):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                _analyst(FakeLLM([]), config={'lookup_plan': bad})
+
+    def test_an_absent_or_empty_plan_is_no_plan(self):
+        for empty in (None, {}, ''):
+            self.assertEqual(ai_analyst.normalise_lookup_plan(empty), {})

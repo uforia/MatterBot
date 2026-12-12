@@ -37,8 +37,8 @@ settings = SimpleNamespace(**_settings_dict)
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         params = params[0].replace('[', '').replace(']', '').replace('hxxp','http')
+        # The body is form data; `requests` sets that Content-Type itself.
         headers = {
-            'Content-Type': settings.CONTENTTYPE,
             'Auth-Key': settings.APIURL['urlhaus']['key'],
         }
         try:
@@ -60,7 +60,7 @@ def process(command, channel, username, params, files, conn):
                 data = { 'url': params }
                 type = 'url'
             if type == 'url':
-                with requests.post(settings.APIURL['urlhaus']['url'], data=data, timeout=(10, 30)) as response:
+                with requests.post(settings.APIURL['urlhaus']['url'], data=data, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
                     if response.status_code in (401,):
                         message = "Incorrect URLhaus API key or not configured!"
                     else:
@@ -90,7 +90,7 @@ def process(command, channel, username, params, files, conn):
                             message += '\n'
                             messages.append({'text': message.strip()})
             if type == 'hash':
-                with requests.post(settings.APIURL['urlhaus']['payload'], data=data, timeout=(10, 30)) as response:
+                with requests.post(settings.APIURL['urlhaus']['payload'], data=data, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
                     if response.status_code in (401,):
                         message = "Incorrect URLhaus API key or not configured!"
                     else:

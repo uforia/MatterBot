@@ -1,0 +1,119 @@
+# Structured command output
+
+A command module may return data instead of a finished Markdown message. The
+framework renders it. Tracking issue: #348; the idea is TTycho's (#27).
+
+Both shapes are accepted, and nothing asks a module to change:
+
+```python
+return {'messages': [{'text': '...'}]}                  # legacy: the module renders
+return {'source': '...', 'responses': [...]}            # structured: the framework renders
+```
+
+A result is structured when it has a `responses` key.
+
+## The shape
+
+```python
+{
+    'source': 'NetAPI compromised check',       # required, shown as the first line
+    'responses': [                              # required, one or more sections
+        {
+            'paragraph': 'Section heading',     # optional
+            'preamble': 'Markdown from the module, before the data',   # optional
+            'records': [                        # optional
+                {'fields': [
+                    {'name': 'Matched', 'value': 'example.com', 'stixtype': 'domain-name'},
+                    {'name': 'Reason', 'value': 'phishing'},
+                ]},
+            ],
+            'render': 'kv',                     # optional: 'table', 'list' or 'kv'
+            'raw_markdown': '...',              # optional, after the data
+        },
+    ],
+    'uploads': [{'filename': 'report.pdf', 'bytes': b'...'}],   # optional
+}
+```
+
+A section needs at least one of `records`, `preamble` and `raw_markdown`.
+Unknown keys are ignored.
+
+### How records are rendered
+
+| `render` | Result | Chosen when `render` is absent |
+| :- | :- | :- |
+| `kv` | one two-column table, a row per field of every record | there is one record |
+| `table` | a column per field name, a row per record | several records with the same field names |
+| `list` | a bullet per field, a blank line between records | several records with different field names |
+
+`'render': 'table'` with records of different field names is refused.
+
+### Who wrote a string decides how it is rendered
+
+| String | Treated as | Rendered |
+| :- | :- | :- |
+| a field's `value` | data, usually an API's answer | `str()` of it inside a code span, with backticks removed, `\|` turned into `/` and line breaks into spaces; empty becomes `-` |
+| `source`, `paragraph`, a field's `name` | Markdown the module wrote | as it is, on one line |
+| `preamble`, `raw_markdown` | Markdown the module wrote | as it is |
+| the `value` of a field typed `x-mb:markdown` | Markdown the module wrote | as it is, on one line, `\|` turned into `/` |
+
+So text from an API goes in a field `value` and nowhere else, unless the module
+has validated it (`commands/netapi/command.py` does that for its list link).
+`tests/test_command_output_safety.py` rule R1 checks this per module, on the
+rendered message.
+
+### `stixtype`
+
+| `stixtype` | Effect |
+| :- | :- |
+| `ipv4-addr`, `ipv6-addr`, `domain-name` | first `.` becomes `[.]` |
+| `url` | `http` becomes `hxxp`, first `.` becomes `[.]` |
+| `x-mb:markdown` | the value is the module's Markdown, see above |
+| anything else, or absent | none; it is kept for later consumers of the data |
+
+## Where it happens
+
+`matterbot_structured.to_legacy()` turns a structured result into the legacy
+shape. `matterbot_core.CommandRunner.run()` calls it on every result, so the
+channel, the AI analyst, the MCP server and the lookup cache all receive
+`messages` and none of them knows about the structured shape.
+
+A structured result that is malformed raises `MalformedResponse`: the channel
+gets the module-error reply, the analyst and MCP clients get "the lookup failed
+with an internal error", and the shape error is in the log.
+`matterbot_structured.validate_structured()` returns the list of errors.
+
+## Porting a module
+
+`commands/netapi/command.py` is the first ported module.
+
+1. Return the structured shape on success. Error and usage replies can stay
+   legacy `messages`.
+2. Put every API value in a field `value`. Remove the module's own `_cell()`
+   escaping and its defanging.
+3. Adapt the module's tests to read the rendered text:
+   `to_legacy(result)['messages'][0]['text']`.
+4. Ship `tests/fixtures/commands/<module>.json` with a real recorded answer; the
+   safety harness then checks the rendered message.
+
+## Decisions
+
+Where this differs from `PR27-STRUCTURED-OUTPUT-PROPOSAL.md`:
+
+- **The renderer is not in `matterbot.py`.** That file cannot be imported by the
+  dependency-free test run, and the analyst and the MCP server do not go through
+  it. `CommandRunner.run()` is the one place all callers share.
+- **No `thread` key.** Replies to a command are already posted in the thread of
+  the post that asked (`handle_post`), so there is nothing to switch on.
+- **No `category` on a record and no `details` link on a field.** The renderer
+  sketch never used the first, and a link outside a code span has to be
+  validated per vendor, which a generic renderer cannot do. A module that needs
+  a link validates it and uses `x-mb:markdown`.
+- **One record renders as `kv` by default**, not as a list: a single lookup
+  result is the most common module output and reads better as a table.
+- **`x-mb:markdown` replaces the per-type presentation cases** (`x-mb:confidence`
+  and the like): one explicit "the module wrote this" type instead of several
+  types that each skip the code span.
+- **The first ported module is `netapi`, not `cyberthreat`.** A port ships a
+  recorded real answer; `netapi` already had one. `cyberthreat` needs an API key
+  to record one, and it imports `tldextract`, which the CI run does not install.

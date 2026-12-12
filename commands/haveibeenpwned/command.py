@@ -65,7 +65,7 @@ def process(command, channel, username, params, files, conn):
         messages = []
 
         # Request data from the API
-        response = requests.get(api_url, headers=headers, timeout=(10, 30))
+        response = requests.get(api_url, headers=headers, timeout=(10, 30), allow_redirects=False)
 
         response.raise_for_status()  # Ensure we raise an error for bad status codes
 

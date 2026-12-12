@@ -8,7 +8,8 @@ its constructor and reads a module-level `options` that only exists under
 __main__. Nothing else could load a command module, and none of that logic could
 be imported by the dependency-free test runner.
 
-This module takes its inputs as arguments and imports the standard library only,
+This module takes its inputs as arguments and imports the standard library and
+matterbot_structured (which needs nothing installed either),
 so the bot, the AI analyst, the tests and any other front end can share it.
 `commands/cmdutils.py` is imported lazily, after the command directory's parent
 is on sys.path, because that is where it is found.
@@ -25,6 +26,8 @@ import sqlite3
 import sys
 import time
 from pathlib import Path
+
+import matterbot_structured
 
 log = logging.getLogger('MatterBot')
 
@@ -534,6 +537,10 @@ class CommandRunner(object):
                   budget=None):
         """Run a handler and return its result dict.
 
+        A structured result (matterbot_structured) is rendered here, so what is
+        returned always has the legacy 'messages' shape; one that cannot be
+        rendered raises MalformedResponse.
+
         No timeout here: the caller's asyncio.timeout bounds the wall-clock
         duration, and this await is the yield point that lets it fire.
 
@@ -558,6 +565,9 @@ class CommandRunner(object):
                 log.warning(f"module {module} was rate limited by its API; not calling it for {seconds:.0f}s")
                 raise QuotaExceeded(module, seconds) from None
             raise
+        # Every caller gets the legacy shape: the channel, the analyst, the MCP
+        # server and the cache below read 'messages' and nothing else.
+        result = matterbot_structured.to_legacy(result)
         if metered and ttl and not files:
             key, text = self._cache_key(params), result_text(result)
             if key and worth_caching(text):

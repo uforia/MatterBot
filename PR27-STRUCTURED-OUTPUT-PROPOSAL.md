@@ -2,6 +2,8 @@
 
 Draft proposal for landing TTycho's "Standard message format" idea as a real, mergeable change rather than the half-feature PR #27 currently is.
 
+> **Status:** the renderer, the both-shapes path and a first ported module (`netapi`) are implemented. What is implemented, and where it differs from this proposal, is in [`docs/structured-output.md`](docs/structured-output.md); that file is the reference, this one is the original proposal. Tracking issue: #348.
+
 ## Context — why this isn't just a merge-as-is
 
 PR #27 ([uforia/MatterBot#27](https://github.com/uforia/MatterBot/pull/27)) sketches a structured-data return shape for one module (`cyberthreat`). The idea is sound for a CTI bot: modules return semantic data, the framework renders. That centralizes defanging, enables non-Markdown sinks later (MISP / OpenCTI push, JSON export), and replaces 50 modules each rolling their own Markdown.

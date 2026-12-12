@@ -92,6 +92,18 @@ AI:
   # undecorated module, and they cannot override a user's channel ACLs.
   modules: []          # e.g. ["abuseipdb", "circlpdns", "crtsh"]
   blocked_modules: []  # e.g. ["threatbook"] to withhold a paid-quota module
+  # The lookups every indicator of a type gets, run by the bot before the model
+  # is asked anything, in this order. The model reads their results and may add
+  # lookups of its own with what is left of max_tool_calls_per_turn. With no plan
+  # the model picks every lookup itself, and two asks about one indicator can
+  # rest on different sources. Types: ip, ipv6, cidr, domain, url, md5, sha1,
+  # sha256, cve, asn. The allow-lists above, the ACLs and the budgets below hold
+  # for a planned lookup as for any other. Example:
+  #   lookup_plan:
+  #     ip: ["abuseipdb", "greynoise", "virustotal", "threatfox", "ipinfo"]
+  #     domain: ["virustotal", "urlscan", "circlpdns"]
+  #     sha256: ["virustotal", "malwarebazaar", "threatfox"]
+  lookup_plan: {}
   max_tool_calls_per_turn: 8    # Bounds a single runaway turn.
   max_tool_calls_per_thread: 40 # Bounds a long case. Both cap paid-API spend.
   max_iterations: 6             # LLM <-> tool round-trips before the turn gives up.

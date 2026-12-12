@@ -1,0 +1,222 @@
+"""Structured command output: a module returns data, this renders the message.
+
+A command module may return, instead of ``{'messages': [{'text': ...}]}``:
+
+    {
+        'source': 'NetAPI compromised check',
+        'responses': [
+            {
+                'paragraph': 'optional section heading',
+                'preamble': 'optional Markdown, written by the module',
+                'records': [
+                    {'fields': [
+                        {'name': 'Matched', 'value': 'example.com', 'stixtype': 'domain-name'},
+                        {'name': 'Reason', 'value': 'phishing'},
+                    ]},
+                ],
+                'render': 'kv',          # optional: 'table', 'list' or 'kv'
+                'raw_markdown': '...',   # optional: Markdown the records cannot express
+            },
+        ],
+        'uploads': [{'filename': 'report.pdf', 'bytes': b'...'}],   # optional
+    }
+
+Who wrote a string decides how it is rendered:
+
+- A field's ``value`` is DATA, usually an API's answer. Whatever it is, its
+  str() is rendered inside a code span and cannot leave it: no mention, no link, no extra table cell, no
+  extra line. ``stixtype`` adds defanging for ipv4-addr, ipv6-addr, domain-name
+  and url; any other type, or none, changes nothing.
+- ``source``, ``paragraph``, ``preamble``, ``raw_markdown``, a field's ``name``,
+  and the value of a field typed ``x-mb:markdown`` are MARKDOWN the module
+  wrote. They are rendered as they are. Text from an API must not go there
+  unless the module has validated it; tests/test_command_output_safety.py (R1)
+  checks that per module.
+
+to_legacy() is the one entry point: matterbot_core.CommandRunner calls it on
+every result, so the channel, the AI analyst and the MCP server all receive the
+legacy shape and need no knowledge of this one. Stdlib and matterbot_formatting
+only, so the safety harness can load it from a trusted checkout.
+"""
+
+from matterbot_formatting import defang_ioc
+
+RENDERS = ('table', 'list', 'kv')
+MARKDOWN = 'x-mb:markdown'
+
+
+class MalformedResponse(ValueError):
+    """A module returned a structured result that cannot be rendered."""
+
+
+def is_structured(result):
+    return isinstance(result, dict) and 'responses' in result
+
+
+def to_legacy(result):
+    """A structured result as ``{'messages': [...]}``; anything else unchanged."""
+    if not is_structured(result):
+        return result
+    errors = validate_structured(result)
+    if errors:
+        raise MalformedResponse('malformed structured response: ' + '; '.join(errors[:3]))
+    return render_structured(result)
+
+
+# --- Validation ---------------------------------------------------------------
+
+def validate_structured(result):
+    """Every shape error in a structured result, as a list of strings."""
+    if not isinstance(result, dict):
+        return ['response must be a dict']
+    errors = []
+    if 'messages' in result:
+        errors.append("response has both 'messages' and 'responses'")
+    if not isinstance(result.get('source'), str) or not result['source'].strip():
+        errors.append("'source' must be a non-empty string")
+    if result.get('uploads') is not None and not isinstance(result['uploads'], list):
+        errors.append("'uploads' must be a list or None")
+    responses = result.get('responses')
+    if not isinstance(responses, list) or not responses:
+        errors.append("'responses' must be a non-empty list")
+        return errors
+    for index, response in enumerate(responses):
+        errors.extend(_validate_response(response, f'responses[{index}]'))
+    return errors
+
+
+def _validate_response(response, prefix):
+    if not isinstance(response, dict):
+        return [f'{prefix} must be a dict']
+    errors = []
+    for key in ('paragraph', 'preamble', 'raw_markdown'):
+        if key in response and not isinstance(response[key], str):
+            errors.append(f'{prefix}.{key} must be a string')
+    if not any(response.get(key) for key in ('preamble', 'raw_markdown', 'records')):
+        errors.append(f"{prefix} needs 'records', 'preamble' or 'raw_markdown'")
+    render = response.get('render')
+    if render is not None and render not in RENDERS:
+        errors.append(f"{prefix}.render must be one of {', '.join(RENDERS)}")
+    records = response.get('records')
+    if records is None:
+        return errors
+    if not isinstance(records, list):
+        return errors + [f'{prefix}.records must be a list']
+    for index, record in enumerate(records):
+        errors.extend(_validate_record(record, f'{prefix}.records[{index}]'))
+    if render == 'table' and not errors and not _same_shape(records):
+        errors.append(f"{prefix}.render 'table' needs records with the same field names")
+    return errors
+
+
+def _validate_record(record, prefix):
+    if not isinstance(record, dict) or not isinstance(record.get('fields'), list) or not record['fields']:
+        return [f"{prefix} must be a dict with a non-empty 'fields' list"]
+    errors = []
+    for index, field in enumerate(record['fields']):
+        where = f'{prefix}.fields[{index}]'
+        if not isinstance(field, dict):
+            errors.append(f'{where} must be a dict')
+            continue
+        if not isinstance(field.get('name'), str) or not field['name'].strip():
+            errors.append(f'{where}.name must be a non-empty string')
+        if 'value' not in field:
+            errors.append(f"{where} has no 'value'")
+        if 'stixtype' in field and not isinstance(field['stixtype'], str):
+            errors.append(f'{where}.stixtype must be a string')
+    return errors
+
+
+# --- Rendering ----------------------------------------------------------------
+
+def render_structured(result):
+    """Render a VALID structured result; see validate_structured()."""
+    parts = [f"**{_one_line(result['source'])}**"]
+    for response in result['responses']:
+        if response.get('paragraph'):
+            parts.append(f"#### {_one_line(response['paragraph'])}")
+        if response.get('preamble'):
+            parts.append(response['preamble'])
+        if response.get('records'):
+            parts.append(_render_records(response['records'], response.get('render')))
+        if response.get('raw_markdown'):
+            parts.append(response['raw_markdown'])
+    message = {'text': '\n\n'.join(parts)}
+    if result.get('uploads'):
+        message['uploads'] = result['uploads']
+    return {'messages': [message]}
+
+
+def _names(record):
+    return [field['name'] for field in record['fields']]
+
+
+def _same_shape(records):
+    return all(_names(record) == _names(records[0]) for record in records)
+
+
+def _render_records(records, render):
+    if render is None:
+        if len(records) == 1:
+            render = 'kv'
+        else:
+            render = 'table' if _same_shape(records) else 'list'
+    if render == 'table':
+        return _render_table(records)
+    if render == 'kv':
+        return _render_kv(records)
+    return _render_list(records)
+
+
+def _row(cells):
+    return '| ' + ' | '.join(cells) + ' |'
+
+
+def _render_table(records):
+    names = _names(records[0])
+    lines = [_row(_cell_markdown(name) for name in names), _row([':-'] * len(names))]
+    lines.extend(_row(format_field(field) for field in record['fields']) for record in records)
+    return '\n'.join(lines)
+
+
+def _render_kv(records):
+    lines = [_row(('Field', 'Value')), _row((':-', ':-'))]
+    for record in records:
+        for field in record['fields']:
+            lines.append(_row((f"**{_cell_markdown(field['name'])}**", format_field(field))))
+    return '\n'.join(lines)
+
+
+def _render_list(records):
+    blocks = []
+    for record in records:
+        blocks.append('\n'.join(
+            f"- **{_cell_markdown(field['name'])}**: {format_field(field)}" for field in record['fields']))
+    return '\n\n'.join(blocks)
+
+
+def format_field(field):
+    """One field's value, ready for a table cell or a list item."""
+    stixtype = field.get('stixtype') or ''
+    if stixtype == MARKDOWN:
+        return _cell_markdown(field['value']) or '-'
+    return _code(defang_ioc(field['value'], stixtype))
+
+
+def _one_line(text):
+    return ' '.join(str(text).split())
+
+
+def _cell_markdown(text):
+    """Markdown the module wrote, kept to one line and one table cell."""
+    if text is None:
+        return ''
+    return _one_line(text).replace('|', '/')
+
+
+def _code(text):
+    """Data inside a code span it cannot leave (the house _cell() rule)."""
+    text = str(text).replace('`', '').replace('|', '/').replace('\r', '').replace('\n', ' ')
+    if not text.strip():
+        return '-'
+    return f'`{text}`'

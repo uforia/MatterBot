@@ -36,13 +36,13 @@ settings = SimpleNamespace(**_settings_dict)
 # plain URL characters: no spaces, brackets or @ that could carry markdown or a mention.
 _LIST_PAGE_RE = re.compile(r'^https://netapi\.com/[A-Za-z0-9._~/?#&=%-]*$')
 
-def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+_STIXTYPES = {cmdutils.IP: 'ipv4-addr', cmdutils.DOMAIN: 'domain-name'}
+# Written by this module, so rendered as Markdown; everything else is the API's.
+_MARKDOWN = 'x-mb:markdown'
 
 @cmdutils.handles(cmdutils.IP, cmdutils.DOMAIN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    messages = []
     if not params:
         return {'messages': [{'text': 'You must specify an IPv4 address or a domain!'}]}
     query, querytype = cmdutils.classify(params[0])
@@ -52,54 +52,51 @@ def process(command, channel, username, params, files, conn):
         'Accept': settings.CONTENTTYPE,
         'User-Agent': 'MatterBot integration for NetAPI v1.0',
     }
+    failed = {'messages': [{'text': 'Failed NetAPI lookup, check the address or domain or try again later ...'}]}
     try:
         apiurl = settings.APIURL['netapi']['url'] + requests.utils.quote(query, safe='')
         with requests.get(apiurl, headers=headers, timeout=(10, 30)) as response:
             if response.status_code == 429:
-                messages.append({'text': 'NetAPI lookup limit reached (30 a minute, 1,000 a day), try again later ...'})
-                return {'messages': messages}
+                return {'messages': [{'text': 'NetAPI lookup limit reached (30 a minute, 1,000 a day), try again later ...'}]}
             if response.status_code != 200:
-                messages.append({'text': 'Failed NetAPI lookup, check the address or domain or try again later ...'})
-                return {'messages': messages}
+                return failed
             json_response = response.json()
         # "Not listed" is a verdict the AI analyst acts on, so only an answer that
         # carries both verdict fields may produce it; anything else is a failed lookup.
         if not isinstance(json_response, dict) or not {'listed_now', 'listed_ever'} <= json_response.keys():
-            messages.append({'text': 'Failed NetAPI lookup, check the address or domain or try again later ...'})
-            return {'messages': messages}
+            return failed
         if json_response.get('listed_now'):
             verdict = ':exclamation: Listed now'
         elif json_response.get('listed_ever'):
             verdict = ':warning: Listed in the past'
         else:
             verdict = ':heavy_minus_sign: Not listed'
-        message = f"**NetAPI compromised check for:** `{query}`\n\n"
-        message += f"| NetAPI | `{query}` |\n"
-        message += "| :- | -: |\n"
-        message += f"| **Verdict** | {verdict} |\n"
-        fields = (
-            ('matched_value', 'Matched'),
+        fields = [{'name': 'Verdict', 'value': verdict, 'stixtype': _MARKDOWN}]
+        # A domain matches through its parent; show the match only when it differs.
+        matched = json_response.get('matched_value')
+        if matched and matched != query:
+            fields.append({'name': 'Matched', 'value': matched, 'stixtype': _STIXTYPES[querytype]})
+        for field, title in (
             ('block_reason', 'Reason'),
             ('threat_type', 'Threat Type'),
             ('first_seen', 'First Seen'),
             ('last_seen', 'Last Seen'),
-        )
-        for field, title in fields:
-            value = json_response.get(field)
-            # A domain matches through its parent; show the match only when it differs.
-            if field == 'matched_value' and value == query:
-                continue
-            if value:
-                message += f"| **{title}** | `{_cell(value)}` |\n"
+        ):
+            if json_response.get(field):
+                fields.append({'name': title, 'value': json_response[field]})
         registrar = json_response.get('registrar') or {}
         if isinstance(registrar, dict) and registrar.get('name'):
-            message += f"| **Registrar** | `{_cell(registrar['name'])}` |\n"
+            fields.append({'name': 'Registrar', 'value': registrar['name']})
         lists = json_response.get('lists') or {}
         if isinstance(lists, dict) and _LIST_PAGE_RE.match(str(lists.get('page') or '')):
-            message += f"| **List** | {lists['page']} |\n"
-        messages.append({'text': message})
+            fields.append({'name': 'List', 'value': lists['page'], 'stixtype': _MARKDOWN})
+        return {
+            'source': 'NetAPI compromised check',
+            'responses': [{
+                'preamble': f"Compromised check for `{query}`:",
+                'records': [{'fields': fields}],
+            }],
+        }
     except Exception:
         log.exception("netapi module error")
-        messages.append({'text': 'The NetAPI lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return {'messages': [{'text': 'The NetAPI lookup failed; see the bot log for details.'}]}

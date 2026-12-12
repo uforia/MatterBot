@@ -248,6 +248,15 @@ def _leaky(command, channame, username, params, files, conn):
     raise RuntimeError('GET https://api.example.com/v1?apikey=NOTAREALKEY0001 failed')
 
 
+def _structured(command, channame, username, params, files, conn):
+    return {'source': 'Example', 'responses': [
+        {'records': [{'fields': [{'name': 'Owner', 'value': params[0]}]}]}]}
+
+
+def _malformed(command, channame, username, params, files, conn):
+    return {'source': 'Example', 'responses': [{}]}
+
+
 class CommandRunnerTests(unittest.TestCase):
     def setUp(self):
         self.runner = matterbot_core.CommandRunner(workers=2, timeout=0.05)
@@ -256,6 +265,24 @@ class CommandRunnerTests(unittest.TestCase):
     def test_run_returns_the_handlers_result(self):
         result = asyncio.run(self.runner.run(_echo, '@x', 'chan', 'user', ['a'], ['f'], 'conn'))
         self.assertEqual(result, {'messages': [{'text': "@x chan user ['a'] ['f'] conn"}]})
+
+    def test_run_renders_a_structured_result_to_the_legacy_shape(self):
+        result = asyncio.run(self.runner.run(_structured, '@x', 'c', 'u', ['Example Org'], [], None))
+        self.assertEqual(result, {'messages': [{'text': (
+            '**Example**\n\n| Field | Value |\n| :- | :- |\n| **Owner** | `Example Org` |')}]})
+
+    def test_run_text_gets_the_rendered_text_of_a_structured_result(self):
+        text = asyncio.run(self.runner.run_text('s', _structured, '@x', 'c', 'u', ['Example Org']))
+        self.assertIn('| **Owner** | `Example Org` |', text)
+
+    def test_run_refuses_a_malformed_structured_result(self):
+        with self.assertRaises(matterbot_core.matterbot_structured.MalformedResponse):
+            asyncio.run(self.runner.run(_malformed, '@x', 'c', 'u', [], [], None))
+
+    def test_run_text_reports_a_malformed_structured_result_as_a_failed_lookup(self):
+        with self.assertLogs('MatterBot', level='ERROR'):
+            text, status = asyncio.run(self.runner.run_outcome('bad', _malformed, '@x', 'c', 'u', []))
+        self.assertEqual((text, status), ('The bad lookup failed with an internal error.', 'error'))
 
     def test_run_does_not_block_the_event_loop(self):
         async def scenario():
@@ -321,16 +348,26 @@ class RedactionTests(unittest.TestCase):
 
 class ImportTests(unittest.TestCase):
     def test_the_core_needs_only_the_standard_library(self):
+        """Nothing installed: the stdlib, and repo modules that keep the same rule."""
         import ast
-        tree = ast.parse((ROOT / 'matterbot_core.py').read_text())
-        top_level = set()
-        for node in tree.body:
-            if isinstance(node, ast.Import):
-                top_level.update(alias.name.split('.')[0] for alias in node.names)
-            elif isinstance(node, ast.ImportFrom):
-                top_level.add((node.module or '').split('.')[0])
-        self.assertLessEqual(top_level, set(sys.stdlib_module_names),
-                             'matterbot_core.py must import with the standard library alone')
+        seen, queue, outside = set(), ['matterbot_core'], set()
+        while queue:
+            name = queue.pop()
+            seen.add(name)
+            for node in ast.parse((ROOT / f'{name}.py').read_text()).body:
+                if isinstance(node, ast.Import):
+                    imported = {alias.name.split('.')[0] for alias in node.names}
+                elif isinstance(node, ast.ImportFrom):
+                    imported = {(node.module or '').split('.')[0]}
+                else:
+                    continue
+                for top in imported - set(sys.stdlib_module_names) - seen:
+                    if (ROOT / f'{top}.py').is_file():
+                        queue.append(top)
+                    else:
+                        outside.add(f'{name} imports {top}')
+        self.assertEqual(set(), outside, 'matterbot_core.py must import with the standard library alone')
+        self.assertEqual(seen, {'matterbot_core', 'matterbot_structured', 'matterbot_formatting'})
 
 
 if __name__ == '__main__':
