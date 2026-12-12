@@ -40,7 +40,7 @@ def query(settings=None):
             title = feed.entries[count].title
             link = feed.entries[count].link
             content = settings.NAME + ': [' + title[27:] + '](' + link + ')'
-            if len(feed.entries[count].description):
+            if len(feed.entries[count].get('description', '')):
                 content += '\n>' + clean_description(feed.entries[count].description) + '\n'
             for channel in settings.CHANNELS:
                 items.append([channel, content])

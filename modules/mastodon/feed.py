@@ -99,7 +99,7 @@ def query(settings=None):
                 try:
                     link = feed.entries[count].link
                     content = bs4.BeautifulSoup(html.unescape(settings.NAME), 'html.parser').get_text() + ': [' + title + '](' + link + ')'
-                    if len(feed.entries[count].description):
+                    if len(feed.entries[count].get('description', '')):
                         description = regex.sub('',bs4.BeautifulSoup(html.unescape(feed.entries[count].description),'html.parser').get_text()).replace('```json','\n```json\n')
                         if len(description)>400:
                             description = description[:396]+' ...'

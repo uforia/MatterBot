@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Dragos OT Security"
-URL = "https://www.dragos.com/feed/"
+URL = "https://www.dragos.com/blog.rss"
 CHANNELS = (
     "newsfeed",
 )

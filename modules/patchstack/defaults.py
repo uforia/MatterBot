@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Patchstack Wordpress Security"
-URL = "https://patchstack.com/rss"
+URL = "https://patchstack.com/feed/1.xml"
 CHANNELS = (
     "newsfeed",
 )

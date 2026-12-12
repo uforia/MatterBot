@@ -46,7 +46,7 @@ def query(settings=None):
     regex = re.compile('[%s]' % stripchars)
     while count < settings.ENTRIES:
         try:
-            if len(feed.entries[count].description):
+            if len(feed.entries[count].get('description', '')):
                 description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
                 if category in description:    
                     title = feed.entries[count].title

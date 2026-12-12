@@ -66,7 +66,7 @@ def query(settings=None):
             matches = checkPage(link)
             if matches:
                 content = settings.NAME + ': [' + title + '](' + link + ')'
-                if len(feed.entries[count].description):
+                if len(feed.entries[count].get('description', '')):
                     description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
                     if len(description)>400:
                         description = description[:396]+' ...'

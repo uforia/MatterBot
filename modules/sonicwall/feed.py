@@ -54,7 +54,7 @@ def query(settings=None):
             title = feed.entries[count].title
             link = feed.entries[count].link
             content = settings.NAME + ': [' + title + '](' + link + ')'
-            if len(feed.entries[count].description):
+            if len(feed.entries[count].get('description', '')):
                 description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
                 try:
                     index = description.index('CVSS Score:') + 12
