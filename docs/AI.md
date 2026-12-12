@@ -252,7 +252,7 @@ anything by itself.
 
 ### Follow-up lookups
 
-The AI may suggest up to three lookups it did not run, each with the reason the
+The AI may suggest up to two lookups it did not run, each with the reason the
 evidence gives for it:
 
 ```
@@ -269,6 +269,8 @@ you allow it to name.
 AI:
   followups: True                               # False: the AI is not asked for them
   followup_modules: ["ransomlook", "dnstwister"]
+  followup_verdicts: ["MALICIOUS", "SUSPICIOUS", "INCONCLUSIVE"]
+  max_followups: 2
 ```
 
 The model only names a module and a query. The bot checks both and writes the
@@ -286,9 +288,26 @@ the model's reading of tool output, so list only modules where running a wrong
 name costs nothing. Leave active probes and modules about people off the list
 unless you want the AI to point analysts at them.
 
+A model left to itself suggests a lookup under nearly every answer, usually
+"for more context". So a suggestion that is valid is still only shown when the
+bot's own checks pass. None of them asks the model anything:
+
+| Check | A suggestion is dropped when |
+|---|---|
+| Verdict | the indicator's verdict in this reply is not in `followup_verdicts`. By default `BENIGN` and `NO KNOWN BAD` get none, and neither does an answer without a verdict line (a CVE, an AS number, plain conversation). |
+| Evidence | its reason names nothing that this turn's lookups returned. What counts is a word that looks like a name or a value (a capital inside the sentence, a digit, or a dot inside the word) and that is in the lookup results: a malware family, a domain, a port, a tag. A source's own name, the indicator itself and general terms such as DNS or C2 do not count. A turn that ran no lookups has no evidence, so it shows none. |
+| Name | the query is a name and that name is not in this turn's lookup results. |
+| Thread | the same lookup already returned in this thread (read from the source footers), or the same suggestion was already shown in it. A lookup that failed earlier may be suggested again. |
+| Limit | the answer already shows `max_followups`. |
+
+The evidence check is a word match, not understanding: a reason can name a
+term from the evidence and still be a weak one, and a good reason phrased
+without such a term is dropped. It errs towards showing nothing.
+
 Which lookups are suggested can differ between two asks about the same
-indicator; the verdict rules do not depend on them. Dropped suggestions are in
-the log (`ai: follow-up dropped (reason) …`).
+indicator; the verdict rules do not depend on them. Every dropped suggestion is
+in the log with its reason (`ai: follow-up dropped (reason) …`), so the checks
+can be tuned from what they refused.
 
 ### Hunt queries
 

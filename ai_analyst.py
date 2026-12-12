@@ -1171,13 +1171,16 @@ def extract_verdicts(text):
 # which and why; code checks the module and the query and writes the command. A
 # hunt is a search in the analyst's own environment, given on request.
 
-FOLLOWUP_RULE = """Follow-ups. After an answer about an indicator you may end with up to three lines, each in exactly this form:
+FOLLOWUP_RULE = """Follow-ups. After an answer about an indicator you may end with up to two lines, each in exactly this form:
 
 Follow-up: <module> <query> -- what it would add, given this evidence, in one clause.
 
-These are lookups for the analyst to run; you do not run them and you do not ask about them. <module> is a lookup tool you were given and did not call for that indicator, or a module on the "Follow-up modules" list, when there is one below. <query> is an approved indicator; for a module on that list it may instead be a name the evidence gave you, such as a malware family or a threat actor. Suggest one only when something in the evidence gives a specific reason for it, and do not pad: an answer with no such reason has no Follow-up line."""
+These are lookups for the analyst to run; you do not run them and you do not ask about them. <module> is a lookup tool you were given and did not call for that indicator, or a module on the "Follow-up modules" list, when there is one below. <query> is an approved indicator; for a module on that list it may instead be a name the evidence gave you, such as a malware family or a threat actor. Suggest one only when something in the evidence gives a specific reason for it, and name that thing in the line: the malware family, the domain, the port, the tag. A line that names nothing from the evidence is dropped before the analyst sees it, and so is one for a lookup that already ran. An answer with no such reason has no Follow-up line."""
 
-MAX_FOLLOWUPS = 3
+DEFAULT_MAX_FOLLOWUPS = 2
+# A follow-up is shown only under a verdict that leaves something to chase.
+# BENIGN and NO KNOWN BAD do not; neither does an answer with no verdict line.
+DEFAULT_FOLLOWUP_VERDICTS = ('MALICIOUS', 'SUSPICIOUS', 'INCONCLUSIVE')
 _FOLLOWUP_ANY_RE = re.compile(r'(?m)^[ \t]*(?:[-*][ \t]+)?\**Follow-up:.*$\n?')
 _FOLLOWUP_LINE_RE = re.compile(
     r'^[ \t]*(?:[-*][ \t]+)?\**Follow-up:\**[ \t]+(\S+)[ \t]+(.+?)[ \t]+(?:--|—|–)[ \t]+(.+?)[ \t]*$')
@@ -1199,6 +1202,96 @@ def split_followups(text):
             module, query, reason = match.groups()
             wanted.append((module.strip('`@*_').lower(), query.strip('`*_ '), reason))
     return _FOLLOWUP_ANY_RE.sub('', text or '').rstrip(), wanted
+
+
+# Words that look specific (capitals, digits) and say nothing about this case.
+_ANCHOR_GENERIC = frozenset((
+    'ip', 'ips', 'ipv4', 'ipv6', 'dns', 'pdns', 'url', 'urls', 'c2', 'c&c', 'vt', 'otx',
+    'tls', 'ssl', 'http', 'https', 'asn', 'as', 'isp', 'vpn', 'cdn', 'ioc', 'iocs', 'whois',
+    'api', 'id', 'cve', 'md5', 'sha1', 'sha256', 'ttp', 'ttps', 'i') + tuple(
+        label.lower() for label in VERDICT_LABELS))
+_ANCHOR_WORD_RE = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9._/:-]*[A-Za-z0-9])?')
+_YEAR_RE = re.compile(r'(?:19|20)\d\d')
+
+
+def _in_evidence(term, evidence):
+    return re.search(r'(?<![a-z0-9])%s(?![a-z0-9])' % re.escape(term.lower()), evidence) is not None
+
+
+def evidence_anchor(reason, evidence, ignore=()):
+    """The term in `reason` that this turn's lookup results also contain, or None.
+
+    A reason has to point at something the evidence says: a malware family, a
+    domain, a port, a tag. "Would add more context" points at nothing, and is
+    what a model writes when it suggests a lookup out of habit. Only a word
+    that looks like a name or a value counts (a capital that does not merely
+    start the sentence, a digit, or a dot inside it), and not a source's own
+    name, the indicator itself, or a general term such as DNS.
+    """
+    evidence = (evidence or '').lower()
+    skip = _ANCHOR_GENERIC | {str(word).lower() for word in ignore}
+    for position, word in enumerate(_ANCHOR_WORD_RE.findall(reason or '')):
+        if len(word) < 2 or word.lower() in skip or _YEAR_RE.fullmatch(word):
+            continue
+        looks_specific = (any(ch.isdigit() for ch in word) or any(ch.isupper() for ch in word[1:])
+                          or (word[0].isupper() and position > 0) or '.' in word)
+        if looks_specific and _in_evidence(word, evidence):
+            return word
+    return None
+
+
+def followup_refusal(value, is_name, reason, labels, allowed_labels, evidence, ignore=()):
+    """Why a well-formed follow-up is not worth showing, or None. No model in this.
+
+    `labels` is {indicator: label} from the verdict lines of the same reply.
+    Used by the bot and by verdict_gate.py, so the gate counts what the bot shows.
+    """
+    if is_name:
+        if not any(label in allowed_labels for label in labels.values()):
+            return 'no verdict that calls for a follow-up'
+        if not _in_evidence(value, (evidence or '').lower()):
+            return 'the name is not in the evidence'
+        return None
+    if labels.get(value) not in allowed_labels:
+        return 'no verdict that calls for a follow-up'
+    if not evidence_anchor(reason, evidence, tuple(ignore) + (value,)):
+        return 'the reason names nothing from the evidence'
+    return None
+
+
+def verdict_labels(text):
+    """{indicator: label} for the verdict lines of a reply, the indicator normalised."""
+    labels = {}
+    for indicator, label in extract_verdicts(text):
+        for value in extract_indicators(indicator):
+            labels[value] = label
+    return labels
+
+
+_QUERIED_FOOTER_RE = re.compile(r'(?m)^_Queried (.+)_$')
+_QUERIED_PART_RE = re.compile(r'`([^`]+)`: ([^;]+)')
+
+
+def queried_ok(text):
+    """{(module, indicator)} for the lookups a reply's source footer reports as ok."""
+    done = set()
+    for footer in _QUERIED_FOOTER_RE.findall(text or ''):
+        for query, results in _QUERIED_PART_RE.findall(footer):
+            for result in results.split(','):
+                name, _arrow, status = result.strip().partition(' → ')
+                if status.strip() == 'ok':
+                    done.add((name.strip(), query))
+    return done
+
+
+def normalise_followup_verdicts(value):
+    """AI.followup_verdicts as a list of verdict labels. Raises ValueError."""
+    if value is None:
+        return list(DEFAULT_FOLLOWUP_VERDICTS)
+    if not isinstance(value, list) or not all(label in VERDICT_LABELS for label in value):
+        raise ValueError(f'AI followup_verdicts must be a list of verdict labels '
+                         f'({", ".join(VERDICT_LABELS)})')
+    return list(value)
 
 
 def normalise_names(value, name):
@@ -1456,6 +1549,14 @@ class AIAnalyst(object):
         self.followups = self.config.get('followups', True) is not False
         self.followup_modules = normalise_names(
             self.config.get('followup_modules'), 'followup_modules')
+        # What keeps the suggestions few: these are checked in code, whatever
+        # the model wrote.
+        self.followup_verdicts = normalise_followup_verdicts(
+            self.config.get('followup_verdicts'))
+        self.max_followups = self.config.get('max_followups', DEFAULT_MAX_FOLLOWUPS)
+        if (isinstance(self.max_followups, bool) or not isinstance(self.max_followups, int)
+                or self.max_followups < 0):
+            raise ValueError('AI max_followups must be a whole number, 0 or more')
         # Hunt queries: the offer under a flagged verdict, the operator's own
         # templates, and the words that count as a query language.
         self.hunt_offer = self.config.get('hunt_offer', True) is not False
@@ -1707,14 +1808,20 @@ class AIAnalyst(object):
             lines.append(f"- {name}: {' '.join(str(desc or 'No help available.').split())[:200]}")
         return '\n'.join(lines)
 
-    def _go_deeper(self, text, state, ctx, sources):
+    def _go_deeper(self, text, state, ctx, sources, evidence):
         """(the reply without its Follow-up lines, the "Go deeper" block or '').
 
         The model names a module and a query; nothing else of the command is
         its text. A suggestion is dropped unless the module is one this user
         can run here, the query is an indicator the analyst approved (or, for
         an operator-listed module, a plain name), the module takes that type,
-        and the lookup has not already run this turn.
+        and the lookup has not already run in this thread.
+
+        A model left to itself suggests one under nearly every answer. So a
+        suggestion that passes those checks is still dropped unless the
+        indicator's verdict in this reply calls for one, its reason names
+        something the lookups of this turn returned, and the thread has not
+        seen that suggestion before. See followup_refusal().
         """
         clean, wanted = split_followups(text)
         if not wanted:
@@ -1723,6 +1830,12 @@ class AIAnalyst(object):
         extras = self._followup_extras(ctx)
         ran = {(name, value) for name, query, _status in sources
                for value in (extract_indicators(str(query)) or (str(query),))}
+        earlier = [turn['content'] for turn in state.history if turn['role'] == 'assistant']
+        for content in earlier:
+            ran |= queried_ok(content)
+        labels = verdict_labels(clean)
+        results = '\n'.join(str(result) for _name, _query, result in evidence)
+        sources_named = set(self._get_registry() or {})
         lines, seen = [], set()
         for module, query, reason in wanted[:10]:
             is_tool = bool((tools.get(module) or {}).get('aitool')) and self.is_allowed(
@@ -1738,8 +1851,8 @@ class AIAnalyst(object):
                     why = 'indicator not approved'
                 elif not cmdutils.accepts(entry, itype):
                     why = 'module does not take this type'
-                elif is_tool and (module, value) in ran:
-                    why = 'already queried this turn'
+                elif (module, value) in ran:
+                    why = 'already queried in this thread'
             elif (is_tool or found or not _FOLLOWUP_NAME_RE.fullmatch(query)
                   or not cmdutils.accepts(entry, None)):
                 why = 'query is not an approved indicator'
@@ -1747,16 +1860,23 @@ class AIAnalyst(object):
                      if isinstance(bind, str) and bind and '`' not in bind]
             if not why and not binds:
                 why = 'module has no command'
-            if why or (module, value) in seen:
+            if not why and (module, value) in seen:
+                why = 'repeated'
+            if not why and any(f'`{binds[0]} {value}`' in content for content in earlier):
+                why = 'already suggested in this thread'
+            if not why:
+                why = followup_refusal(value, not found, reason, labels, self.followup_verdicts,
+                                       results, sources_named)
+            if not why and len(lines) >= self.max_followups:
+                why = 'over the limit'
+            if why:
                 log.info('ai: follow-up dropped (%s) module=%r query=%r thread=%s',
-                         why or 'repeated', module, query, ctx['rootid'])
+                         why, module, query, ctx['rootid'])
                 continue
             seen.add((module, value))
             log.info('ai: follow-up module=%s query=%r thread=%s', module, value, ctx['rootid'])
             reason = ' '.join(reason.replace('`', '').split())[:_FOLLOWUP_REASON_CHARS]
             lines.append(f'- `{binds[0]} {value}`: {highlight_indicators(reason)}')
-            if len(lines) == MAX_FOLLOWUPS:
-                break
         if not clean:
             # The model wrote nothing but follow-ups: an empty answer helps nobody.
             clean = 'I have no answer for this one.'
@@ -2070,7 +2190,7 @@ class AIAnalyst(object):
         # What the analyst can do next goes above the footers: the lookups the
         # model suggests, checked here, and the offer of a hunt query.
         offer = self._hunt_offer(text)
-        text, deeper = self._go_deeper(text, state, ctx, sources)
+        text, deeper = self._go_deeper(text, state, ctx, sources, evidence)
         text = f'{highlight_indicators(text)}{deeper}{offer}'
         body = text
         if sources:

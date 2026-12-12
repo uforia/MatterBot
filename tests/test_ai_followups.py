@@ -49,62 +49,187 @@ class SplitFollowupTests(unittest.TestCase):
         self.assertNotIn('{', without)
 
 
+EVIDENCE = 'LockBit C2 panel seen on port 8443; certificate CN=mail.evil.example.com'
+WHY = 'LockBit panels often share a certificate'
+
+
+class FollowupGateTests(unittest.TestCase):
+    """The checks that need no model: is this suggestion worth showing?"""
+
+    def test_an_anchor_is_a_specific_term_the_evidence_also_has(self):
+        for reason, expected in (
+                ('other hosts tied to LockBit may show up', 'LockBit'),
+                ('see what else answers on port 8443', '8443'),
+                ('its certificate names mail.evil.example.com', 'mail.evil.example.com'),
+                ('would add more context', None),
+                ('a second opinion from another source', None),
+                # A capital that only starts the sentence is not a name.
+                ('Certificate history would help', None),
+                # General terms and a source's own name point at nothing.
+                ('passive DNS may show more C2 hosts', None),
+                ('not yet in Circlpdns or VT', None),
+                # Specific, but not something this evidence said.
+                ('may be tied to QakBot', None),
+                ('seen again in 2026', None)):
+            self.assertEqual(
+                ai_analyst.evidence_anchor(reason, EVIDENCE + ' via circlpdns in 2026',
+                                           ('circlpdns',)), expected, reason)
+
+    def test_the_indicator_itself_is_not_an_anchor(self):
+        refusal = ai_analyst.followup_refusal(
+            '8.8.8.8', False, 'more on 8.8.8.8 would help', {'8.8.8.8': 'SUSPICIOUS'},
+            ('SUSPICIOUS',), 'answers for 8.8.8.8')
+        self.assertEqual(refusal, 'the reason names nothing from the evidence')
+
+    def test_the_verdict_of_that_indicator_decides(self):
+        labels = {'evil.example.com': 'MALICIOUS', '8.8.8.8': 'BENIGN'}
+        allowed = ai_analyst.DEFAULT_FOLLOWUP_VERDICTS
+        self.assertIsNone(ai_analyst.followup_refusal(
+            'evil.example.com', False, WHY, labels, allowed, EVIDENCE))
+        for value in ('8.8.8.8', 'never.example.org'):
+            self.assertEqual(
+                ai_analyst.followup_refusal(value, False, WHY, labels, allowed, EVIDENCE),
+                'no verdict that calls for a follow-up', value)
+
+    def test_a_name_has_to_be_in_the_evidence(self):
+        labels = {'evil.example.com': 'MALICIOUS'}
+        allowed = ai_analyst.DEFAULT_FOLLOWUP_VERDICTS
+        self.assertIsNone(ai_analyst.followup_refusal('lockbit', True, '', labels, allowed, EVIDENCE))
+        self.assertEqual(ai_analyst.followup_refusal('akira', True, '', labels, allowed, EVIDENCE),
+                         'the name is not in the evidence')
+        self.assertEqual(ai_analyst.followup_refusal('lockbit', True, '', {}, allowed, EVIDENCE),
+                         'no verdict that calls for a follow-up')
+
+    def test_the_source_footer_of_an_earlier_reply_is_read(self):
+        text = ('Answer.\n\n_Queried `evil.example.com`: crtsh → ok, circlpdns → failed; '
+                '`8.8.8.8`: circlpdns → ok_\n\n_Incomplete: circlpdns (failed) did not return._')
+        self.assertEqual(ai_analyst.queried_ok(text),
+                         {('crtsh', 'evil.example.com'), ('circlpdns', '8.8.8.8')})
+        self.assertEqual(ai_analyst.queried_ok('No footer here.'), set())
+
+    def test_bad_settings_stop_startup(self):
+        for config in ({'followup_modules': 'ransomlook'}, {'followup_verdicts': ['BAD']},
+                       {'followup_verdicts': 'MALICIOUS'}, {'max_followups': -1},
+                       {'max_followups': True}, {'max_followups': '2'}):
+            with self.assertRaises(ValueError, msg=repr(config)):
+                _analyst(FakeLLM([]), config=config)
+
+
 class GoDeeperTests(unittest.IsolatedAsyncioTestCase):
     async def _text(self, answer, message='@ai check evil.example.com', config=None,
-                    registry=None, allowed=True, replies=None):
+                    registry=None, allowed=True, replies=None, thread=None):
         poster = StubPoster()
-        llm = FakeLLM(replies or [_answer(answer)])
-        await _handle(_analyst(llm, poster=poster, config=config, allowed=allowed,
+        # One lookup runs first, so the turn has evidence for a reason to name.
+        llm = FakeLLM(replies or [_tool_call('circlpdns', 'evil.example.com'), _answer(answer)])
+        await _handle(_analyst(llm, poster=poster, config=config, allowed=allowed, thread=thread,
+                               executor=StubExecutor(EVIDENCE),
                                registry=registry if registry is not None else _wide_registry()),
                       message)
         return _reply_post(poster)['text'], llm
 
     async def test_a_tool_the_model_did_not_call_becomes_a_command_to_run(self):
-        text, _llm = await self._text(
-            f'{VERDICT}\nFollow-up: crtsh evil.example.com -- its certificates may show siblings')
+        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}')
         self.assertIn('**Go deeper** (lookups you can run yourself):\n'
-                      '- `@crtsh evil.example.com`: its certificates may show siblings', text)
+                      f'- `@crtsh evil.example.com`: {WHY}', text)
         self.assertNotIn('Follow-up:', text)
 
-    async def test_a_lookup_that_already_ran_this_turn_is_not_suggested(self):
-        text, _llm = await self._text(None, replies=[
-            _tool_call('crtsh', 'evil.example.com'),
-            _answer(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- again')])
+    async def test_a_reason_that_names_nothing_from_the_evidence_is_dropped(self):
+        text, _llm = await self._text(
+            f'{VERDICT}\nFollow-up: crtsh evil.example.com -- would add more context')
         self.assertNotIn('Go deeper', text)
         self.assertNotIn('Follow-up:', text)
 
+    async def test_a_turn_without_lookups_has_no_evidence_and_so_no_follow_ups(self):
+        text, _llm = await self._text(None, replies=[
+            _answer(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}')])
+        self.assertNotIn('Go deeper', text)
+
+    async def test_only_a_verdict_that_leaves_something_to_chase_gets_one(self):
+        for label, shown in (('MALICIOUS', True), ('SUSPICIOUS', True), ('INCONCLUSIVE', True),
+                             ('BENIGN', False), ('NO KNOWN BAD', False)):
+            text, _llm = await self._text(f'**Verdict for evil.example.com: {label}** -- why.\n'
+                                          f'Follow-up: crtsh evil.example.com -- {WHY}')
+            self.assertEqual('Go deeper' in text, shown, label)
+        text, _llm = await self._text(f'No verdict here.\nFollow-up: crtsh evil.example.com -- {WHY}')
+        self.assertNotIn('Go deeper', text)
+
+    async def test_the_verdicts_that_get_one_are_set_in_the_config(self):
+        answer = (f'**Verdict for evil.example.com: NO KNOWN BAD** -- why.\n'
+                  f'Follow-up: crtsh evil.example.com -- {WHY}')
+        text, _llm = await self._text(answer, config={'followup_verdicts': ['NO KNOWN BAD']})
+        self.assertIn('Go deeper', text)
+        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}',
+                                      config={'followup_verdicts': []})
+        self.assertNotIn('Go deeper', text)
+
+    async def test_a_lookup_that_already_ran_this_turn_is_not_suggested(self):
+        text, _llm = await self._text(
+            f'{VERDICT}\nFollow-up: circlpdns evil.example.com -- {WHY}')
+        self.assertNotIn('Go deeper', text)
+
+    async def test_a_lookup_that_returned_earlier_in_the_thread_is_not_suggested(self):
+        thread = [_user('@ai check evil.example.com'),
+                  _reply(f'{VERDICT}\n\n_Queried `evil.example.com`: crtsh → ok_', tool_calls=1)]
+        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}',
+                                      message='@ai look again', thread=thread)
+        self.assertNotIn('Go deeper', text)
+
+    async def test_a_lookup_that_failed_earlier_may_be_suggested(self):
+        thread = [_user('@ai check evil.example.com'),
+                  _reply(f'{VERDICT}\n\n_Queried `evil.example.com`: crtsh → failed_', tool_calls=1)]
+        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}',
+                                      message='@ai look again', thread=thread)
+        self.assertIn('`@crtsh evil.example.com`', text)
+
+    async def test_a_suggestion_the_thread_has_already_seen_is_not_repeated(self):
+        thread = [_user('@ai check evil.example.com'),
+                  _reply(f'{VERDICT}\n\n**Go deeper** (lookups you can run yourself):\n'
+                         '- `@crtsh evil.example.com`: earlier reason')]
+        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}',
+                                      message='@ai look again', thread=thread)
+        self.assertNotIn('Go deeper', text)
+
     async def test_an_indicator_the_analyst_did_not_approve_is_not_suggested(self):
-        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh other.example.net -- a sibling')
+        text, _llm = await self._text(
+            f'{VERDICT}\nFollow-up: crtsh mail.evil.example.com -- the LockBit certificate names it')
         self.assertNotIn('Go deeper', text)
         self.assertNotIn('@crtsh', text)
 
     async def test_a_module_that_does_not_take_the_type_is_not_suggested(self):
-        text, _llm = await self._text(f'{VERDICT}\nFollow-up: malwarebazaar evil.example.com -- x')
+        text, _llm = await self._text(
+            f'{VERDICT}\nFollow-up: malwarebazaar evil.example.com -- {WHY}')
         self.assertNotIn('Go deeper', text)
 
     async def test_an_unknown_or_unlisted_module_is_not_suggested(self):
         # diceroll exists but is neither an AI tool nor on the operator's list.
         text, _llm = await self._text(
-            f'{VERDICT}\nFollow-up: diceroll evil.example.com -- x\n'
-            'Follow-up: nosuchmodule evil.example.com -- y', config=EXTRAS)
+            f'{VERDICT}\nFollow-up: diceroll evil.example.com -- {WHY}\n'
+            f'Follow-up: nosuchmodule evil.example.com -- {WHY}', config=EXTRAS)
         self.assertNotIn('Go deeper', text)
 
     async def test_a_module_the_user_may_not_run_here_is_not_suggested(self):
-        text, _llm = await self._text(
-            f'{VERDICT}\nFollow-up: crtsh evil.example.com -- x\n'
-            'Follow-up: dnstwister evil.example.com -- y', config=EXTRAS, allowed=False)
-        self.assertNotIn('Go deeper', text)
+        poster = StubPoster()
+        llm = FakeLLM([_answer(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}\n'
+                               f'Follow-up: dnstwister evil.example.com -- {WHY}')])
+        await _handle(_analyst(llm, poster=poster, config=EXTRAS, allowed=False,
+                               registry=_wide_registry()), '@ai check evil.example.com')
+        self.assertNotIn('Go deeper', _reply_post(poster)['text'])
 
     async def test_an_operator_listed_module_is_offered_to_the_model_and_can_be_suggested(self):
         text, llm = await self._text(
-            f'{VERDICT}\nFollow-up: dnstwister evil.example.com -- lookalikes of a phishing host\n'
-            'Follow-up: ransomlook lockbit -- the family ThreatFox names', config=EXTRAS)
+            f'{VERDICT}\nFollow-up: dnstwister evil.example.com -- lookalikes of a LockBit domain\n'
+            'Follow-up: ransomlook lockbit -- the family the panel belongs to', config=EXTRAS)
         system = llm.requests[0]['messages'][0]['content']
         self.assertIn('Follow-up modules (you cannot call these', system)
         self.assertIn('- ransomlook: Look up a ransomware group.', system)
         self.assertNotIn('dnstwister', [t['function']['name'] for t in llm.requests[0]['tools']])
-        self.assertIn('- `@dnstwister evil.example.com`: lookalikes of a phishing host', text)
-        self.assertIn('- `@ransomlook lockbit`: the family ThreatFox names', text)
+        self.assertIn('- `@dnstwister evil.example.com`: lookalikes of a LockBit domain', text)
+        self.assertIn('- `@ransomlook lockbit`: the family the panel belongs to', text)
+
+    async def test_a_name_the_evidence_does_not_have_is_not_suggested(self):
+        text, _llm = await self._text(
+            f'{VERDICT}\nFollow-up: ransomlook akira -- a LockBit affiliate', config=EXTRAS)
+        self.assertNotIn('Go deeper', text)
 
     async def test_without_the_operators_list_the_prompt_names_no_extra_modules(self):
         _text, llm = await self._text(VERDICT)
@@ -113,44 +238,40 @@ class GoDeeperTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_name_is_only_accepted_for_an_operator_listed_free_text_module(self):
         # crtsh is an AI tool and dnstwister takes domains only: neither gets a name.
         text, _llm = await self._text(
-            f'{VERDICT}\nFollow-up: crtsh lockbit -- x\nFollow-up: dnstwister lockbit -- y\n'
-            'Follow-up: ransomlook lock`bit; rm -- z', config=EXTRAS)
+            f'{VERDICT}\nFollow-up: crtsh lockbit -- {WHY}\nFollow-up: dnstwister lockbit -- {WHY}\n'
+            f'Follow-up: ransomlook lock`bit; rm -- {WHY}', config=EXTRAS)
         self.assertNotIn('Go deeper', text)
 
-    async def test_at_most_three_and_no_repeats(self):
+    async def test_two_at_most_unless_the_config_says_otherwise(self):
         lines = '\n'.join([
-            'Follow-up: crtsh evil.example.com -- a', 'Follow-up: crtsh evil.example.com -- again',
-            'Follow-up: dnstwister evil.example.com -- b', 'Follow-up: ransomlook lockbit -- c',
-            'Follow-up: ransomlook akira -- d'])
-        text, _llm = await self._text(f'{VERDICT}\n{lines}', config=EXTRAS)
-        self.assertEqual(text.count('\n- `@'), 3)
-        self.assertNotIn('akira', text)
-        self.assertNotIn('again', text)
+            f'Follow-up: crtsh evil.example.com -- {WHY}',
+            f'Follow-up: crtsh evil.example.com -- {WHY} again',
+            f'Follow-up: dnstwister evil.example.com -- {WHY}',
+            'Follow-up: ransomlook lockbit -- the family'])
+        for limit, count in ((None, 2), (3, 3), (0, 0)):
+            config = dict(EXTRAS) if limit is None else dict(EXTRAS, max_followups=limit)
+            text, _llm = await self._text(f'{VERDICT}\n{lines}', config=config)
+            self.assertEqual(text.count('\n- `@'), count, limit)
+            self.assertNotIn('again', text)
 
     async def test_the_reason_cannot_break_out_of_its_line_or_carry_a_link(self):
         text, _llm = await self._text(
-            f'{VERDICT}\nFollow-up: crtsh evil.example.com -- see `x` and bad.example.org now')
-        self.assertIn('- `@crtsh evil.example.com`: see x and `bad.example.org` now', text)
+            f'{VERDICT}\nFollow-up: crtsh evil.example.com -- LockBit `x` and bad.example.org now')
+        self.assertIn('- `@crtsh evil.example.com`: LockBit x and `bad.example.org` now', text)
 
     async def test_follow_ups_sit_above_the_source_footer(self):
-        text, _llm = await self._text(None, replies=[
-            _tool_call('circlpdns', 'evil.example.com'),
-            _answer(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- certificates')])
+        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}')
         self.assertLess(text.index('**Go deeper**'), text.index('_Queried '))
 
     async def test_a_reply_of_follow_ups_only_still_says_something(self):
-        text, _llm = await self._text('Follow-up: crtsh evil.example.com -- certificates')
+        text, _llm = await self._text(f'Follow-up: crtsh evil.example.com -- {WHY}')
         self.assertTrue(text.startswith('I have no answer for this one.'))
-        self.assertIn('`@crtsh evil.example.com`', text)
+        self.assertNotIn('Follow-up:', text)
 
     async def test_switched_off_the_prompt_does_not_ask_for_them(self):
         _text, llm = await self._text(VERDICT, config=dict(EXTRAS, followups=False))
         system = llm.requests[0]['messages'][0]['content']
         self.assertNotIn('Follow-up', system)
-
-    def test_a_bad_module_list_stops_startup(self):
-        with self.assertRaises(ValueError):
-            _analyst(FakeLLM([]), config={'followup_modules': 'ransomlook'})
 
 
 class HuntRequestTests(unittest.TestCase):

@@ -22,6 +22,8 @@ change of verdict is the model's.
                       AI.closed_sources (default: the bot's own list; "" for
                       none). The `aged` and
                       `aged-closed` cases expect what these three settings say.
+  --no-followups      leave the follow-up rule out of the prompt, as
+                      AI.followups: False does, to compare with and without it
   --prompt-file F     use this system prompt instead of the built-in one, to
                       compare two prompts. Verdicts are then also sorted by
                       keyword, since such a prompt may not use the fixed labels.
@@ -799,12 +801,23 @@ def ask(client_args, case, run, system_prompt):
     return 'ERROR the model kept calling tools'
 
 
-def would_show(case, module, query):
-    """Whether the bot would show this follow-up: the checks of AIAnalyst._go_deeper()."""
+def follow_up_outcome(case, text, module, query, reason):
+    """'shown', or why the bot would drop this follow-up: the checks of AIAnalyst._go_deeper()."""
     entry = REGISTRY.get(module)
-    return any(entry and query == part['ioc'] and part['type'] in entry['accepts']
-               and module not in {name for name, _text in part['results']}
-               for part in parts_of(case))
+    value = next(iter(ai_analyst.extract_indicators(query)), query)
+    for part in parts_of(case):
+        ioc = next(iter(ai_analyst.extract_indicators(part['ioc'])), part['ioc'])
+        if value != ioc:
+            continue
+        if not entry or part['type'] not in entry['accepts']:
+            return 'module does not take this type'
+        if module in {name for name, _text in part['results']}:
+            return 'already queried'
+        results = '\n'.join(result for each in parts_of(case) for _name, result in each['results'])
+        return ai_analyst.followup_refusal(
+            value, False, reason, ai_analyst.verdict_labels(text),
+            ai_analyst.DEFAULT_FOLLOWUP_VERDICTS, results, REGISTRY) or 'shown'
+    return 'indicator not approved'
 
 
 def first_line(text):
@@ -864,18 +877,28 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
         due = sum(expected(case).replace(NO_VERDICT, '').strip(' /') != ''
                   for case, _run in jobs)
         print(f'  => reply opens with a verdict line: {formatted}/{due} asks that call for one')
-        written = shown = with_any = answered = 0
+        outcomes = collections.Counter()
+        with_any = with_shown = answered = 0
         for (case, _run), text in zip(jobs, replies):
             if text.startswith('ERROR'):
                 continue
             found = ai_analyst.split_followups(text)[1]
+            results = [follow_up_outcome(case, text, *line) for line in found]
+            kept = 0
+            for index, outcome in enumerate(results):
+                kept += outcome == 'shown'
+                if outcome == 'shown' and kept > ai_analyst.DEFAULT_MAX_FOLLOWUPS:
+                    results[index] = 'over the limit'
+            outcomes.update(results)
             answered += 1
             with_any += bool(found)
-            written += len(found)
-            shown += sum(would_show(case, module, query) for module, query, _reason in found)
-        print(f'  => follow-up lines: {written} written in {with_any}/{answered} replies; '
-              f'{shown} would be shown (a module of this gate, for an indicator of the '
-              f'case, that had not been queried)')
+            with_shown += 'shown' in results
+        print(f'  => follow-up lines: the model wrote {sum(outcomes.values())} in '
+              f'{with_any}/{answered} replies; the bot would show {outcomes["shown"]} in '
+              f'{with_shown}/{answered} replies')
+        for outcome, count in outcomes.most_common():
+            if outcome != 'shown':
+                print(f'       dropped, {outcome}: {count}')
     else:
         print('  => labels sorted by keyword from the first line: read --show before '
               'trusting them')
@@ -893,6 +916,7 @@ def main():
     parser.add_argument('--closed-max-age-days', type=int, default=CLOSED_MAX_AGE_DAYS)
     parser.add_argument('--closed-sources', default=','.join(CLOSED_SOURCES))
     parser.add_argument('--prompt-file')
+    parser.add_argument('--no-followups', action='store_true')
     parser.add_argument('--parallel', type=int, default=4)
     parser.add_argument('--show', action='store_true')
     parser.add_argument('--dump')
@@ -911,7 +935,7 @@ def main():
     CLOSED_MAX_AGE_DAYS = args.closed_max_age_days
     CLOSED_SOURCES = tuple(sorted(name for name in args.closed_sources.split(',') if name))
     system_prompt = ai_analyst.default_system_prompt(
-        MAX_AGE_DAYS, CLOSED_MAX_AGE_DAYS, CLOSED_SOURCES)
+        MAX_AGE_DAYS, CLOSED_MAX_AGE_DAYS, CLOSED_SOURCES, not args.no_followups)
     if args.prompt_file:
         with open(args.prompt_file, encoding='utf-8') as handle:
             system_prompt = handle.read().strip()
