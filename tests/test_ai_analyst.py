@@ -1089,7 +1089,10 @@ class StubPoster(object):
         self.posts = []
 
     async def __call__(self, chanid, text, rootid, props=None):
-        self.posts.append({'chanid': chanid, 'text': text, 'rootid': rootid, 'props': props})
+        # 'text' is what the analyst wrote, as a thread gives it back: an answer
+        # posted as a card has most of it in the card. 'message' is the post's own.
+        self.posts.append({'chanid': chanid, 'text': ai_analyst.reply_text(text, props),
+                           'message': text, 'rootid': rootid, 'props': props})
 
 
 def _posts(poster, kind):
