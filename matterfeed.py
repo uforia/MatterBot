@@ -18,6 +18,7 @@ import uuid
 from mattermostdriver import Driver
 
 import feedhistory
+import feedscorer
 
 
 def load_feedutils():
@@ -168,6 +169,40 @@ class MattermostManager(object):
             except Exception as e:
                 self.log.error(f"Error   : Cannot handle {module_name} message: {str(e)}\nTraceback: {traceback.format_exc()}")
 
+    def loadScorer(self):
+        """The operator's relevance scorer for this cycle, or None (see feedscorer)."""
+        try:
+            scorer = feedscorer.load(options.Modules.get('scorer'))
+        except Exception as e:
+            # No scorer is the safe state: every post is posted, as without the hook.
+            self.log.error(f"Scorer   : not loaded, every post is posted unscored: {e}")
+            return None
+        if scorer is not None:
+            self.log.info(f"Scorer   : {scorer.source}: posts scoring below {scorer.threshold:g} are not posted ...")
+        return scorer
+
+    def withheld(self, module_name, channel, content, logcontent):
+        """Whether the operator's scorer keeps this post out of the channel. Says so in the log when it does.
+
+        The scorer can only withhold: its answer decides whether the existing
+        post is sent, and nothing else. Whatever goes wrong here, the post is sent.
+        """
+        scorer = getattr(self, 'scorer', None)
+        if scorer is None:
+            return False
+        try:
+            verdict = scorer.judge(module_name, channel, content)
+            if verdict.failure:
+                self.log.warning(f"Scorer   : {module_name} => {channel} => {logcontent} ... posted unscored: {verdict.failure}")
+            if verdict.post:
+                return False
+            self.log.info(f"Dropped  : {module_name} => {channel} => {logcontent} ... "
+                          f"score {verdict.score:g} is below {scorer.threshold:g}: {verdict.reason}")
+            return True
+        except Exception as e:
+            self.log.error(f"Scorer   : {module_name} => {channel} => {logcontent} ... posted unscored: {type(e).__name__}: {e}")
+            return False
+
     def findModules(self):
         try:
             sys.path.append(module_path)
@@ -292,6 +327,7 @@ class MattermostManager(object):
                 self.feedmap = self.load_feedmap()
                 self.modules = self.findModules()
                 self.channels = self.update_channels()
+                self.scorer = self.loadScorer()
                 # Python 3.14 changed the default multiprocessing start method
                 # on Linux from 'fork' to 'forkserver'. Under forkserver the
                 # worker is a fresh interpreter that re-imports matterfeed.py as
@@ -422,15 +458,18 @@ class MattermostManager(object):
                             break
                         if not first_run:
                             if not seen:
-                                try:
-                                    if not options.debug:
-                                        self.log.info(f"Posting  : {module_name} => {channel} => {logcontent} ...")
-                                        self.handleMsg(channel, module_name, content, uploads)
-                                    else:
-                                        self.log.info(f"DbgMsg   : {module_name} => {channel} => {logcontent} ...")
-                                except Exception as e:
-                                    if options.debug:
-                                        self.log.error(f"Error   : {module_name}\nTraceback: {str(e)}\n{traceback.format_exc()}")
+                                # A post the scorer withholds is still recorded below,
+                                # like one that was sent, so it is judged once.
+                                if not self.withheld(module_name, channel, content, logcontent):
+                                    try:
+                                        if not options.debug:
+                                            self.log.info(f"Posting  : {module_name} => {channel} => {logcontent} ...")
+                                            self.handleMsg(channel, module_name, content, uploads)
+                                        else:
+                                            self.log.info(f"DbgMsg   : {module_name} => {channel} => {logcontent} ...")
+                                    except Exception as e:
+                                        if options.debug:
+                                            self.log.error(f"Error   : {module_name}\nTraceback: {str(e)}\n{traceback.format_exc()}")
                             else:
                                 if options.debug:
                                     self.log.info(f"DbgMsg   : Already in post history for {module_name}: {channel} => {logcontent} ...")
