@@ -218,9 +218,15 @@ AI:
   what is left of `max_tool_calls_per_turn`. Keep a plan shorter than that limit.
 - A planned lookup is checked like any other: a module that is blocked, or that
   the user may not use in the channel, is left out and the refusal is logged.
-- When a planned lookup fails, times out, is rate limited or is not configured,
-  the bot adds an `Incomplete: …` line under the answer. A read that rests on
-  fewer sources than usual then says so, in the same words every time.
+- A message that names several indicators shares one budget. The plan is dealt
+  out one module at a time across them, in the order of each list, so when
+  `max_tool_calls_per_turn` ends it early every indicator has had the modules
+  its list starts with. Put the sources you trust most first, and raise the
+  limit if your analysts often ask about several indicators at once.
+- When a planned lookup fails, times out, is rate limited, is not configured or
+  is cut by the budget, the bot adds an `Incomplete: …` line under the answer,
+  naming the indicator and the source. A read that rests on fewer sources than
+  usual then says so, in the same words every time.
 
 Results are reused for `Modules.cache_seconds` (15 minutes by default, see
 [COMMANDS.md](COMMANDS.md)), so a second ask inside that window gets the same

@@ -2639,7 +2639,60 @@ class LookupPlanTests(unittest.IsolatedAsyncioTestCase):
         await _handle(_analyst(FakeLLM([_answer('Probably fine.')]), poster=poster,
                                executor=executor, config={'lookup_plan': {'domain': ['crtsh']}}),
                       '@ai check evil.example.com')
-        self.assertIn('_Incomplete: crtsh (failed) did not return',
+        self.assertIn('_Incomplete: `evil.example.com`: crtsh (failed). This read rests',
+                      _reply_post(poster)['text'])
+
+    async def test_the_plan_is_dealt_out_across_indicators_one_module_at_a_time(self):
+        executor = StubExecutor(self.TABLE)
+        await _handle(_analyst(FakeLLM([_answer('ok')]), executor=executor, config=self.PLAN),
+                      '@ai check b.example.com and a.example.com')
+        self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls],
+                         [('circlpdns', 'a.example.com'), ('circlpdns', 'b.example.com'),
+                          ('crtsh', 'a.example.com'), ('crtsh', 'b.example.com')])
+
+    async def test_a_lookup_the_turn_budget_cuts_is_named_under_the_answer(self):
+        # Two domains, two planned modules each, three lookups allowed: every
+        # indicator gets the first module, and the one that lost its second says so.
+        poster = StubPoster()
+        executor = StubExecutor(self.TABLE)
+        config = dict(self.PLAN, max_tool_calls_per_turn=3)
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster, executor=executor,
+                               config=config), '@ai check a.example.com and b.example.com')
+        self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls],
+                         [('circlpdns', 'a.example.com'), ('circlpdns', 'b.example.com'),
+                          ('crtsh', 'a.example.com')])
+        text = _reply_post(poster)['text']
+        self.assertIn('_Incomplete: `b.example.com`: crtsh (not run: lookup budget spent). '
+                      'This read rests', text)
+        self.assertNotIn('`a.example.com`: crtsh (not run', text)
+
+    async def test_a_lookup_the_thread_budget_cuts_is_named_too(self):
+        poster = StubPoster()
+        config = dict(self.PLAN, max_tool_calls_per_thread=1)
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster,
+                               executor=StubExecutor(self.TABLE), config=config),
+                      '@ai check evil.example.com')
+        self.assertIn('_Incomplete: `evil.example.com`: crtsh (not run: lookup budget spent).',
+                      _reply_post(poster)['text'])
+
+    async def test_a_planned_lookup_refused_for_another_reason_is_not_a_budget_cut(self):
+        # crtsh is blocked: it was never going to run, budget or no budget, so
+        # the answer is not short of a source it normally has.
+        poster = StubPoster()
+        config = dict(self.PLAN, max_tool_calls_per_turn=2, blocked_modules=['crtsh'])
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster,
+                               executor=StubExecutor(self.TABLE), config=config),
+                      '@ai check a.example.com and b.example.com')
+        self.assertNotIn('Incomplete', _reply_post(poster)['text'])
+
+    async def test_failures_are_listed_per_indicator(self):
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster,
+                               executor=StubExecutor(RuntimeError('boom')),
+                               config={'lookup_plan': {'domain': ['crtsh']}}),
+                      '@ai check a.example.com and b.example.com')
+        self.assertIn('_Incomplete: `a.example.com`: crtsh (failed); '
+                      '`b.example.com`: crtsh (failed). This read rests',
                       _reply_post(poster)['text'])
 
     async def test_a_complete_plan_adds_no_incomplete_line(self):
