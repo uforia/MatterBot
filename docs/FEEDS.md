@@ -224,3 +224,73 @@ The currently supported sources are listed below:
 
 New Matterfeed modules can be created. A boilerplate example can be found in the `modules` directory.
 Every module is categorized in one or more topic(s). Users can subscribe or unsubscribe to specific newsfeeds or to a whole topic.
+
+## Relevance scorer
+
+A channel that subscribes to a feed module gets everything the module emits.
+If that is too much, you can give `matterfeed` a function of your own that
+scores each new post, and a threshold. A post that scores below the threshold
+is not posted. Without the configuration below nothing changes.
+
+MatterBot ships no scorer, only the hook. What is relevant differs per
+organisation: a keyword list, a "does this CVE affect our stack" lookup, a call
+to a model you run. [`docs/examples/feed_scorer_keywords.py`](examples/feed_scorer_keywords.py)
+is a working keyword example to start from.
+
+**The function.** A Python file that defines:
+
+```python
+def score(module_name, channel, content):
+    return 0.2, 'routine advisory'      # a number, and a short reason for the log
+```
+
+It is called once for each new post and each channel the post goes to, just
+before posting. The scale is yours; only the comparison with the threshold
+matters.
+
+**The configuration**, in `config.yaml`:
+
+```yaml
+Modules:
+  scorer:
+    file: "/etc/matterbot/scorer.py"
+    threshold: 0.5    # a post scoring below this is not posted
+    timeout: 5        # optional: seconds one call may take
+```
+
+The file is read again when it changes; no restart is needed.
+
+**What the hook guarantees**
+
+- **A scorer can only withhold.** It gets the module name, the channel and the
+  text, and returns a number and a reason. It cannot add a post, add a channel
+  or change a post's text.
+- **A scorer that fails never holds a post back.** If it raises, takes longer
+  than `timeout`, or returns anything but `(number, reason)`, the post is
+  posted and the log has a `Scorer   :` warning that says why. After a timeout
+  the scorer is not asked again by that worker process until the next cycle,
+  so a scorer that hangs cannot use up the run time of every module. A
+  configuration that cannot be used is an error in the log, and everything is
+  posted.
+- **Every withheld post is in the log**, with its score and the reason:
+
+  ```
+  Dropped  : fortinet => newsfeed => Fortinet PSIRT: [FG-IR-26-123 ... score 0.125 is below 0.5: routine advisory
+  ```
+
+- **A withheld post is judged once.** It is recorded like a posted one, so
+  raising a score later does not bring it back.
+- **The first run of a module is not scored**: it posts nothing anyway.
+
+**If you put a model behind it.** Feed text is written by third parties, and
+some of it by people who want it read. Text can be written to argue for its own
+classification, and constraining a model's answer to a number does not limit
+what the text can do to that number. Since the hook can only withhold, the
+worst a manipulated scorer does is drop a post, which the log shows. Keep
+deterministic rules (an allow list for the sources and words you never want to
+miss) in front of a model, and do not send feed text to a hosted service you
+would not send the feed itself to.
+
+Not in the hook: holding a post back for a digest instead of dropping it, and
+recognising the same advisory from two sources.
+
