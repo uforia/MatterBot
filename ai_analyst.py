@@ -1054,7 +1054,9 @@ You have lookup tools backed by threat-intel sources. Use them to investigate th
 
 Write a chat reply to a busy colleague, not a report. When the analyst asks about an indicator, start with its verdict line (see Verdicts below). Then at most five short bullets with only the evidence that matters for that verdict, and one line on what to do next. Aim for about 150 words. No headings, no section per source, no repeating every field a tool returned, no caveats that do not change the conclusion. A source footer is added for you, so do not list the sources you queried. Propose at most one pivot, in one line.
 
-When the analyst asks you to produce something -- a query, a rule, a summary -- give one version of exactly that, with at most two lines of notes. Do not offer variants or follow-up work they did not ask for.
+When the analyst asks you to produce something -- a query, a rule, a summary -- give one version of exactly that, with at most two lines of notes. Do not offer variants or further work they did not ask for.
+
+{followups}
 
 Verdicts. For each indicator the analyst asks about, your reply opens with one line in exactly this form:
 
@@ -1118,9 +1120,11 @@ def age_rule(max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS,
 
 def default_system_prompt(max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS,
                           closed_max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED,
-                          closed_sources=()):
-    """DEFAULT_SYSTEM_PROMPT with the verdict scale's age limits filled in."""
-    return DEFAULT_SYSTEM_PROMPT.replace(
+                          closed_sources=(), followups=True):
+    """DEFAULT_SYSTEM_PROMPT with the age limits filled in, with or without follow-ups."""
+    prompt = DEFAULT_SYSTEM_PROMPT.replace(
+        '{followups}\n\n', f'{FOLLOWUP_RULE}\n\n' if followups else '')
+    return prompt.replace(
         '{age_rule}', age_rule(max_age_days, closed_max_age_days, closed_sources))
 
 
@@ -1157,6 +1161,119 @@ def extract_verdicts(text):
     """[(indicator, label)] for the verdict lines in a reply, in order."""
     return [(indicator.strip(_STRIP), label)
             for indicator, label in _VERDICT_LINE_RE.findall(text or '')]
+
+
+# --- Follow-up lookups and hunt queries ---------------------------------------
+#
+# Two things the analyst can do next that the model cannot do itself. A follow-up
+# is a bot command the analyst runs in the thread: a source the model did not
+# reach inside its budget, or a module it is not allowed to call. The model says
+# which and why; code checks the module and the query and writes the command. A
+# hunt is a search in the analyst's own environment, given on request.
+
+FOLLOWUP_RULE = """Follow-ups. After an answer about an indicator you may end with up to three lines, each in exactly this form:
+
+Follow-up: <module> <query> -- what it would add, given this evidence, in one clause.
+
+These are lookups for the analyst to run; you do not run them and you do not ask about them. <module> is a lookup tool you were given and did not call for that indicator, or a module on the "Follow-up modules" list, when there is one below. <query> is an approved indicator; for a module on that list it may instead be a name the evidence gave you, such as a malware family or a threat actor. Suggest one only when something in the evidence gives a specific reason for it, and do not pad: an answer with no such reason has no Follow-up line."""
+
+MAX_FOLLOWUPS = 3
+_FOLLOWUP_ANY_RE = re.compile(r'(?m)^[ \t]*(?:[-*][ \t]+)?\**Follow-up:.*$\n?')
+_FOLLOWUP_LINE_RE = re.compile(
+    r'^[ \t]*(?:[-*][ \t]+)?\**Follow-up:\**[ \t]+(\S+)[ \t]+(.+?)[ \t]+(?:--|—|–)[ \t]+(.+?)[ \t]*$')
+# A query that is not an indicator: a malware family, an actor, a product.
+_FOLLOWUP_NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._-]{1,59}')
+_FOLLOWUP_REASON_CHARS = 200
+
+
+def split_followups(text):
+    """(the reply without its Follow-up lines, [(module, query, reason)]).
+
+    Every line that starts as a follow-up is taken out, well-formed or not: a
+    suggestion the bot has not checked is never shown as the model wrote it.
+    """
+    wanted = []
+    for found in _FOLLOWUP_ANY_RE.finditer(text or ''):
+        match = _FOLLOWUP_LINE_RE.match(found.group(0).rstrip('\n'))
+        if match:
+            module, query, reason = match.groups()
+            wanted.append((module.strip('`@*_').lower(), query.strip('`*_ '), reason))
+    return _FOLLOWUP_ANY_RE.sub('', text or '').rstrip(), wanted
+
+
+def normalise_names(value, name):
+    """A list of names from the config, lower-cased. Raises ValueError."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        raise ValueError(f'AI {name} must be a list of names')
+    return sorted({item.lower() for item in value})
+
+
+# The verdicts under which a search of one's own environment is worth offering.
+HUNT_VERDICTS = ('MALICIOUS', 'SUSPICIOUS')
+# The second word of a hunt request must be one of these (or one the operator
+# added), so "hunt for more on this" stays a question to the analyst.
+DEFAULT_HUNT_LANGUAGES = (
+    'aql', 'cql', 'dql', 'elastic', 'eql', 'esql', 'kql', 'logscale', 'lucene', 'opensearch',
+    'osquery', 's1ql', 'sigma', 'spl', 'splunk', 'sql', 'udm', 'xql', 'yara-l')
+# An indicator with one of these in it could end a string in a query and start
+# something else. A pivot the analyst approved comes from tool output.
+_HUNT_UNSAFE = frozenset('"\'`\\|;\n\r')
+
+HUNT_PROMPT = """You write search queries for a security analyst to run in their own environment. Write one example search in the query language the analyst calls "{language}" that finds activity involving the indicators listed below: connections, DNS lookups, web requests, file or process events, whichever fit the type of each indicator.
+
+Rules:
+1. Reply with the queries in code blocks, one per indicator type, and nothing before them.
+2. After them, one line that starts "Assumes:" and names every table, index and field you used. You cannot see the analyst's schema, so these are assumptions.
+3. Use the indicators exactly as listed. Add no others.
+4. If you do not know this query language, say so in one line and write no query. Do not guess a syntax.
+5. No verdict, no advice, no variants."""
+
+HUNT_CAVEAT = ('Example only. The AI cannot see your schema: check the table and field names '
+               'before you read an empty result as "not seen here".')
+
+
+def normalise_hunt_templates(value):
+    """AI.hunt_templates as {language: {indicator type: query}}. Raises ValueError."""
+    if not value:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError('AI hunt_templates must map a query language to its templates')
+    out = {}
+    for language, templates in value.items():
+        if not isinstance(language, str) or not isinstance(templates, dict):
+            raise ValueError('AI hunt_templates must map a query language to its templates')
+        for itype, query in templates.items():
+            if itype not in cmdutils.TYPES:
+                raise ValueError(f'AI hunt_templates: {itype!r} is not an indicator type '
+                                 f'({", ".join(cmdutils.TYPES)})')
+            if not isinstance(query, str) or '{indicator}' not in query:
+                raise ValueError(f'AI hunt_templates: the {language} template for {itype} '
+                                 'must be a query with {indicator} in it')
+        out[language.lower()] = dict(templates)
+    return out
+
+
+def hunt_request(text, bind, languages):
+    """The query language of a hunt request; '' for a bare `hunt`; None for any other message.
+
+    `hunt <language>` and nothing after it but indicators. Anything else is
+    prose, and goes to the analyst as a question.
+    """
+    words = _strip_bind(text, bind).split()
+    if words and words[0] in _MODES:
+        words = words[1:]
+    if not words or words[0] != 'hunt':
+        return None
+    if len(words) == 1:
+        return ''
+    language = words[1].strip(_STRIP)
+    if language not in languages:
+        return None
+    if not all(extract_indicators(word) for word in words[2:]):
+        return None
+    return language
 
 
 # Added to the system prompt on a turn where the lookup plan ran. Without it the
@@ -1334,10 +1451,23 @@ class AIAnalyst(object):
             self.config.get('verdict_max_age_days_closed'),
             DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED, 'verdict_max_age_days_closed')
         self.closed_sources = normalise_closed_sources(self.config.get('closed_sources'))
+        # Follow-up lookups: whether the model is asked for them, and which
+        # modules it cannot call itself may still be suggested to the analyst.
+        self.followups = self.config.get('followups', True) is not False
+        self.followup_modules = normalise_names(
+            self.config.get('followup_modules'), 'followup_modules')
+        # Hunt queries: the offer under a flagged verdict, the operator's own
+        # templates, and the words that count as a query language.
+        self.hunt_offer = self.config.get('hunt_offer', True) is not False
+        self.hunt_templates = normalise_hunt_templates(self.config.get('hunt_templates'))
+        self.hunt_languages = sorted(
+            set(DEFAULT_HUNT_LANGUAGES) | set(self.hunt_templates)
+            | set(normalise_names(self.config.get('hunt_languages'), 'hunt_languages')))
         # An operator's own prompt is used as written: the age limits are part
         # of the built-in verdict scale, which that prompt replaces.
         self.system_prompt = self.config.get('system_prompt') or default_system_prompt(
-            self.verdict_max_age_days, self.verdict_max_age_days_closed, self.closed_sources)
+            self.verdict_max_age_days, self.verdict_max_age_days_closed, self.closed_sources,
+            self.followups)
         # The lookups every indicator of a type gets, run by the bot before the
         # model is asked anything. Which sources a verdict rests on is then the
         # operator's choice, the same on every ask, instead of the model's.
@@ -1558,6 +1688,155 @@ class AIAnalyst(object):
                 lines.append(f'- {value} ({itype})')
         return '\n'.join(lines)
 
+    def _followup_extras(self, ctx):
+        """The modules the model cannot call but may suggest, for this user and channel."""
+        registry = self._get_registry() or {}
+        return {name: registry[name] or {} for name in self.followup_modules
+                if name in registry and name not in self.blocked_modules
+                and self.is_allowed(ctx['userid'], name, ctx['chaninfo'])}
+
+    def _followup_note(self, ctx):
+        """The "Follow-up modules" list of the system prompt, or '' when there is none."""
+        extras = self._followup_extras(ctx) if self.followups else {}
+        if not extras:
+            return ''
+        lines = ['Follow-up modules (you cannot call these; you may only name them in a '
+                 'Follow-up line):']
+        for name in sorted(extras):
+            desc = ((extras[name].get('help') or {}).get('DEFAULT') or {}).get('desc')
+            lines.append(f"- {name}: {' '.join(str(desc or 'No help available.').split())[:200]}")
+        return '\n'.join(lines)
+
+    def _go_deeper(self, text, state, ctx, sources):
+        """(the reply without its Follow-up lines, the "Go deeper" block or '').
+
+        The model names a module and a query; nothing else of the command is
+        its text. A suggestion is dropped unless the module is one this user
+        can run here, the query is an indicator the analyst approved (or, for
+        an operator-listed module, a plain name), the module takes that type,
+        and the lookup has not already run this turn.
+        """
+        clean, wanted = split_followups(text)
+        if not wanted:
+            return text, ''
+        tools = self._registry()
+        extras = self._followup_extras(ctx)
+        ran = {(name, value) for name, query, _status in sources
+               for value in (extract_indicators(str(query)) or (str(query),))}
+        lines, seen = [], set()
+        for module, query, reason in wanted[:10]:
+            is_tool = bool((tools.get(module) or {}).get('aitool')) and self.is_allowed(
+                ctx['userid'], module, ctx['chaninfo'])
+            entry = tools[module] if is_tool else extras.get(module)
+            found = extract_indicators(query)
+            value, why = query, None
+            if entry is None:
+                why = 'not a module to suggest'
+            elif len(found) == 1 and len(query.split()) == 1:
+                value, itype = next(iter(found.items()))
+                if value not in state.authorized:
+                    why = 'indicator not approved'
+                elif not cmdutils.accepts(entry, itype):
+                    why = 'module does not take this type'
+                elif is_tool and (module, value) in ran:
+                    why = 'already queried this turn'
+            elif (is_tool or found or not _FOLLOWUP_NAME_RE.fullmatch(query)
+                  or not cmdutils.accepts(entry, None)):
+                why = 'query is not an approved indicator'
+            binds = [bind for bind in ((entry or {}).get('binds') or ())
+                     if isinstance(bind, str) and bind and '`' not in bind]
+            if not why and not binds:
+                why = 'module has no command'
+            if why or (module, value) in seen:
+                log.info('ai: follow-up dropped (%s) module=%r query=%r thread=%s',
+                         why or 'repeated', module, query, ctx['rootid'])
+                continue
+            seen.add((module, value))
+            log.info('ai: follow-up module=%s query=%r thread=%s', module, value, ctx['rootid'])
+            reason = ' '.join(reason.replace('`', '').split())[:_FOLLOWUP_REASON_CHARS]
+            lines.append(f'- `{binds[0]} {value}`: {highlight_indicators(reason)}')
+            if len(lines) == MAX_FOLLOWUPS:
+                break
+        if not clean:
+            # The model wrote nothing but follow-ups: an empty answer helps nobody.
+            clean = 'I have no answer for this one.'
+        if not lines:
+            return clean, ''
+        return clean, '\n\n**Go deeper** (lookups you can run yourself):\n' + '\n'.join(lines)
+
+    def _hunt_offer(self, text):
+        """The line that offers a hunt query, under a verdict that warrants one."""
+        if not self.hunt_offer or not any(
+                label in HUNT_VERDICTS for _indicator, label in extract_verdicts(text)):
+            return ''
+        example = sorted(self.hunt_templates)[0] if self.hunt_templates else 'kql'
+        return (f'\n\n_For an example search for this in your own environment, reply '
+                f'`{self.bind} hunt {example}` (or name another query language)._')
+
+    def _flagged(self, state):
+        """The approved indicators whose latest verdict in the thread warrants a hunt."""
+        labels = {}
+        for turn in state.history:
+            if turn['role'] != 'assistant':
+                continue
+            for indicator, label in extract_verdicts(turn['content']):
+                for value in extract_indicators(indicator):
+                    labels[value] = label
+        return {value: state.authorized[value] for value, label in labels.items()
+                if label in HUNT_VERDICTS and value in state.authorized}
+
+    async def _hunt(self, ctx, state, message, language):
+        """Answer `hunt <language>`: the operator's template where there is one, else the model."""
+        if not language:
+            await self._post_text(
+                ctx, f'Name a query language, for example `{self.bind} hunt kql`. '
+                     f'I know: {", ".join(self.hunt_languages)}.', 0)
+            return
+        targets = extract_indicators(message) or self._flagged(state)
+        if not targets:
+            await self._post_text(
+                ctx, 'There is nothing to hunt for yet: no indicator in this thread has a '
+                     '`MALICIOUS` or `SUSPICIOUS` verdict. Name one after the query language, '
+                     f'for example `{self.bind} hunt {language} 203.0.113.7`.', 0)
+            return
+        templates = self.hunt_templates.get(language) or {}
+        parts, rest, unsafe = [], [], []
+        for value, itype in sorted(targets.items()):
+            if _HUNT_UNSAFE & set(value):
+                unsafe.append(value)
+            elif itype in templates:
+                query = templates[itype].replace('{indicator}', value).replace('```', '')
+                parts.append(f"**Hunt for `{value}`** ({language}, from this bot's own "
+                             f'templates):\n```\n{query}\n```')
+            else:
+                rest.append((value, itype))
+        if rest:
+            names = ', '.join(f'`{value}`' for value, _itype in rest)
+            listing = '\n'.join(f'- {value} ({itype})' for value, itype in rest)
+            system = HUNT_PROMPT.replace('{language}', language)
+            try:
+                reply = await self._chat(
+                    [{'role': 'system', 'content': f'{system}\n\nIndicators:\n{listing}'},
+                     {'role': 'user', 'content': message}], [])
+            except Exception:
+                log.exception('ai: LLM call failed')
+                parts.append(f'I could not reach the AI backend, so I have no example query '
+                             f'for {names}.')
+            else:
+                content = (reply.get('content') or reply.get('reasoning') or '').strip()
+                if not content or _looks_like_leaked_tool_call(content):
+                    parts.append(f'I have no example query for {names}.')
+                else:
+                    parts.append(f'**Example hunt** ({language}) for {names}:\n'
+                                 f'{highlight_indicators(content)}\n\n_{HUNT_CAVEAT}_')
+        for value in unsafe:
+            shown = ''.join(ch for ch in value if ch not in '`\n\r')
+            parts.append(f'_Left out: `{shown}` has a character in it that is not safe to '
+                         f'put into a query._')
+        log.info('ai: hunt language=%s indicators=%d templated=%d thread=%s',
+                 language, len(targets), len(targets) - len(rest) - len(unsafe), ctx['rootid'])
+        await self._post_text(ctx, '\n\n'.join(parts), 0)
+
     async def _chat(self, messages, tools):
         """Run the (synchronous) LLM client off the event loop."""
         loop = asyncio.get_running_loop()
@@ -1590,6 +1869,12 @@ class AIAnalyst(object):
         # _authorization_context()'s docstring for why.
         pending_before = dict(state.pending)
         apply_user_message(state, message, self.bind)
+
+        # A hunt request is answered on its own: no lookups, no verdict.
+        hunt = hunt_request(message, self.bind, self.hunt_languages)
+        if hunt is not None:
+            await self._hunt(ctx, state, message, hunt)
+            return
 
         # Exposure: only modules the operator allows AND that accept an indicator
         # type actually in play. No indicators anywhere in the case -> no tools, and
@@ -1624,6 +1909,9 @@ class AIAnalyst(object):
         system_prompt = f'{system_prompt}\n\n{today_note()}'
         if plan_messages:
             system_prompt = f'{system_prompt}\n\n{PLAN_NOTE}'
+        followup_note = self._followup_note(ctx)
+        if followup_note:
+            system_prompt = f'{system_prompt}\n\n{followup_note}'
         if not tools:
             system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]
@@ -1779,7 +2067,11 @@ class AIAnalyst(object):
         for indicator, label in extract_verdicts(text):
             log.info('ai: verdict indicator=%r label=%s thread=%s',
                      indicator, label, ctx['rootid'])
-        text = highlight_indicators(text)
+        # What the analyst can do next goes above the footers: the lookups the
+        # model suggests, checked here, and the offer of a hunt query.
+        offer = self._hunt_offer(text)
+        text, deeper = self._go_deeper(text, state, ctx, sources)
+        text = f'{highlight_indicators(text)}{deeper}{offer}'
         body = text
         if sources:
             # Each indicator once, in a code span like those in the answer, with the

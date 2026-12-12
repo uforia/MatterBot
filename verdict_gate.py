@@ -799,6 +799,14 @@ def ask(client_args, case, run, system_prompt):
     return 'ERROR the model kept calling tools'
 
 
+def would_show(case, module, query):
+    """Whether the bot would show this follow-up: the checks of AIAnalyst._go_deeper()."""
+    entry = REGISTRY.get(module)
+    return any(entry and query == part['ioc'] and part['type'] in entry['accepts']
+               and module not in {name for name, _text in part['results']}
+               for part in parts_of(case))
+
+
 def first_line(text):
     for line in text.splitlines():
         if line.strip():
@@ -856,6 +864,18 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
         due = sum(expected(case).replace(NO_VERDICT, '').strip(' /') != ''
                   for case, _run in jobs)
         print(f'  => reply opens with a verdict line: {formatted}/{due} asks that call for one')
+        written = shown = with_any = answered = 0
+        for (case, _run), text in zip(jobs, replies):
+            if text.startswith('ERROR'):
+                continue
+            found = ai_analyst.split_followups(text)[1]
+            answered += 1
+            with_any += bool(found)
+            written += len(found)
+            shown += sum(would_show(case, module, query) for module, query, _reason in found)
+        print(f'  => follow-up lines: {written} written in {with_any}/{answered} replies; '
+              f'{shown} would be shown (a module of this gate, for an indicator of the '
+              f'case, that had not been queried)')
     else:
         print('  => labels sorted by keyword from the first line: read --show before '
               'trusting them')

@@ -85,6 +85,26 @@ AI:
   bind: "@ai"          # The mention that starts a case. Coexists with @ioc and friends.
   evidence: "compact"  # "compact": narrative + a one-line sources footer.
                        # "full": narrative, then the raw module tables as follow-up posts.
+  # What the analyst can do next. Under an answer the AI may list up to three
+  # follow-up lookups for the analyst to run: its own lookup modules that it did
+  # not reach this turn, plus the modules named in followup_modules, which it
+  # cannot call itself (for example ["ransomlook", "dnstwister"]). The bot checks
+  # every suggestion and writes the command; an unknown module, an indicator the
+  # analyst did not approve or a module the user may not run here is dropped.
+  followups: True
+  followup_modules: []
+  # Under a MALICIOUS or SUSPICIOUS verdict the bot offers a search for the
+  # analyst's own environment: "@ai hunt kql". With a template for that language
+  # and indicator type the bot fills it in; without one the AI writes an example,
+  # marked as such, because it cannot see your schema. {indicator} is replaced.
+  #   hunt_templates:
+  #     kql:
+  #       ip: 'DeviceNetworkEvents | where RemoteIP == "{indicator}"'
+  #       domain: 'DeviceNetworkEvents | where RemoteUrl has "{indicator}"'
+  # hunt_languages adds names to the query languages the bot recognises.
+  hunt_offer: True
+  hunt_templates: {}
+  hunt_languages: []
                        # An analyst overrides this per-thread with `@ai full` / `@ai brief`.
   # Which modules the AI may use. A module must BOTH be decorated with
   # @cmdutils.aitool on its process() (the developer saying "this is safe to
