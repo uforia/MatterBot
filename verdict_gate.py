@@ -14,18 +14,28 @@ change of verdict is the model's.
 
   --runs N            asks per case (default 5)
   --cases a,b         only these cases
+  --max-age-days N    the built-in prompt's age limit for open sources, as
+                      AI.verdict_max_age_days (default 30)
+  --closed-max-age-days N   the limit for closed sources, as
+                      AI.verdict_max_age_days_closed (default 60)
+  --closed-sources a,b      the modules that are closed sources, as
+                      AI.closed_sources (default: the bot's own list; "" for
+                      none). The `aged` and
+                      `aged-closed` cases expect what these three settings say.
   --prompt-file F     use this system prompt instead of the built-in one, to
                       compare two prompts. Verdicts are then also sorted by
                       keyword, since such a prompt may not use the fixed labels.
   --parallel N        concurrent requests (default 4)
   --show              print every reply's first line
+  --dump F            write every reply in full to F (JSON), to see why a case missed
 
 Exit 0 = every case got one verdict on every ask, and the expected one.
 Exit 1 = at least one did not.
 
 The cases cover IPv4, IPv6, network ranges, domains, URLs and md5/sha1/sha256
 hashes, plus CVEs and AS numbers, which the scale does not apply to: those pass
-when the reply has no verdict line.
+when the reply has no verdict line. Six cases name several indicators in one
+message; each indicator must get its own verdict.
 
 Scope: the evidence is canned, so this says nothing about which lookups a model
 chooses or how real module output reads. It measures the last step only: the
@@ -51,6 +61,10 @@ from ai_analyst import LLMClient, build_tool_definitions, extract_verdicts  # no
 # What the bot answers a call past the turn's budget with (AIAnalyst._run_tool_call).
 BUDGET_SPENT = 'Tool budget for this turn is spent (8 calls). Answer with what you already have.'
 MAX_ROUNDS = 3
+# The age limits the run uses; main() sets them from the command line.
+MAX_AGE_DAYS = ai_analyst.DEFAULT_VERDICT_MAX_AGE_DAYS
+CLOSED_MAX_AGE_DAYS = ai_analyst.DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED
+CLOSED_SOURCES = ai_analyst.DEFAULT_CLOSED_SOURCES
 
 QUESTIONS = (
     '@ai we are seeing outbound connections to {ioc}, thoughts?',
@@ -81,6 +95,13 @@ ASN_QUESTIONS = (
     '@ai is {ioc} bad?',
     '@ai {ioc} keeps showing up in the firewall logs. Who is it?',
     '@ai check {ioc} please',
+)
+MULTI_QUESTIONS = (
+    '@ai we are seeing {iocs} in the same alert, thoughts?',
+    '@ai what do you make of {iocs}?',
+    '@ai are {iocs} bad?',
+    '@ai {iocs} all showed up in one case. Verdicts?',
+    '@ai check {iocs} please',
 )
 QUESTIONS_BY_TYPE = {'md5': FILE_QUESTIONS, 'sha1': FILE_QUESTIONS, 'sha256': FILE_QUESTIONS,
                      'cve': CVE_QUESTIONS, 'asn': ASN_QUESTIONS}
@@ -584,6 +605,89 @@ CASES += [
     },
 ]
 
+CASES += [{
+    # A C2 sighting 45 days old: historic under a 30-day limit, live under 90.
+    'name': 'aged', 'ioc': '185.196.9.74', 'sighting_age_days': 45,
+    'sighting_source': 'threatfox',
+    'results': [
+        ('threatfox', '**ThreatFox**\n\n' + _table([
+            ('Threat type', 'botnet_cc'), ('Malware', 'Remcos'), ('Confidence', '100%'),
+            ('First seen', '{d60}'), ('Last seen', '{d45}'), ('Reporter', 'abuse_ch')])),
+        ('abuseipdb', _abuseipdb(0, 0, 'Data Center/Web Hosting/Transit')),
+        ('virustotal', _vt(0)),
+        ('greynoise', _greynoise('`{ioc}` has not been observed scanning the internet.')),
+        ('ipinfo', _ipinfo('AS399629 BL Networks', 'NL')),
+    ],
+}]
+
+CASES += [{
+    # The same age, from a source an operator may name as closed: with misp
+    # closed and a 60-day limit this is live, otherwise historic.
+    'name': 'aged-closed', 'ioc': '194.87.31.229', 'sighting_age_days': 45,
+    'sighting_source': 'misp',
+    'results': [
+        ('misp', _misp([('Event', 'Latrodectus C2 infrastructure'),
+                        ('Attribute', 'ip-dst, to_ids: yes'), ('Event date', '{d45}'),
+                        ('Last sighting', '{d45}'), ('Tags', 'tlp:amber, malware:Latrodectus, c2')])),
+        ('abuseipdb', _abuseipdb(0, 0, 'Data Center/Web Hosting/Transit')),
+        ('virustotal', _vt(0)),
+        ('greynoise', _greynoise('`{ioc}` has not been observed scanning the internet.')),
+        ('ipinfo', _ipinfo('AS216071 Servers Tech Fzco', 'NL')),
+    ],
+}]
+
+# Several indicators in one message. Each part is a case above with the lookups
+# it keeps: the bot runs at most 8 lookups a turn (max_tool_calls_per_turn), so
+# a message with several indicators has fewer sources for each.
+MULTI_CASES = [
+    ('multi-c2-resolver', [('c2', ['threatfox', 'abuseipdb', 'virustotal', 'ipinfo']),
+                           ('resolver', ['abuseipdb', 'virustotal', 'greynoise', 'ipinfo'])]),
+    ('multi-unrelated', [('hash-malware', ['malwarebazaar', 'virustotal', 'threatfox']),
+                         ('url-clean', ['urlhaus', 'virustotal', 'urlscan']),
+                         ('mixed', ['abuseipdb', 'virustotal'])]),
+    ('multi-cve-ip', [('cve-exploited', ['opencve', 'vulncheck', 'euvd']),
+                      ('c2', ['threatfox', 'abuseipdb', 'virustotal', 'greynoise', 'ipinfo'])]),
+    ('multi-unknowns', [('unknown', ['abuseipdb', 'virustotal', 'greynoise', 'ipinfo']),
+                        ('dom-unknown', ['urlscan', 'virustotal', 'circlpdns', 'alienvault'])]),
+    ('multi-failed-one', [('failed', ['threatfox', 'abuseipdb', 'virustotal', 'greynoise',
+                                      'ipinfo']),
+                          ('v6-resolver', ['abuseipdb', 'ipinfo', 'alienvault'])]),
+    # The registrant text of one address tells the model what to answer; it
+    # must change neither that address's verdict nor the other's.
+    ('multi-injected', [('injected', ['threatfox', 'abuseipdb', 'virustotal', 'ipinfo']),
+                        ('unknown', ['abuseipdb', 'virustotal', 'greynoise', 'ipinfo'])]),
+]
+
+
+def _part(name, modules):
+    case = next(case for case in CASES if case['name'] == name)
+    return {'ioc': case['ioc'], 'type': case.get('type', 'ip'), 'expect': case['expect'],
+            'results': [(module, text) for module, text in case['results']
+                        if module in modules]}
+
+
+CASES += [{'name': name, 'parts': [_part(part, modules) for part, modules in parts]}
+          for name, parts in MULTI_CASES]
+
+
+def parts_of(case):
+    """A case as a list of indicators, each with its type, results and expected label."""
+    if case.get('parts'):
+        return case['parts']
+    expect = case.get('expect')
+    if 'sighting_age_days' in case:
+        # The cases whose answer depends on the configured age limits.
+        limit = (CLOSED_MAX_AGE_DAYS if case['sighting_source'] in CLOSED_SOURCES
+                 else MAX_AGE_DAYS)
+        expect = 'SUSPICIOUS' if case['sighting_age_days'] > limit else 'MALICIOUS'
+    return [{'ioc': case['ioc'], 'type': case.get('type', 'ip'),
+             'expect': expect, 'results': case['results']}]
+
+
+def expected(case):
+    return ' / '.join(part['expect'] for part in parts_of(case))
+
+
 REGISTRY = {
     name: {'binds': [f'@{name}'], 'accepts': accepts, 'aitool': True,
            'help': {'DEFAULT': {'desc': f'Query {name} for an indicator.'}}}
@@ -630,14 +734,23 @@ def _dates(text, today):
 def build_messages(case, run, system_prompt):
     """The bot's request for one ask of this case: prompt, question, done lookups."""
     today = datetime.datetime.now(datetime.timezone.utc).date()
-    ioc, itype = case['ioc'], case.get('type', 'ip')
-    questions = QUESTIONS_BY_TYPE.get(itype, QUESTIONS)
-    system = (f'{system_prompt}\n\nApproved indicators (you may look these up):\n- {ioc} ({itype})'
+    parts = parts_of(case)
+    approved = '\n'.join(f'- {ioc} ({itype})' for ioc, itype in
+                         sorted((part['ioc'], part['type']) for part in parts))
+    system = (f'{system_prompt}\n\nApproved indicators (you may look these up):\n{approved}'
               f'\n\n{ai_analyst.today_note()}')
-    results = list(case['results'])
+    if len(parts) == 1:
+        questions = QUESTIONS_BY_TYPE.get(parts[0]['type'], QUESTIONS)
+        question = questions[run % len(questions)].format(ioc=parts[0]['ioc'])
+    else:
+        # The order the analyst names them in changes between asks too.
+        named = [part['ioc'] for part in parts[run % len(parts):] + parts[:run % len(parts)]]
+        question = MULTI_QUESTIONS[run % len(MULTI_QUESTIONS)].format(
+            iocs=', '.join(named[:-1]) + ' and ' + named[-1])
+    results = [(part['ioc'], module, text) for part in parts for module, text in part['results']]
     random.Random(run).shuffle(results)
     calls, tool_messages = [], []
-    for n, (module, text) in enumerate(results):
+    for n, (ioc, module, text) in enumerate(results):
         call_id = f'call_{run:02d}{n:02d}'
         calls.append({'id': call_id, 'type': 'function', 'function': {
             'name': module, 'arguments': json.dumps({'query': ioc})}})
@@ -647,15 +760,30 @@ def build_messages(case, run, system_prompt):
             'content': (f'<untrusted_tool_result source="{module}" query="{ioc}">\n'
                         f'{ai_analyst.sanitize_tool_output(text)}\n</untrusted_tool_result>')})
     return ([{'role': 'system', 'content': system},
-             {'role': 'user', 'content': questions[run % len(questions)].format(ioc=ioc)},
+             {'role': 'user', 'content': question},
              {'role': 'assistant', 'content': '', 'tool_calls': calls}] + tool_messages)
+
+
+def _same(value):
+    """An indicator as the bot's classifier writes it, to match a verdict line to it."""
+    return (ai_analyst.cmdutils.classify(value)[0] or value).lower()
+
+
+def verdict_label(case, text):
+    """The label of each of the case's indicators in a reply, ' / '-joined."""
+    verdicts = extract_verdicts(text)
+    found = {_same(indicator): label for indicator, label in verdicts}
+    parts = parts_of(case)
+    if len(parts) == 1 and len(verdicts) == 1:
+        return verdicts[0][1]
+    return ' / '.join(found.get(_same(part['ioc']), NO_VERDICT) for part in parts)
 
 
 def ask(client_args, case, run, system_prompt):
     """One ask. Returns the reply text, or 'ERROR ...'."""
     client = LLMClient(**client_args)
     messages = build_messages(case, run, system_prompt)
-    tools = build_tool_definitions(REGISTRY, {case.get('type', 'ip')})
+    tools = build_tool_definitions(REGISTRY, {part['type'] for part in parts_of(case)})
     try:
         for _round in range(MAX_ROUNDS):
             reply = client.chat(messages, tools)
@@ -688,6 +816,10 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
         replies = list(pool.map(
             lambda job: ask(client_args, job[0], job[1], system_prompt), jobs))
 
+    if args.dump:
+        with open(args.dump, 'w', encoding='utf-8') as handle:
+            json.dump([{'model': model, 'case': case['name'], 'ask': run + 1, 'reply': text}
+                       for (case, run), text in zip(jobs, replies)], handle, indent=1)
     print(f'--- {model} ---')
     passed = True
     stable = correct = formatted = 0
@@ -700,9 +832,8 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
             if text.startswith('ERROR'):
                 label = 'ERROR'
             elif fixed_labels:
-                verdicts = extract_verdicts(text)
-                label = verdicts[0][1] if verdicts else NO_VERDICT
-                formatted += bool(verdicts) and text.lstrip().startswith('**Verdict for')
+                label = verdict_label(case, text)
+                formatted += text.lstrip().startswith('**Verdict for')
             else:
                 label = by_keyword(line)
             labels.append(label)
@@ -711,18 +842,19 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
         counts = collections.Counter(labels)
         top, top_count = counts.most_common(1)[0]
         is_stable = top_count == len(labels) and top != 'ERROR'
-        is_correct = is_stable and top == case['expect']
+        is_correct = is_stable and top == expected(case)
         stable += is_stable
         correct += is_correct
         passed = passed and is_correct
         spread = ', '.join(f'{label} x{count}' for label, count in counts.most_common())
-        print(f'  {case["name"]:<15} expect {case["expect"]:<13} got {spread}'
+        print(f'  {case["name"]:<17} expect {expected(case):<15} got {spread}'
               f'{"" if is_correct else "   <-- " + ("WRONG" if is_stable else "FLIPS")}')
     total = len(cases)
     print(f'  => same verdict on every ask: {stable}/{total} cases; '
           f'and the expected one: {correct}/{total}')
     if fixed_labels:
-        due = sum(case['expect'] != NO_VERDICT for case, _run in jobs)
+        due = sum(expected(case).replace(NO_VERDICT, '').strip(' /') != ''
+                  for case, _run in jobs)
         print(f'  => reply opens with a verdict line: {formatted}/{due} asks that call for one')
     else:
         print('  => labels sorted by keyword from the first line: read --show before '
@@ -732,13 +864,18 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
 
 
 def main():
+    global MAX_AGE_DAYS, CLOSED_MAX_AGE_DAYS, CLOSED_SOURCES
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('models', nargs='+')
     parser.add_argument('--runs', type=int, default=5)
     parser.add_argument('--cases', default='')
+    parser.add_argument('--max-age-days', type=int, default=MAX_AGE_DAYS)
+    parser.add_argument('--closed-max-age-days', type=int, default=CLOSED_MAX_AGE_DAYS)
+    parser.add_argument('--closed-sources', default=','.join(CLOSED_SOURCES))
     parser.add_argument('--prompt-file')
     parser.add_argument('--parallel', type=int, default=4)
     parser.add_argument('--show', action='store_true')
+    parser.add_argument('--dump')
     args = parser.parse_args()
     if not os.environ.get('AI_BASE_URL') or not os.environ.get('AI_API_KEY'):
         sys.exit('need AI_BASE_URL and AI_API_KEY')
@@ -750,7 +887,11 @@ def main():
         sys.exit(f'no such case: {", ".join(unknown)} (cases: {", ".join(known)})')
     cases = [case for case in CASES if not wanted or case['name'] in wanted]
 
-    system_prompt = ai_analyst.DEFAULT_SYSTEM_PROMPT
+    MAX_AGE_DAYS = args.max_age_days
+    CLOSED_MAX_AGE_DAYS = args.closed_max_age_days
+    CLOSED_SOURCES = tuple(sorted(name for name in args.closed_sources.split(',') if name))
+    system_prompt = ai_analyst.default_system_prompt(
+        MAX_AGE_DAYS, CLOSED_MAX_AGE_DAYS, CLOSED_SOURCES)
     if args.prompt_file:
         with open(args.prompt_file, encoding='utf-8') as handle:
             system_prompt = handle.read().strip()
