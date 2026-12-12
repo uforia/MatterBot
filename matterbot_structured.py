@@ -170,8 +170,8 @@ def render_card(result):
     The same data as the text, for a channel that shows cards: the post's
     message is the source and the first section's preamble (attachments are
     not searchable, the message is), and every section is one attachment. A
-    field/value section becomes the attachment's fields; a table or a list
-    stays Markdown in the attachment's text. A field value is formatted by
+    field/value section becomes the attachment's fields; several records
+    become one line each in the attachment's text. A card never holds a table. A field value is formatted by
     format_field() exactly as in the text: Mattermost renders Markdown and
     mentions in an attachment, so data keeps its code span there too.
     """
@@ -189,7 +189,7 @@ def render_card(result):
                  'short': len(str(field['value'])) <= SHORT_VALUE}
                 for record in records for field in record['fields']]
         elif records:
-            text.append(_render_records(records, response.get('render')))
+            text.append(_render_card_lines(records))
         if response.get('raw_markdown'):
             text.append(response['raw_markdown'])
         if not text and 'fields' not in attachment:
@@ -204,6 +204,13 @@ def render_card(result):
     if not attachments:
         return None
     return {'text': '\n\n'.join(head), 'attachments': attachments}
+
+
+def _render_card_lines(records):
+    """Several records in a card: one bullet a record, its fields side by side."""
+    return '\n'.join(
+        '- ' + ' · '.join(f"**{_cell_markdown(field['name'])}**: {format_field(field)}" for field in record['fields'])
+        for record in records)
 
 
 def _render_kind(records, render):

@@ -196,11 +196,22 @@ class CardTests(unittest.TestCase):
         card = self._card(_result([_field('Short', 'x' * 28), _field('Long', 'x' * 29)]))
         self.assertEqual([field['short'] for field in card['attachments'][0]['fields']], [True, False])
 
-    def test_several_records_stay_a_markdown_table_in_the_attachment(self):
-        result = _result([_field('Host', 'a.example')], [_field('Host', 'b.example')])
-        attachment = self._card(result)['attachments'][0]
-        self.assertNotIn('fields', attachment)
-        self.assertEqual(attachment['text'], '| Host |\n| :- |\n| `a.example` |\n| `b.example` |')
+    def test_several_records_are_one_line_each_and_never_a_table(self):
+        records = ([_field('Host', 'a.example'), _field('Seen', '2026-12-01')],
+                   [_field('Host', 'b.example'), _field('Seen', '2026-12-02')])
+        for render in (None, 'table', 'list'):
+            with self.subTest(render=render):
+                attachment = self._card(_result(*records, **({'render': render} if render else {})))['attachments'][0]
+                self.assertNotIn('fields', attachment)
+                self.assertEqual(attachment['text'],
+                                 '- **Host**: `a.example` · **Seen**: `2026-12-01`\n'
+                                 '- **Host**: `b.example` · **Seen**: `2026-12-02`')
+                self.assertNotIn('|', attachment['text'])
+
+    def test_hostile_data_in_a_record_line_stays_in_its_code_span(self):
+        text = self._card(_result([_field('Host', HOSTILE)], [_field('Host', 'b.example')]))['attachments'][0]['text']
+        self.assertEqual(text.count('\n'), 1)
+        self.assertNotIn('@all', ''.join(part for index, part in enumerate(text.split('`')) if index % 2 == 0))
 
     def test_every_section_is_an_attachment_with_its_heading_and_tone(self):
         result = {'source': 'Example source', 'responses': [

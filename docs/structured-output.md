@@ -84,7 +84,7 @@ read the text, which is the same either way.
 | `source` and the first section's `preamble` | the post's message, above the card |
 | each section | one attachment |
 | a section rendered as `kv` | the attachment's fields; two side by side when both values are at most 28 characters |
-| a section rendered as `table` or `list` | the same Markdown, as the attachment's text |
+| a section rendered as `table` or `list` | one line per record in the attachment's text, its fields side by side; a card never holds a table |
 | `paragraph` | the attachment's title |
 | `tone` | the colour of the left border: `danger` red, `warning` amber, `good` green; absent is Mattermost's default |
 | `uploads` | files on the post, as before |
