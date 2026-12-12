@@ -2506,6 +2506,38 @@ class FooterCodeSpanTests(unittest.IsolatedAsyncioTestCase):
                       '`other.example.com`: crtsh → ok_', _reply_post(poster)['text'])
 
 
+class VerdictScaleTests(unittest.IsolatedAsyncioTestCase):
+    def test_the_prompt_defines_every_label(self):
+        for label in ai_analyst.VERDICT_LABELS:
+            self.assertIn(f'. {label} -- ', ai_analyst.DEFAULT_SYSTEM_PROMPT)
+
+    def test_verdict_lines_are_read_from_a_reply(self):
+        text = ('**Verdict for 8.8.8.8: BENIGN** -- a public resolver.\n'
+                '- nothing flags it\n'
+                '**Verdict for `evil.example.com`: NO KNOWN BAD** -- nothing on it.')
+        self.assertEqual(ai_analyst.extract_verdicts(text),
+                         [('8.8.8.8', 'BENIGN'), ('evil.example.com', 'NO KNOWN BAD')])
+
+    def test_a_label_outside_the_scale_is_not_a_verdict(self):
+        for text in ('**Verdict for 8.8.8.8: LIKELY BENIGN** -- probably fine.',
+                     'Verdict for 8.8.8.8: BENIGN',
+                     'I would call 8.8.8.8 benign.', '', None):
+            self.assertEqual(ai_analyst.extract_verdicts(text), [], text)
+
+    async def test_a_verdict_is_logged_with_its_thread(self):
+        llm = FakeLLM([_answer('**Verdict for 8.8.8.8: BENIGN** -- a public resolver.')])
+        with self.assertLogs('MatterBot', level='INFO') as logs:
+            await _handle(_analyst(llm), '@ai what is 8.8.8.8?')
+        self.assertTrue(any("ai: verdict indicator='8.8.8.8' label=BENIGN thread=root-1" in line
+                            for line in logs.output), logs.output)
+
+    async def test_the_model_is_told_the_date(self):
+        llm = FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm), '@ai what is 8.8.8.8?')
+        self.assertIn(ai_analyst.today_note(), llm.requests[0]['messages'][0]['content'])
+        self.assertRegex(ai_analyst.today_note(), r'^Today is \d{4}-\d{2}-\d{2}\.$')
+
+
 class LookupPlanTests(unittest.IsolatedAsyncioTestCase):
     """AI.lookup_plan: the bot runs a fixed set of lookups before the model is asked."""
 
@@ -2648,3 +2680,57 @@ class LookupPlanTests(unittest.IsolatedAsyncioTestCase):
     def test_an_absent_or_empty_plan_is_no_plan(self):
         for empty in (None, {}, ''):
             self.assertEqual(ai_analyst.normalise_lookup_plan(empty), {})
+
+
+class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
+    async def _system(self, config=None):
+        llm = FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, config=config), '@ai what is 8.8.8.8?')
+        return llm.requests[0]['messages'][0]['content']
+
+    async def test_the_age_limit_is_thirty_days_unless_configured(self):
+        system = await self._system()
+        self.assertIn('too old when it is more than 30 days old.', system)
+        self.assertNotIn('{age_rule}', system)
+        self.assertIn('the limit is 60 days instead: cyberthreat, kaspersky, misp, '
+                      'reversinglabs, threatbook.', system)
+
+    async def test_no_closed_sources_means_one_limit(self):
+        # One limit, and no second one for the model to misread.
+        system = await self._system({'closed_sources': []})
+        self.assertIn('more than 30 days old.', system)
+        self.assertNotIn('60 days', system)
+
+    async def test_the_age_limit_follows_the_config(self):
+        system = await self._system({'verdict_max_age_days': 14})
+        self.assertIn('more than 14 days old.', system)
+        self.assertNotIn('30 days', system)
+
+    def test_every_default_closed_source_is_a_real_module(self):
+        import os
+        for name in ai_analyst.DEFAULT_CLOSED_SOURCES:
+            self.assertTrue(os.path.isfile(os.path.join('commands', name, 'command.py')), name)
+
+    async def test_closed_sources_get_their_own_limit(self):
+        system = await self._system({'closed_sources': ['misp', 'kaspersky']})
+        self.assertIn('more than 30 days old.', system)
+        self.assertIn('the limit is 60 days instead: kaspersky, misp.', system)
+
+    async def test_the_closed_limit_follows_the_config(self):
+        system = await self._system({'closed_sources': ['misp'],
+                                     'verdict_max_age_days_closed': 120})
+        self.assertIn('the limit is 120 days instead: misp.', system)
+
+    async def test_an_operators_own_prompt_is_used_as_written(self):
+        system = await self._system({'system_prompt': 'Mine, with {age_rule} in it.',
+                                     'verdict_max_age_days': 7})
+        self.assertTrue(system.startswith('Mine, with {age_rule} in it.'))
+
+    def test_bad_age_settings_are_rejected_at_startup(self):
+        for key in ('verdict_max_age_days', 'verdict_max_age_days_closed'):
+            for bad in (0, -5, '30', 2.5, True):
+                with self.assertRaises(ValueError, msg=f'{key}={bad!r}'):
+                    _analyst(FakeLLM([]), config={key: bad})
+        for bad in ('misp', {'misp': 60}, [1], ['']):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                _analyst(FakeLLM([]), config={'closed_sources': bad})

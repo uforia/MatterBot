@@ -1052,9 +1052,29 @@ DEFAULT_SYSTEM_PROMPT = """You are a threat-intelligence analyst working alongsi
 
 You have lookup tools backed by threat-intel sources. Use them to investigate the indicators the analyst brings you, then answer in an analyst's voice: what the evidence says, what it means, and what you would do next.
 
-Write a chat reply to a busy colleague, not a report. Start with a one-line verdict. Then at most five short bullets with only the evidence that matters for that verdict, and one line on what to do next. Aim for about 150 words. No headings, no section per source, no repeating every field a tool returned, no caveats that do not change the conclusion. A source footer is added for you, so do not list the sources you queried. Propose at most one pivot, in one line.
+Write a chat reply to a busy colleague, not a report. When the analyst asks about an indicator, start with its verdict line (see Verdicts below). Then at most five short bullets with only the evidence that matters for that verdict, and one line on what to do next. Aim for about 150 words. No headings, no section per source, no repeating every field a tool returned, no caveats that do not change the conclusion. A source footer is added for you, so do not list the sources you queried. Propose at most one pivot, in one line.
 
 When the analyst asks you to produce something -- a query, a rule, a summary -- give one version of exactly that, with at most two lines of notes. Do not offer variants or follow-up work they did not ask for.
+
+Verdicts. For each indicator the analyst asks about, your reply opens with one line in exactly this form:
+
+**Verdict for <indicator>: LABEL** -- the deciding evidence, in one clause.
+
+Write the indicator in full, as the analyst gave it: never shortened, however long it is. Several indicators get one such line each, before anything else.
+
+LABEL is one of the five below, in capitals, with nothing added to it. Go down the list and use the first that fits:
+
+1. MALICIOUS -- a source ties this exact indicator to malware, command and control, phishing or a named campaign, unless it is an IP address, domain or URL and that sighting is too old (see Age below; a file hash does not age); or three or more independent sources flag it as malicious.
+2. INCONCLUSIVE -- no source flags it, and fewer than two sources returned data on the indicator. A source with no record of it has returned no data.
+3. SUSPICIOUS -- one or two sources flag it; or it has abuse reports with nothing tying it to malware or a campaign; or its only tie to malware is too old (the clause says "historic").
+4. BENIGN -- no source flags it, and a source names the specific well-known service or product it belongs to (a public DNS resolver, a CDN, a large provider's own service, a signed operating-system file). An ISP, a hosting company or a network name alone is not that.
+5. NO KNOWN BAD -- sources returned data, none flags it, and nothing identifies what it is.
+
+Age. {age_rule}
+
+One exception: an IP address or hostname that many unrelated parties share (a CDN, a cloud provider, a public resolver, a file-sharing or code-hosting site) and that a source ties to malware is SUSPICIOUS, and the clause says it is shared. A full URL or a file hash is never shared in this sense.
+
+Use no other label and do not soften one ("likely", "probably"): doubt goes in the clause. If you gave a verdict on an indicator earlier in the thread, keep it unless new evidence changes it, and then say what changed. A reply that is not about an indicator has no verdict line. Neither does one about a CVE or an AS number: those are not good or bad in themselves, so say what it is and what matters about it.
 
 Rules you must follow:
 
@@ -1065,6 +1085,79 @@ Rules you must follow:
 3. Say what you do not know. If the evidence is thin or the sources disagree, say so. Never invent a verdict, a source, or an indicator.
 
 4. If a tool fails, report it plainly and reason from what you do have."""
+
+# The labels DEFAULT_SYSTEM_PROMPT defines. Free prose let one set of evidence
+# read "suspicious" on one ask and "likely benign" on the next.
+VERDICT_LABELS = ('MALICIOUS', 'INCONCLUSIVE', 'SUSPICIOUS', 'BENIGN', 'NO KNOWN BAD')
+_VERDICT_LINE_RE = re.compile(
+    r'(?m)^\*\*Verdict for (.{1,300}?): (%s)\*\*' % '|'.join(VERDICT_LABELS))
+
+
+# How old a sighting of an IP address, domain or URL may be and still make it
+# MALICIOUS: infrastructure changes hands. Open sources (community feeds) are
+# trusted for a shorter time than closed ones (commercial or private intel).
+DEFAULT_VERDICT_MAX_AGE_DAYS = 30
+DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED = 60
+# The modules that are closed sources unless the config says otherwise:
+# commercial feeds and private sharing communities.
+DEFAULT_CLOSED_SOURCES = ('cyberthreat', 'kaspersky', 'misp', 'reversinglabs', 'threatbook')
+
+
+def age_rule(max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS,
+             closed_max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED, closed_sources=()):
+    """The "Age" sentence of the verdict scale, for these limits."""
+    rule = (f'A sighting of an IP address, domain or URL is too old when it is more than '
+            f'{max_age_days} days old.')
+    if closed_sources and closed_max_age_days != max_age_days:
+        names = ', '.join(closed_sources)
+        rule += (f' For a sighting from one of these sources the limit is {closed_max_age_days} '
+                 f'days instead: {names}. A sighting inside its own limit is not too old, '
+                 f'whatever the other sources say.')
+    return rule
+
+
+def default_system_prompt(max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS,
+                          closed_max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED,
+                          closed_sources=()):
+    """DEFAULT_SYSTEM_PROMPT with the verdict scale's age limits filled in."""
+    return DEFAULT_SYSTEM_PROMPT.replace(
+        '{age_rule}', age_rule(max_age_days, closed_max_age_days, closed_sources))
+
+
+def normalise_max_age_days(value, default, name='verdict_max_age_days'):
+    """An age limit from the config as a positive whole number of days. Raises ValueError."""
+    if value is None or value == '':
+        return default
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f'AI {name} must be a whole number of days, 1 or more')
+    return value
+
+
+def normalise_closed_sources(value):
+    """AI.closed_sources as a list of module names. Raises ValueError.
+
+    Absent means the built-in list; an empty list means no source is closed.
+    """
+    if value is None:
+        return list(DEFAULT_CLOSED_SOURCES)
+    if value == []:
+        return []
+    if not isinstance(value, list) or not all(
+            isinstance(name, str) and name for name in value):
+        raise ValueError('AI closed_sources must be a list of module names')
+    return sorted(set(value))
+
+
+def today_note():
+    """The date line of the system prompt. Read per turn: the bot runs for months."""
+    return f"Today is {time.strftime('%Y-%m-%d', time.gmtime())}."
+
+
+def extract_verdicts(text):
+    """[(indicator, label)] for the verdict lines in a reply, in order."""
+    return [(indicator.strip(_STRIP), label)
+            for indicator, label in _VERDICT_LINE_RE.findall(text or '')]
+
 
 # Added to the system prompt on a turn where the lookup plan ran. Without it the
 # model repeats the lookups it finds already answered, and spends the turn's
@@ -1235,7 +1328,16 @@ class AIAnalyst(object):
         self.max_iterations = int(self.config.get('max_iterations', 6))
         self.max_history_turns = int(self.config.get('max_history_turns', 20))
         self.max_evidence_chars = int(self.config.get('max_evidence_chars', 4000))
-        self.system_prompt = self.config.get('system_prompt') or DEFAULT_SYSTEM_PROMPT
+        self.verdict_max_age_days = normalise_max_age_days(
+            self.config.get('verdict_max_age_days'), DEFAULT_VERDICT_MAX_AGE_DAYS)
+        self.verdict_max_age_days_closed = normalise_max_age_days(
+            self.config.get('verdict_max_age_days_closed'),
+            DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED, 'verdict_max_age_days_closed')
+        self.closed_sources = normalise_closed_sources(self.config.get('closed_sources'))
+        # An operator's own prompt is used as written: the age limits are part
+        # of the built-in verdict scale, which that prompt replaces.
+        self.system_prompt = self.config.get('system_prompt') or default_system_prompt(
+            self.verdict_max_age_days, self.verdict_max_age_days_closed, self.closed_sources)
         # The lookups every indicator of a type gets, run by the bot before the
         # model is asked anything. Which sources a verdict rests on is then the
         # operator's choice, the same on every ask, instead of the model's.
@@ -1517,6 +1619,9 @@ class AIAnalyst(object):
         context = self._authorization_context(state, pending_before)
         if context:
             system_prompt = f'{system_prompt}\n\n{context}'
+        # The verdict scale counts a sighting's age; without the date the model
+        # has nothing to count from.
+        system_prompt = f'{system_prompt}\n\n{today_note()}'
         if plan_messages:
             system_prompt = f'{system_prompt}\n\n{PLAN_NOTE}'
         if not tools:
@@ -1669,6 +1774,11 @@ class AIAnalyst(object):
 
     async def _post_answer(self, ctx, text, sources, evidence, state, calls_this_turn):
         """Narrative first, then (in `full` mode) the raw tables as tagged evidence."""
+        # One line per verdict, so two asks about one indicator can be compared
+        # from the log. The indicator is the model's text: %r keeps it on one line.
+        for indicator, label in extract_verdicts(text):
+            log.info('ai: verdict indicator=%r label=%s thread=%s',
+                     indicator, label, ctx['rootid'])
         text = highlight_indicators(text)
         body = text
         if sources:

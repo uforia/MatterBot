@@ -156,6 +156,45 @@ MatterBot ships with these modules opted in: `abuseipdb`, `alienvault`, `apivoid
 or limited quota: `blocked_modules` is how you withhold one, as the example above
 does with `threatbook`.
 
+## Verdicts
+
+An answer about an indicator opens with a verdict line, one per indicator:
+
+> **Verdict for `203.0.113.7`: SUSPICIOUS** -- abuse reports, nothing tying it to malware.
+
+The label is one of five, and the built-in prompt tells the model to take the
+first that fits:
+
+| Label | When |
+|---|---|
+| `MALICIOUS` | A source ties this exact indicator to malware, command and control, phishing or a named campaign, unless it is an IP address, domain or URL and that sighting is too old (a file hash does not age); or three or more independent sources flag it. |
+| `INCONCLUSIVE` | No source flags it, and fewer than two sources returned data. A source with no record of the indicator counts as no data. |
+| `SUSPICIOUS` | One or two sources flag it; abuse reports with no tie to malware or a campaign; its only tie to malware is too old; or a malware tie on an IP address or hostname that many unrelated parties share (a CDN, a cloud provider, a public resolver, a file-sharing or code-hosting site). A full URL or a file hash is never "shared". |
+| `BENIGN` | No source flags it, and a source names the specific well-known service or product it belongs to (a public DNS resolver, a CDN, a signed operating-system file). An ISP, a hosting company or a network name alone does not count. |
+| `NO KNOWN BAD` | Sources returned data, none flags it, and nothing identifies what it is. |
+
+"Too old" is set in the `AI:` block. A sighting of an address, a domain or a URL
+counts for 30 days when it comes from an open source and 60 days when it comes
+from a closed one, and you say which modules are closed sources:
+
+```yaml
+AI:
+  verdict_max_age_days: 30          # open sources: community feeds
+  verdict_max_age_days_closed: 60   # closed sources: commercial or private intel
+  closed_sources: ["cyberthreat", "kaspersky", "misp", "reversinglabs", "threatbook"]
+```
+
+Those are the defaults. Every module not in `closed_sources` is an open source;
+with `closed_sources: []` the first limit applies to every source.
+
+The scale is for IP addresses, network ranges, domains, URLs and file hashes. A
+CVE or an AS number gets no verdict line: it is not good or bad in itself.
+
+The scale is part of the built-in prompt: it is an instruction to the model, not
+something the bot checks. A `system_prompt` of your own replaces it. Every verdict
+is logged as `ai: verdict indicator=… label=… thread=…`, so two asks about one
+indicator can be compared.
+
 ## Getting the same answer twice
 
 Asked about one indicator twice, the AI can give two different reads. Most of
