@@ -3,7 +3,7 @@
 BINDS = ['@gtfobins', '@gb', '@ioc']
 CHANS = ['debug']
 APIURL = {
-    'gtfobins':   {'url': 'https://gtfobins.github.io/gtfobins.json'},
+    'gtfobins':   {'url': 'https://gtfobins.org/api.json'},
 }
 CONTENTTYPE = 'application/json'
 CACHE = 'commands/gtfobins/gtfobins.json'

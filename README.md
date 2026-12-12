@@ -245,7 +245,7 @@ MatterBot would not be possible without the amazing work and/or generous help of
 - Broadcom Symantec: For providing an API key that let me develop integration with Broadcom Symantec Security Cloud
 - CERT Polska (CERT.pl): For their awesome MWDB analysis/sandboxing platform and excellent API documentation
 - The Dutch Immigration and Naturalisation Service (IND): generous donation of time/code for crt.sh, HaveIBeenPwned and IPinfo
-- GTFOBins: The GTFOBins project https://gtfobins.github.io/, in particular *AИDREA* for providing a simple single file download upon request
+- GTFOBins: The GTFOBins project https://gtfobins.org/, in particular *AИDREA* for providing a simple single file download upon request
 - LOLBAS: The LOLBAS project https://lolbas-project.github.io/#
 - LOLDrivers: The LOLDrivers project https://www.loldrivers.io/
 - LOOBINS: The LOOBINS project https://loobins.io/
