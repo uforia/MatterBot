@@ -795,7 +795,8 @@ class MattermostManager(object):
                 return matterbot_keys.admin_command(
                     self._mcp_store(), params, actor=username,
                     known=matterbot_mcp.exposable(options.Modules['commanddir'], options.MCP),
-                    defaults=matterbot_mcp.key_defaults(options.MCP))
+                    defaults=matterbot_mcp.key_defaults(options.MCP),
+                    paid=options.MCP.get('paid_modules'))
             text = await loop.run_in_executor(None, work)
         await self.send_message(chanid, text, rootid)
 

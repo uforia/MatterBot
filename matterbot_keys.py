@@ -7,8 +7,9 @@ shown once, when it is issued; only its SHA-256 is stored, so reading the
 database does not yield a usable key. (A plain hash is enough here: the key is
 256 random bits, not a password someone chose.)
 
-Each key carries a name, an explicit list of modules, a budget of calls per
-hour and per day, an optional expiry, and whether it was revoked. Keys live in
+Each key carries a name, the modules it may call, a budget of calls per hour
+and per day, an optional expiry, and whether it was revoked. The modules are
+named one by one, or as a group (GROUPS): `all`, `free` or `paid`. Keys live in
 the SQLite file that holds the call counters (matterbot_core.Quota), which is
 what lets MatterBot issue a key that the MCP server, another process, honours
 at once.
@@ -42,11 +43,28 @@ NAME_RE = re.compile(r'\A[a-z0-9][a-z0-9._-]{0,79}\Z')
 # Names of self-service keys: `user.<mattermost username>`. An admin cannot issue one.
 SELF_PREFIX = 'user.'
 DEFAULTS = {'per_hour': 60, 'per_day': 500, 'expires_days': 0}
+# What a key can hold in place of module names: every module the server exposes,
+# or those the operator did (`paid`) or did not (`free`) list in MCP.paid_modules.
+# A group is not expanded when the key is issued. The server works out what is
+# in it on every call, so a module added or reclassified later is covered.
+GROUPS = frozenset({'all', 'free', 'paid'})
+
+
+def allows(granted, module, paid=()):
+    """Whether a key holding `granted` may call `module`. `paid` is MCP.paid_modules.
+
+    On a key, a group's word always means the group: a module that happens to be
+    called `free` is not opened by name, only by the group it falls in.
+    """
+    return ((module in granted and module not in GROUPS) or 'all' in granted
+            or ('paid' if module in paid else 'free') in granted)
+
 
 USAGE = (
     '**MCP keys**\n'
-    '- `issue <name> modules=<a,b,...> [per_hour=N] [per_day=N] [expires=DAYS]`: '
-    'create a key. It is shown once.\n'
+    '- `issue <name> modules=<all|free|paid|a,b,...> [per_hour=N] [per_day=N] [expires=DAYS]`: '
+    'create a key. It is shown once. `free` and `paid` follow `MCP.paid_modules` in the '
+    'configuration, and can be combined with names: `modules=free,shodan`.\n'
     '- `list`: every key, with its modules, budget and state.\n'
     '- `revoke <name>`: stop a key working, at once.\n'
     '- `usage [name] [days=N]`: calls per key and module.'
@@ -199,7 +217,10 @@ class KeyStore(object):
             raise KeyError_(f'Names that start with `{SELF_PREFIX}` are for the keys people request themselves.')
         modules = sorted({str(module).lower() for module in modules})
         if not modules:
-            raise KeyError_('A key needs at least one module: `modules=crtsh,abuseipdb`.')
+            raise KeyError_('A key needs at least one module: `modules=crtsh,abuseipdb`, '
+                            'or a group: `modules=all`, `modules=free`, `modules=paid`.')
+        if owner and GROUPS.intersection(modules):
+            raise KeyError_('A key someone requests themselves cannot hold a group of modules.')
         for label, value in (('per_hour', per_hour), ('per_day', per_day)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise KeyError_(f'`{label}` must be a whole number, 1 or more.')
@@ -267,7 +288,7 @@ class KeyStore(object):
 
     def refresh(self, owner, modules):
         """Record what this user may use, as of now. False if they hold no live key."""
-        modules = sorted({str(module).lower() for module in modules})
+        modules = sorted({str(module).lower() for module in modules} - GROUPS)
         db = self._connect()
         try:
             done = db.execute('UPDATE mcp_keys SET modules = ?, checked = ? WHERE owner = ? AND revoked IS NULL',
@@ -327,12 +348,13 @@ def _number(options, name, default):
         raise KeyError_(f'`{name}` must be a whole number.') from None
 
 
-def admin_command(store, words, actor='', known=None, defaults=None):
+def admin_command(store, words, actor='', known=None, defaults=None, paid=None):
     """Carry out one key command and return the answer as Markdown.
 
     `words` is what followed `@mcp` or `keys`. `known` is the set of modules
     the server can expose, if the caller knows it: a key cannot be issued for
-    anything else. The caller decides WHO may do this; nothing here checks.
+    anything else. `paid` is MCP.paid_modules, to say what a group holds right
+    now. The caller decides WHO may do this; nothing here checks.
     """
     settings = dict(DEFAULTS)
     settings.update({k: v for k, v in (defaults or {}).items() if k in DEFAULTS and v is not None})
@@ -340,7 +362,7 @@ def admin_command(store, words, actor='', known=None, defaults=None):
         plain, options = _options([str(word) for word in words])
         action = plain[0].lower() if plain else 'help'
         if action == 'issue':
-            return _issue(store, plain[1:], options, actor, known, settings)
+            return _issue(store, plain[1:], options, actor, known, settings, paid or ())
         if action == 'list':
             return _list(store)
         if action == 'revoke':
@@ -359,13 +381,13 @@ def admin_command(store, words, actor='', known=None, defaults=None):
         return 'The key store could not be read or written. The log has the details.'
 
 
-def _issue(store, plain, options, actor, known, settings):
+def _issue(store, plain, options, actor, known, settings, paid=()):
     unknown = set(options) - {'modules', 'per_hour', 'per_day', 'expires'}
     if len(plain) != 1 or unknown:
-        raise KeyError_('`issue <name> modules=<a,b,...> [per_hour=N] [per_day=N] [expires=DAYS]`')
+        raise KeyError_('`issue <name> modules=<all|free|paid|a,b,...> [per_hour=N] [per_day=N] [expires=DAYS]`')
     modules = [m.strip().lower() for m in options.get('modules', '').split(',') if m.strip()]
     if known is not None:
-        strangers = sorted(set(modules) - set(known))
+        strangers = sorted(set(modules) - set(known) - GROUPS)
         if strangers:
             raise KeyError_(f"Not issued: `{'`, `'.join(strangers)}` cannot be exposed by the MCP server. "
                             f"It can expose: `{'`, `'.join(sorted(known)) or 'nothing'}`.")
@@ -378,7 +400,21 @@ def _issue(store, plain, options, actor, known, settings):
             f'{per_day} a day, ' + (f'valid for {expires} days' if expires else 'no expiry') + '.\n\n'
             f'`{token}`\n\n'
             'This is the only time the key is shown. The client sends it as the header '
-            '`Authorization: Bearer <key>`.')
+            '`Authorization: Bearer <key>`.' + _group_note(modules, known, paid))
+
+
+def _group_note(modules, known, paid):
+    """What the groups on a new key stand for, and which modules that is today."""
+    groups = sorted(GROUPS.intersection(modules))
+    if not groups:
+        return ''
+    note = (f"\n\n`{'`, `'.join(groups)}` is a group, not a fixed list: it follows what the server exposes"
+            + (' and `MCP.paid_modules`' if set(groups) != {'all'} else '')
+            + ', also for modules added later.')
+    if known is not None:
+        now = sorted(module for module in known if allows(set(modules), module, paid))
+        note += f" Today the key can call: `{'`, `'.join(now) or 'nothing'}`."
+    return note
 
 
 def _list(store):
