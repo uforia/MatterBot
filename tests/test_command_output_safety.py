@@ -144,6 +144,7 @@ class _Wire(object):
             'url': str(url), 'params': json.dumps(kwargs.get('params'), default=str),
             'carried': json.dumps({str(k): str(v) for k, v in dict(headers or {}).items()})
             + repr(kwargs.get('auth')) + repr(kwargs.get('data')) + repr(kwargs.get('json')),
+            'allow_redirects': kwargs.get('allow_redirects', True),  # the default in `requests`
         })
         if self.raise_exc is not None:
             raise self.raise_exc

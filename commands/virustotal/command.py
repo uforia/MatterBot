@@ -69,7 +69,7 @@ def process(command, channel, username, params, files, conn):
                 APIENDPOINT = settings.APIURL['virustotal']['url'] + 'domains/%s' % (params,)
             if querytype:
                 uploads = []
-                with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
+                with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
                     json_response = response.json()
                     if 'data' in json_response:
                         data = json_response['data']
@@ -126,7 +126,7 @@ def process(command, channel, username, params, files, conn):
                                     else:
                                         verdict = 'safe'
                                     text += '\n - Maliciousness: `' + verdict + '` (' + str(probability) + '%)'
-                                    with requests.get(APIENDPOINT + '/behaviour_mitre_trees', headers=headers, timeout=(10, 30)) as response:
+                                    with requests.get(APIENDPOINT + '/behaviour_mitre_trees', headers=headers, timeout=(10, 30), allow_redirects=False) as response:
                                         json_response = response.json()
                                         mitre_tree_names = ('Malwares', 'Subtechniques', 'Techniques', 'Tools')
                                         if 'data' in json_response:
