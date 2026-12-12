@@ -110,8 +110,9 @@ def process(command, channel, username, params, files, conn):
                             'Imports',
                             'ImportedFunctions',
                         ]
+                        verified = ''
                         if 'Verified' in loldriver:
-                            if loldriver['Verified'].lower() == 'true':
+                            if str(loldriver['Verified']).lower() == 'true':
                                 verified = ':white_check_mark:'
                             else:
                                 verified = ':x:'
@@ -123,6 +124,10 @@ def process(command, channel, username, params, files, conn):
                         authentihashes = set()
                         richpeheaderhashes = set()
                         for field in fields:
+                            # An entry does not have every field: the index dropped
+                            # 'Detection' from all of them.
+                            if field not in loldriver:
+                                continue
                             if field == 'Commands':
                                 value = loldriver[field]['Command'] if len(loldriver[field]['Command']) else 'N/A'
                                 value += ' (%s)' % loldriver[field]['Usecase']
@@ -169,7 +174,7 @@ def process(command, channel, username, params, files, conn):
                                 value = loldriver[field]
                                 if len(value):
                                     message += '\n| **%s** | `%s` |' % (field,value)
-                        if len(authentihash):
+                        if len(authentihashes):
                             message += '\n| **Authentihash** | `%s` |' % ('`, `'.join(authentihashes))
                         if len(richpeheaderhashes):
                             message += '\n| **RichPEHeaderHash** | `%s` |' % ('`, `'.join(richpeheaderhashes))

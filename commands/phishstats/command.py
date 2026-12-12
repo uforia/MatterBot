@@ -108,12 +108,12 @@ def process(command, channel, username, params, files, conn):
             ]
         }
 
-    # PhishStats `_where` uses a SQL-like grammar; `*` is the wildcard.
+    # PhishStats `_where` uses a SQL-like grammar; `~` is the wildcard.
     # We've already pinned `domain` to a strict RFC-1123 shape (no quotes,
     # no parens, no commas), so embedding it directly in the LIKE clause
     # is safe — requests will URL-encode the final querystring.
     params_qs = {
-        "_where": f"(host,like,*{domain}*)",
+        "_where": f"(host,like,~{domain}~)",
         "_sort": "-date",
         "_size": settings.MAX_RESULTS,
     }

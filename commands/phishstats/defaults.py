@@ -5,7 +5,7 @@ CHANS = ["debug"]
 
 # PhishStats public API. No authentication required.
 # Reference: https://phishstats.info/#apidoc
-APIURL = "https://phishstats.info:2096/api/phishing"
+APIURL = "https://api.phishstats.info/api/phishing"
 
 # Soft cap on results returned by the API (PhishStats default is 200; cap
 # to the most recent N so we don't render a 10-page wall of URLs).
