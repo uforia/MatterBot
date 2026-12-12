@@ -2734,3 +2734,75 @@ class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
         for bad in ('misp', {'misp': 60}, [1], ['']):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 _analyst(FakeLLM([]), config={'closed_sources': bad})
+
+
+class HelpTextTests(unittest.TestCase):
+    """What the bot's help says about the analyst, from the running configuration."""
+
+    def _help(self, config=None, registry=None):
+        return _analyst(FakeLLM([]), config=config, registry=registry).help_text()
+
+    def test_it_names_the_bind_only_inside_code_spans(self):
+        # The bot scans messages for its binds word by word; a bare bind in its
+        # own help would read as a question to the analyst.
+        text = self._help({'lookup_plan': {'domain': ['crtsh']}})
+        self.assertIn('`@ai`', text)
+        self.assertNotIn('@ai', [word for line in text.splitlines() for word in line.split()])
+
+    def test_it_lists_every_verdict_label(self):
+        text = self._help()
+        for label in ai_analyst.VERDICT_LABELS:
+            self.assertIn(f'`{label}`', text)
+        self.assertIn('A CVE or an AS number gets no verdict.', text)
+
+    def test_it_shows_the_plan_and_groups_types_that_share_a_list(self):
+        text = self._help({'lookup_plan': {
+            'domain': ['circlpdns', 'crtsh'], 'md5': ['malwarebazaar'],
+            'sha256': ['malwarebazaar'], 'ip': ['circlpdns']}})
+        self.assertIn('**Standard lookups**, run for every indicator you name: '
+                      'ip: circlpdns; domain: circlpdns, crtsh; md5, sha256: malwarebazaar.', text)
+        self.assertIn('up to 8 per message in all', text)
+
+    def test_without_a_plan_it_says_the_ai_picks_its_own_lookups(self):
+        text = self._help()
+        self.assertNotIn('Standard lookups', text)
+        self.assertIn('no standard set is configured', text)
+
+    def test_it_shows_both_age_limits_and_the_closed_sources_in_use(self):
+        registry = dict(_registry())
+        registry['misp'] = {'binds': ['@misp'], 'accepts': ['ip'], 'aitool': True,
+                            'help': {'DEFAULT': {'desc': 'MISP.'}}}
+        text = self._help({'closed_sources': ['misp', 'kaspersky'],
+                           'verdict_max_age_days': 30, 'verdict_max_age_days_closed': 60},
+                          registry=registry)
+        self.assertIn('counts for 30 days from an open source and 60 days from a closed one', text)
+        # kaspersky is configured as closed but is not a module this bot can
+        # call, so naming it would promise a source the analyst never sees.
+        self.assertIn('**Closed sources** (commercial or private): misp. '
+                      'Every other source is open.', text)
+        self.assertNotIn('kaspersky', text)
+
+    def test_with_no_closed_source_in_use_there_is_one_age_limit(self):
+        for config in ({'closed_sources': []}, {'closed_sources': ['kaspersky']}):
+            text = self._help(config)
+            self.assertIn('counts for 30 days; older than that', text, config)
+            self.assertNotIn('Closed sources', text, config)
+            self.assertNotIn('60 days', text, config)
+
+    def test_the_age_limits_follow_the_config(self):
+        text = self._help({'closed_sources': ['circlpdns'], 'verdict_max_age_days': 14,
+                           'verdict_max_age_days_closed': 90})
+        self.assertIn('counts for 14 days from an open source and 90 days from a closed one', text)
+
+    def test_an_operators_own_prompt_drops_the_scale_from_the_help(self):
+        text = self._help({'system_prompt': 'Mine.'})
+        self.assertIn('the built-in verdict scale is not in use', text)
+        self.assertNotIn('MALICIOUS', text)
+        self.assertNotIn('Sighting age', text)
+        self.assertNotIn('Closed sources', text)
+
+    def test_a_custom_bind_is_the_one_shown(self):
+        text = self._help({'bind': '@analyst'})
+        self.assertIn('`@analyst`', text)
+        self.assertIn('`@analyst full …`', text)
+        self.assertNotIn('@ai', text)

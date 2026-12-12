@@ -808,11 +808,17 @@ class MattermostManager(object):
                 if self.isallowed_module(userid, module, chaninfo):
                     for bind in self.commands[module]['binds']:
                         commands.add('`' + bind + '`')
+            if self.ai:
+                # The analyst is no module, so the loop above does not find its bind.
+                commands.add('`' + self.ai.bind + '`')
             text =  "I know about: `"+'`, `'.join(sorted(options.Matterbot['helpcmds']))+"`, " + ', '.join(sorted(commands)) + " here.\n"
             text += "Every command has its own specific help. For example: `!help @dice` will show you how to use the `@dice` command.\n"
             text += "*Remember: not every command works in every channel: this depends on a module's configuration*"
             await self.send_message(chanid, text, rootid)
         else:
+            if self.ai and self.ai.bind in params:
+                # The text is built in ai_analyst.py, where it can be tested.
+                await self.send_message(chanid, self.ai.help_text(), rootid)
             # User is asking for specific module help
             for module in self.commands:
                 if self.isallowed_module(userid, module, chaninfo):
