@@ -1,0 +1,1170 @@
+{
+ "query": "8.8.8.8",
+ "answer": {
+  "data": {
+   "id": "8.8.8.8",
+   "type": "ip_address",
+   "links": {
+    "self": "https://www.virustotal.com/api/v3/ip_addresses/8.8.8.8"
+   },
+   "attributes": {
+    "jarm": "29d3fd00029d29d00042d43d00041d8f924f5255cbc229bc55efa16391dad6",
+    "last_https_certificate": {
+     "cert_signature": {
+      "signature_algorithm": "sha256RSA",
+      "signature": "6c0bda87ba3494e9cba2d2c04fd8bef05c5d06918a900b89277ea619478fd0e9978add8e21770ce5bc590e9ca1749a023ad452a9f6e698cd0fc699ccd34cbdda8ed6e8fd5a83372fc4a7b68c3d23dfe136259c550484db46e5a81abd2bf5d5309aa0a0217607965185cb0bb0703feb08a04ed89df3e686d28930251df0330b00c4986478e741135e090f2da3f70b16bccb338d3c279603812651d2edb15b18cbf8c004eb7c6fe0d52c9613d576f99fecb7f73c115f14312dc98208678889d770b291612f9934ff73694190ac78c720ac4665f3c560be88e289a9b986b32e31de07b0dd39ed391d47a5c39ac8b693a4d31da37b0bbfd1bd07e72b484454bf497b"
+     },
+     "extensions": {
+      "key_usage": [
+       "digitalSignature",
+       "keyEncipherment"
+      ],
+      "extended_key_usage": [
+       "serverAuth"
+      ],
+      "CA": false,
+      "subject_key_identifier": "7ec8c715d98175e310a4e31eae8abb3cee12a8ee",
+      "authority_key_identifier": {
+       "keyid": "de1b1eed7915d43e3724c321bbec34396d42b230"
+      },
+      "ca_information_access": {
+       "CA Issuers": "http://i.pki.goog/wr2.crt"
+      },
+      "subject_alternative_name": [
+       "dns.google",
+       "dns.google.com",
+       "*.dns.google.com",
+       "8888.google",
+       "dns64.dns.google",
+       "8.8.8.8",
+       "8.8.4.4",
+       "8.8.8.53",
+       "2001:4860:4860::8888",
+       "2001:4860:4860::8844",
+       "2001:4860:4860::6464",
+       "2001:4860:4860::64"
+      ],
+      "certificate_policies": [
+       "2.23.140.1.2.1"
+      ],
+      "crl_distribution_points": [
+       "http://c.pki.goog/wr2/9UVbN0w5E6Y.crl"
+      ],
+      "1.3.6.1.4.1.11129.2.4.2": "0481fa00f8007e00596e6c338694b25972a256c8a0e8dd904a76e8083dda873b"
+     },
+     "validity": {
+      "not_after": "2027-02-22 08:37:06",
+      "not_before": "2026-11-30 08:37:07"
+     },
+     "size": 1441,
+     "version": "V3",
+     "public_key": {
+      "algorithm": "RSA",
+      "rsa": {
+       "modulus": "95649d91dc92c0b98ea6b00bfd442837260a8df7af6f462ae50091269c44beefa89eac4490f2e3eb9b05f00fc915a201494840dcc4e4005ecf6bf6a946055fcfc723a07b1d91491296940efb3afbffdc5edca9bca74848e96d1e5cb52e67542abbeae460cf197f6b2f723d4e02cbb71fbd8a9c944040d8480f25bae9218239eb2b4bdf8108b2c709a5373cd6fdb1af5b3def6867611bc5a8729c59afefe023b6321f1be38b2a17ffb5fe67b6231212cc3b0e7e67a65b8845e0e8460cfdb1d5dbba62e4f90797f368edca9c8827211a5c5fa8251ced367f00413f9a4ffb99df059ec7dae9b001aaaa798cff0975d3cbd946c605e4bfaef08d118d8c7bcda6751f",
+       "exponent": "10001",
+       "key_size": 2048
+      }
+     },
+     "thumbprint_sha256": "5e72e4e6af0316fb79faa7b19ce3b33df046832c30705456b6bedec7dce06809",
+     "thumbprint": "b616af8a9fac1f9cf9270d437bab89a31827d058",
+     "serial_number": "e519efb58a86b07f107485a3da7926dc",
+     "issuer": {
+      "C": "US",
+      "O": "Google Trust Services",
+      "CN": "WR2"
+     },
+     "subject": {
+      "CN": "dns.google"
+     }
+    },
+    "asn": 15169,
+    "rdap": {
+     "object_class_name": "ip network",
+     "handle": "NET-8-8-8-0-2",
+     "start_address": "8.8.8.0",
+     "end_address": "8.8.8.255",
+     "ip_version": "v4",
+     "name": "GOGL",
+     "type": "DIRECT ALLOCATION",
+     "parent_handle": "NET-8-0-0-0-0",
+     "status": [
+      "active"
+     ],
+     "links": [
+      {
+       "href": "https://rdap.arin.net/registry/ip/8.8.8.0",
+       "rel": "self",
+       "type": "application/rdap+json",
+       "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+       "title": "",
+       "media": "",
+       "href_lang": []
+      },
+      {
+       "href": "https://whois.arin.net/rest/net/NET-8-8-8-0-2",
+       "rel": "alternate",
+       "type": "application/xml",
+       "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+       "title": "",
+       "media": "",
+       "href_lang": []
+      }
+     ],
+     "notices": [
+      {
+       "title": "Terms of Service",
+       "description": [
+        "By using the ARIN RDAP/Whois service, you are agreeing to the RDAP/Whois Terms of Use"
+       ],
+       "links": [
+        {
+         "href": "https://www.arin.net/resources/registry/whois/tou/",
+         "rel": "terms-of-service",
+         "type": "text/html",
+         "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+         "title": "",
+         "media": "",
+         "href_lang": []
+        }
+       ],
+       "type": ""
+      },
+      {
+       "title": "Whois Inaccuracy Reporting",
+       "description": [
+        "If you see inaccuracies in the results, please visit: "
+       ],
+       "links": [
+        {
+         "href": "https://www.arin.net/resources/registry/whois/inaccuracy_reporting/",
+         "rel": "inaccuracy-report",
+         "type": "text/html",
+         "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+         "title": "",
+         "media": "",
+         "href_lang": []
+        }
+       ],
+       "type": ""
+      },
+      {
+       "title": "Copyright Notice",
+       "description": [
+        "Copyright 1997-2026, American Registry for Internet Numbers, Ltd."
+       ],
+       "links": [],
+       "type": ""
+      }
+     ],
+     "events": [
+      {
+       "event_action": "last changed",
+       "event_date": "2023-12-28T17:24:56-05:00",
+       "event_actor": "",
+       "links": []
+      },
+      {
+       "event_action": "registration",
+       "event_date": "2023-12-28T17:24:33-05:00",
+       "event_actor": "",
+       "links": []
+      }
+     ],
+     "rdap_conformance": [
+      "nro_rdap_profile_0",
+      "rdap_level_0",
+      "cidr0",
+      "arin_originas0"
+     ],
+     "entities": [
+      {
+       "object_class_name": "entity",
+       "handle": "GOGL",
+       "vcard_array": [
+        {
+         "name": "version",
+         "type": "text",
+         "values": [
+          "4.0"
+         ],
+         "parameters": {}
+        },
+        {
+         "name": "fn",
+         "type": "text",
+         "values": [
+          "Google LLC"
+         ],
+         "parameters": {}
+        },
+        {
+         "name": "adr",
+         "parameters": {
+          "label": [
+           "1600 Amphitheatre Parkway\nMountain View\nCA\n94043\nUnited States"
+          ]
+         },
+         "type": "text",
+         "values": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+         ]
+        },
+        {
+         "name": "kind",
+         "type": "text",
+         "values": [
+          "org"
+         ],
+         "parameters": {}
+        }
+       ],
+       "roles": [
+        "registrant"
+       ],
+       "entities": [
+        {
+         "object_class_name": "entity",
+         "handle": "ABUSE5250-ARIN",
+         "vcard_array": [
+          {
+           "name": "version",
+           "type": "text",
+           "values": [
+            "4.0"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "adr",
+           "parameters": {
+            "label": [
+             "1600 Amphitheatre Parkway\nMountain View\nCA\n94043\nUnited States"
+            ]
+           },
+           "type": "text",
+           "values": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+           ]
+          },
+          {
+           "name": "fn",
+           "type": "text",
+           "values": [
+            "Abuse"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "org",
+           "type": "text",
+           "values": [
+            "Google Inc."
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "kind",
+           "type": "text",
+           "values": [
+            "group"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "email",
+           "type": "text",
+           "values": [
+            "network-abuse@google.com"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "tel",
+           "parameters": {
+            "type": [
+             "work",
+             "voice"
+            ]
+           },
+           "type": "text",
+           "values": [
+            "+1-650-253-0000"
+           ]
+          }
+         ],
+         "roles": [
+          "abuse"
+         ],
+         "remarks": [
+          {
+           "title": "Registration Comments",
+           "description": [
+            "Please note that the recommended way to file abuse complaints are located in the following links.",
+            "",
+            "To report abuse and illegal activity: https://www.google.com/contact/",
+            "",
+            "For legal requests: http://support.google.com/legal ",
+            "",
+            "Regards,",
+            "The Google Team"
+           ],
+           "links": [],
+           "type": ""
+          }
+         ],
+         "links": [
+          {
+           "href": "https://rdap.arin.net/registry/entity/ABUSE5250-ARIN",
+           "rel": "self",
+           "type": "application/rdap+json",
+           "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+           "title": "",
+           "media": "",
+           "href_lang": []
+          },
+          {
+           "href": "https://whois.arin.net/rest/poc/ABUSE5250-ARIN",
+           "rel": "alternate",
+           "type": "application/xml",
+           "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+           "title": "",
+           "media": "",
+           "href_lang": []
+          }
+         ],
+         "events": [
+          {
+           "event_action": "last changed",
+           "event_date": "2026-08-19T14:34:18-04:00",
+           "event_actor": "",
+           "links": []
+          },
+          {
+           "event_action": "registration",
+           "event_date": "2015-11-06T15:36:35-05:00",
+           "event_actor": "",
+           "links": []
+          }
+         ],
+         "status": [
+          "validated"
+         ],
+         "port43": "whois.arin.net",
+         "public_ids": [],
+         "entities": [],
+         "as_event_actor": [],
+         "networks": [],
+         "autnums": [],
+         "url": "",
+         "lang": "",
+         "rdap_conformance": []
+        },
+        {
+         "object_class_name": "entity",
+         "handle": "ZG39-ARIN",
+         "vcard_array": [
+          {
+           "name": "version",
+           "type": "text",
+           "values": [
+            "4.0"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "adr",
+           "parameters": {
+            "label": [
+             "1600 Amphitheatre Parkway\nMountain View\nCA\n94043\nUnited States"
+            ]
+           },
+           "type": "text",
+           "values": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+           ]
+          },
+          {
+           "name": "fn",
+           "type": "text",
+           "values": [
+            "Google LLC"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "org",
+           "type": "text",
+           "values": [
+            "Google LLC"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "kind",
+           "type": "text",
+           "values": [
+            "group"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "email",
+           "type": "text",
+           "values": [
+            "arin-contact@google.com"
+           ],
+           "parameters": {}
+          },
+          {
+           "name": "tel",
+           "parameters": {
+            "type": [
+             "work",
+             "voice"
+            ]
+           },
+           "type": "text",
+           "values": [
+            "+1-650-253-0000"
+           ]
+          }
+         ],
+         "roles": [
+          "administrative",
+          "technical"
+         ],
+         "links": [
+          {
+           "href": "https://rdap.arin.net/registry/entity/ZG39-ARIN",
+           "rel": "self",
+           "type": "application/rdap+json",
+           "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+           "title": "",
+           "media": "",
+           "href_lang": []
+          },
+          {
+           "href": "https://whois.arin.net/rest/poc/ZG39-ARIN",
+           "rel": "alternate",
+           "type": "application/xml",
+           "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+           "title": "",
+           "media": "",
+           "href_lang": []
+          }
+         ],
+         "events": [
+          {
+           "event_action": "last changed",
+           "event_date": "2026-11-10T07:16:42-05:00",
+           "event_actor": "",
+           "links": []
+          },
+          {
+           "event_action": "registration",
+           "event_date": "2000-11-30T13:54:08-05:00",
+           "event_actor": "",
+           "links": []
+          }
+         ],
+         "status": [
+          "validated"
+         ],
+         "port43": "whois.arin.net",
+         "public_ids": [],
+         "entities": [],
+         "remarks": [],
+         "as_event_actor": [],
+         "networks": [],
+         "autnums": [],
+         "url": "",
+         "lang": "",
+         "rdap_conformance": []
+        }
+       ],
+       "remarks": [
+        {
+         "title": "Registration Comments",
+         "description": [
+          "Please note that the recommended way to file abuse complaints are located in the following links. ",
+          "",
+          "To report abuse and illegal activity: https://www.google.com/contact/",
+          "",
+          "For legal requests: http://support.google.com/legal ",
+          "",
+          "Regards, ",
+          "The Google Team"
+         ],
+         "links": [],
+         "type": ""
+        }
+       ],
+       "links": [
+        {
+         "href": "https://rdap.arin.net/registry/entity/GOGL",
+         "rel": "self",
+         "type": "application/rdap+json",
+         "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+         "title": "",
+         "media": "",
+         "href_lang": []
+        },
+        {
+         "href": "https://whois.arin.net/rest/org/GOGL",
+         "rel": "alternate",
+         "type": "application/xml",
+         "value": "https://rdap.arin.net/registry/ip/8.8.8.8",
+         "title": "",
+         "media": "",
+         "href_lang": []
+        }
+       ],
+       "events": [
+        {
+         "event_action": "last changed",
+         "event_date": "2019-10-31T15:45:45-04:00",
+         "event_actor": "",
+         "links": []
+        },
+        {
+         "event_action": "registration",
+         "event_date": "2000-03-30T00:00:00-05:00",
+         "event_actor": "",
+         "links": []
+        }
+       ],
+       "port43": "whois.arin.net",
+       "public_ids": [],
+       "as_event_actor": [],
+       "status": [],
+       "networks": [],
+       "autnums": [],
+       "url": "",
+       "lang": "",
+       "rdap_conformance": []
+      }
+     ],
+     "port43": "whois.arin.net",
+     "cidr0_cidrs": [
+      {
+       "v4prefix": "8.8.8.0",
+       "length": 24,
+       "v6prefix": ""
+      }
+     ],
+     "country": "",
+     "arin_originas0_originautnums": [],
+     "remarks": []
+    },
+    "total_votes": {
+     "harmless": 302,
+     "malicious": 61
+    },
+    "as_owner": "Google LLC",
+    "last_analysis_stats": {
+     "malicious": 0,
+     "suspicious": 0,
+     "undetected": 38,
+     "harmless": 54,
+     "timeout": 0
+    },
+    "continent": "NA",
+    "network": "8.8.8.0/24",
+    "last_https_certificate_date": 1797073373,
+    "last_modification_date": 1797073996,
+    "last_analysis_results": {
+     "Acronis": {
+      "method": "blacklist",
+      "engine_name": "Acronis",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "0xSI_f33d": {
+      "method": "blacklist",
+      "engine_name": "0xSI_f33d",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Abusix": {
+      "method": "blacklist",
+      "engine_name": "Abusix",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "ADMINUSLabs": {
+      "method": "blacklist",
+      "engine_name": "ADMINUSLabs",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Axur": {
+      "method": "blacklist",
+      "engine_name": "Axur",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "ChainPatrol": {
+      "method": "blacklist",
+      "engine_name": "ChainPatrol",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Criminal IP": {
+      "method": "blacklist",
+      "engine_name": "Criminal IP",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "AILabs (MONITORAPP)": {
+      "method": "blacklist",
+      "engine_name": "AILabs (MONITORAPP)",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "AlienVault": {
+      "method": "blacklist",
+      "engine_name": "AlienVault",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "alphaMountain.ai": {
+      "method": "blacklist",
+      "engine_name": "alphaMountain.ai",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "AlphaSOC": {
+      "method": "blacklist",
+      "engine_name": "AlphaSOC",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Antiy-AVL": {
+      "method": "blacklist",
+      "engine_name": "Antiy-AVL",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "ArcSight Threat Intelligence": {
+      "method": "blacklist",
+      "engine_name": "ArcSight Threat Intelligence",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "AutoShun": {
+      "method": "blacklist",
+      "engine_name": "AutoShun",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Bfore.Ai PreCrime": {
+      "method": "blacklist",
+      "engine_name": "Bfore.Ai PreCrime",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "BitDefender": {
+      "method": "blacklist",
+      "engine_name": "BitDefender",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Bkav": {
+      "method": "blacklist",
+      "engine_name": "Bkav",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Blueliv": {
+      "method": "blacklist",
+      "engine_name": "Blueliv",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Certego": {
+      "method": "blacklist",
+      "engine_name": "Certego",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Chong Lua Dao": {
+      "method": "blacklist",
+      "engine_name": "Chong Lua Dao",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "CINS Army": {
+      "method": "blacklist",
+      "engine_name": "CINS Army",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "CRDF": {
+      "method": "blacklist",
+      "engine_name": "CRDF",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "CSIS Security Group": {
+      "method": "blacklist",
+      "engine_name": "CSIS Security Group",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Snort IP sample list": {
+      "method": "blacklist",
+      "engine_name": "Snort IP sample list",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "CMC Threat Intelligence": {
+      "method": "blacklist",
+      "engine_name": "CMC Threat Intelligence",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "CTX AI": {
+      "method": "blacklist",
+      "engine_name": "CTX AI",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Cyan": {
+      "method": "blacklist",
+      "engine_name": "Cyan",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Cyble": {
+      "method": "blacklist",
+      "engine_name": "Cyble",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "CyRadar": {
+      "method": "blacklist",
+      "engine_name": "CyRadar",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "DNS8": {
+      "method": "blacklist",
+      "engine_name": "DNS8",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Dr.Web": {
+      "method": "blacklist",
+      "engine_name": "Dr.Web",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Ermes": {
+      "method": "blacklist",
+      "engine_name": "Ermes",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "ESET": {
+      "method": "blacklist",
+      "engine_name": "ESET",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "ESTsecurity": {
+      "method": "blacklist",
+      "engine_name": "ESTsecurity",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "EmergingThreats": {
+      "method": "blacklist",
+      "engine_name": "EmergingThreats",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Emsisoft": {
+      "method": "blacklist",
+      "engine_name": "Emsisoft",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Forcepoint ThreatSeeker": {
+      "method": "blacklist",
+      "engine_name": "Forcepoint ThreatSeeker",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Fortinet": {
+      "method": "blacklist",
+      "engine_name": "Fortinet",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Fortra": {
+      "method": "blacklist",
+      "engine_name": "Fortra",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "G-Data": {
+      "method": "blacklist",
+      "engine_name": "G-Data",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "GCP Abuse Intelligence": {
+      "method": "blacklist",
+      "engine_name": "GCP Abuse Intelligence",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Google Safe Browsing": {
+      "method": "blacklist",
+      "engine_name": "Google Safe Browsing",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "GreenSnow": {
+      "method": "blacklist",
+      "engine_name": "GreenSnow",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "GreyNoise": {
+      "method": "blacklist",
+      "engine_name": "GreyNoise",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Gridinsoft": {
+      "method": "blacklist",
+      "engine_name": "Gridinsoft",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Guardpot": {
+      "method": "blacklist",
+      "engine_name": "Guardpot",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Heimdal Security": {
+      "method": "blacklist",
+      "engine_name": "Heimdal Security",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Hunt.io Intelligence": {
+      "method": "blacklist",
+      "engine_name": "Hunt.io Intelligence",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "IPsum": {
+      "method": "blacklist",
+      "engine_name": "IPsum",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Juniper Networks": {
+      "method": "blacklist",
+      "engine_name": "Juniper Networks",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Kaspersky": {
+      "method": "blacklist",
+      "engine_name": "Kaspersky",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "LevelBlue": {
+      "method": "blacklist",
+      "engine_name": "LevelBlue",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Lionic": {
+      "method": "blacklist",
+      "engine_name": "Lionic",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Lumu": {
+      "method": "blacklist",
+      "engine_name": "Lumu",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "MalwarePatrol": {
+      "method": "blacklist",
+      "engine_name": "MalwarePatrol",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "MalwareURL": {
+      "method": "blacklist",
+      "engine_name": "MalwareURL",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Malwared": {
+      "method": "blacklist",
+      "engine_name": "Malwared",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Mimecast": {
+      "method": "blacklist",
+      "engine_name": "Mimecast",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Netcraft": {
+      "method": "blacklist",
+      "engine_name": "Netcraft",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "OpenPhish": {
+      "method": "blacklist",
+      "engine_name": "OpenPhish",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Orcapot": {
+      "method": "blacklist",
+      "engine_name": "Orcapot",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Phishing Database": {
+      "method": "blacklist",
+      "engine_name": "Phishing Database",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "PhishFort": {
+      "method": "blacklist",
+      "engine_name": "PhishFort",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Phishtank": {
+      "method": "blacklist",
+      "engine_name": "Phishtank",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "PREBYTES": {
+      "method": "blacklist",
+      "engine_name": "PREBYTES",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "PrecisionSec": {
+      "method": "blacklist",
+      "engine_name": "PrecisionSec",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Quick Heal": {
+      "method": "blacklist",
+      "engine_name": "Quick Heal",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Quttera": {
+      "method": "blacklist",
+      "engine_name": "Quttera",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "SafeToOpen": {
+      "method": "blacklist",
+      "engine_name": "SafeToOpen",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Sansec eComscan": {
+      "method": "blacklist",
+      "engine_name": "Sansec eComscan",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Scantitan": {
+      "method": "blacklist",
+      "engine_name": "Scantitan",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "SCUMWARE.org": {
+      "method": "blacklist",
+      "engine_name": "SCUMWARE.org",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Seclookup": {
+      "method": "blacklist",
+      "engine_name": "Seclookup",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "SecureBrain": {
+      "method": "blacklist",
+      "engine_name": "SecureBrain",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "SOCRadar": {
+      "method": "blacklist",
+      "engine_name": "SOCRadar",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Sophos": {
+      "method": "blacklist",
+      "engine_name": "Sophos",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "StopForumSpam": {
+      "method": "blacklist",
+      "engine_name": "StopForumSpam",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Sucuri SiteCheck": {
+      "method": "blacklist",
+      "engine_name": "Sucuri SiteCheck",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Synthient": {
+      "method": "blacklist",
+      "engine_name": "Synthient",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "ThreatHive": {
+      "method": "blacklist",
+      "engine_name": "ThreatHive",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "URLhaus": {
+      "method": "blacklist",
+      "engine_name": "URLhaus",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "URLQuery": {
+      "method": "blacklist",
+      "engine_name": "URLQuery",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "Viettel Threat Intelligence": {
+      "method": "blacklist",
+      "engine_name": "Viettel Threat Intelligence",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "VIPRE": {
+      "method": "blacklist",
+      "engine_name": "VIPRE",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "VX Vault": {
+      "method": "blacklist",
+      "engine_name": "VX Vault",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "ViriBack": {
+      "method": "blacklist",
+      "engine_name": "ViriBack",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Webroot": {
+      "method": "blacklist",
+      "engine_name": "Webroot",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Yandex Safebrowsing": {
+      "method": "blacklist",
+      "engine_name": "Yandex Safebrowsing",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "ZeroCERT": {
+      "method": "blacklist",
+      "engine_name": "ZeroCERT",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "desenmascara.me": {
+      "method": "blacklist",
+      "engine_name": "desenmascara.me",
+      "category": "harmless",
+      "result": "clean"
+     },
+     "Xcitium Verdict Cloud": {
+      "method": "blacklist",
+      "engine_name": "Xcitium Verdict Cloud",
+      "category": "undetected",
+      "result": "unrated"
+     },
+     "ZeroFox": {
+      "method": "blacklist",
+      "engine_name": "ZeroFox",
+      "category": "undetected",
+      "result": "unrated"
+     }
+    },
+    "reputation": 567,
+    "regional_internet_registry": "ARIN",
+    "whois": "NetRange: 8.8.8.0 - 8.8.8.255\nCIDR: 8.8.8.0/24\nNetName: GOGL\nNetHandle: NET-8-8-8-0-2\nParent: NET8 (NET-8-0-0-0-0)\nNetType: Direct Allocation\nOriginAS: \nOrganization: Google LLC (GOGL)\nRegDate: 2023-12-28\nUpdated: 2023-12-28\nRef: https://rdap.arin.net/registry/ip/8.8.8.0\nOrgName: Google LLC\nOrgId: GOGL\nAddress: 1600 Amphitheatre Parkway\nCity: Mountain View\nStateProv: CA\nPostalCode: 94043\nCountry: US\nRegDate: 2000-03-30\nUpdated: 2019-10-31\nComment: Please note that the recommended way to file abuse complaints are located in the following links. \nComment: \nComment: To report abuse and illegal activity: https://www.google.com/contact/\nComment: \nComment: For legal requests: http://support.google.com/legal \nComment: \nComment: Regards, \nComment: The Google Team\nRef: https://rdap.arin.net/registry/entity/GOGL\nOrgAbuseHandle: ABUSE5250-ARIN\nOrgAbuseName: Abuse\nOrgAbusePhone: +1-650-253-0000 \nOrgAbuseEmail: network-abuse@google.com\nOrgAbuseRef: https://rdap.arin.net/registry/entity/ABUSE5250-ARIN\nOrgTechHandle: ZG39-ARIN\nOrgTechName: Google LLC\nOrgTechPhone: +1-650-253-0000 \nOrgTechEmail: arin-contact@google.com\nOrgTechRef: https://rdap.arin.net/registry/entity/ZG39-ARIN\n",
+    "crowdsourced_context": [
+     {
+      "timestamp": 1694383565,
+      "details": "AsyncRAT botnet C2 server (confidence level: 100%)",
+      "title": "ThreatFox IOCs for 2023-09-10",
+      "severity": "medium",
+      "source": "ArcSight Threat Intelligence"
+     }
+    ],
+    "tags": [
+     "suspicious-udp"
+    ],
+    "first_seen_date": 1695911274,
+    "whois_date": 1796492011,
+    "country": "US",
+    "last_analysis_date": 1797073363
+   }
+  }
+ }
+}

@@ -92,6 +92,7 @@ Ported so far:
 | `netapi` | one record as a field/value table; a verdict and a validated link as `x-mb:markdown` |
 | `urlscan` | several records as a table; one section per hostname; links kept only when they are on the configured API host with the expected path |
 | `alienvault` | several endpoints merged into one record, in a fixed order, without repeated rows; a count of the endpoints that did not answer |
+| `virustotal` | one record per indicator type; a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
 
 1. Return the structured shape on success. Error and usage replies can stay
    legacy `messages`.
