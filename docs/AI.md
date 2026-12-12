@@ -271,6 +271,7 @@ AI:
   followup_modules: ["ransomlook", "dnstwister"]
   followup_verdicts: ["MALICIOUS", "SUSPICIOUS", "INCONCLUSIVE"]
   max_followups: 2
+  source_kinds: {}                              # for example {intel: ["mymodule"]}
 ```
 
 The model only names a module and a query. The bot checks both and writes the
@@ -295,7 +296,8 @@ bot's own checks pass. None of them asks the model anything:
 | Check | A suggestion is dropped when |
 |---|---|
 | Verdict | the indicator's verdict in this reply is not in `followup_verdicts`. By default `BENIGN` and `NO KNOWN BAD` get none, and neither does an answer without a verdict line (a CVE, an AS number, plain conversation). |
-| Evidence | its reason names nothing that this turn's lookups returned. What counts is a word that looks like a name or a value (a capital inside the sentence, a digit, or a dot inside the word) and that is in the lookup results: a malware family, a domain, a port, a tag. A source's own name, the indicator itself and general terms such as DNS or C2 do not count. A turn that ran no lookups has no evidence, so it shows none. |
+| Kind | the verdict is `MALICIOUS` and a source of the same kind already answered for that indicator. "Ask one more feed whether this is tied to a campaign" changes nothing once the verdict is `MALICIOUS`; passive DNS after a feed, or a URL feed after a sample repository, is a pivot. Under `SUSPICIOUS` or `INCONCLUSIVE` one more source of the same kind can still move the verdict, so it is kept. The kinds are in `SOURCE_KINDS` in `ai_analyst.py` (intel, reputation, samples, distribution, web, pdns, certificates, scanning, exposure, network, anonymizer, vulnerability); `source_kinds` adds or moves modules. A module with no kind always counts as new. |
+| Evidence | its reason names nothing that this turn's lookups returned for that indicator. What counts is a word that looks like a name or a value (a capital inside the sentence, a digit, or a dot inside the word) and that is in the lookup results: a malware family, a domain, a port, a tag. A source's own name, the indicator itself and general terms such as DNS or C2 do not count. A turn that ran no lookups has no evidence, so it shows none. |
 | Name | the query is a name and that name is not in this turn's lookup results. |
 | Thread | the same lookup already returned in this thread (read from the source footers), or the same suggestion was already shown in it. A lookup that failed earlier may be suggested again. |
 | Limit | the answer already shows `max_followups`. |

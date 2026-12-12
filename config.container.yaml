@@ -93,13 +93,17 @@ AI:
   # analyst did not approve or a module the user may not run here is dropped.
   # A suggestion is shown only when the bot's own checks pass, whatever the model
   # wrote: the indicator's verdict is one of followup_verdicts, the reason names
-  # something this turn's lookups returned, the lookup has not already run in the
-  # thread, and the thread has not seen the suggestion before. max_followups caps
-  # how many one answer shows.
+  # something this turn's lookups returned for that indicator, the lookup has not
+  # already run in the thread, and the thread has not seen the suggestion before.
+  # Under a MALICIOUS verdict the source must also be of a kind that has not
+  # answered yet (a feed after a feed adds nothing; passive DNS after a feed
+  # does). The kinds are built in; source_kinds adds or moves modules, for
+  # example {intel: ["mymodule"]}. max_followups caps how many one answer shows.
   followups: True
   followup_modules: []
   followup_verdicts: ["MALICIOUS", "SUSPICIOUS", "INCONCLUSIVE"]
   max_followups: 2
+  source_kinds: {}
   # Under a MALICIOUS or SUSPICIOUS verdict the bot offers a search for the
   # analyst's own environment: "@ai hunt kql". With a template for that language
   # and indicator type the bot fills it in; without one the AI writes an example,

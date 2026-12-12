@@ -1240,11 +1240,57 @@ def evidence_anchor(reason, evidence, ignore=()):
     return None
 
 
-def followup_refusal(value, is_name, reason, labels, allowed_labels, evidence, ignore=()):
+# What kind of data a source gives. "Ask one more feed whether this is tied to a
+# campaign" is the suggestion a model makes under every MALICIOUS verdict, and a
+# malware family in the reason gets it past the evidence check. Under that
+# verdict a further source of a kind that already answered changes nothing; a
+# source of another kind (passive DNS after a feed, a URL feed after a sample
+# repository) is a pivot. A module with no kind here always counts as new.
+SOURCE_KINDS = {
+    'intel': ('alienvault', 'cyberthreat', 'misp', 'threatfox', 'tweetfeed'),
+    'reputation': ('abuseipdb', 'apivoid', 'botscout', 'bssc', 'kaspersky', 'maltiverse',
+                   'metadefender', 'pulsedive', 'reversinglabs', 'threatbook', 'virustotal'),
+    'samples': ('hybridanalysis', 'malpedia', 'malshare', 'malwarebazaar', 'mwdb', 'yaraify'),
+    'distribution': ('phishstats', 'urlhaus'),
+    'web': ('unfurl', 'urlscan', 'wayback', 'waybacklister'),
+    'pdns': ('circlpdns', 'dnsdumpster', 'hackertarget', 'validin'),
+    'certificates': ('crtsh', 'sslmate'),
+    'scanning': ('greynoise', 'honeydb', 'netapi'),
+    'exposure': ('censys', 'fofa', 'fullhunt', 'hunterhow', 'leakix', 'netlas', 'onyphe',
+                 'shodan', 'zoomeye'),
+    'network': ('asnwhois', 'ip2locationio', 'ipinfo', 'iplocation', 'ipwhois', 'peeringdb',
+                'ripewhois'),
+    'anonymizer': ('proxycheck', 'vpndetection'),
+    'vulnerability': ('euvd', 'opencve', 'variot', 'vulncheck'),
+}
+# Under these verdicts one more source of the same kind cannot change the verdict.
+_SETTLED_VERDICTS = ('MALICIOUS',)
+
+
+def source_kinds(value=None):
+    """{module: kind}: SOURCE_KINDS, with AI.source_kinds laid over it. Raises ValueError."""
+    kinds = {module: kind for kind, modules in SOURCE_KINDS.items() for module in modules}
+    if value is None:
+        return kinds
+    if not isinstance(value, dict):
+        raise ValueError('AI source_kinds must map a kind to a list of module names')
+    for kind, modules in value.items():
+        if not isinstance(kind, str) or not kind:
+            raise ValueError('AI source_kinds must map a kind to a list of module names')
+        for module in normalise_names(modules, f'source_kinds.{kind}'):
+            kinds[module] = kind
+    return kinds
+
+
+def followup_refusal(value, is_name, reason, labels, allowed_labels, evidence, ignore=(),
+                     same_kind=False):
     """Why a well-formed follow-up is not worth showing, or None. No model in this.
 
     `labels` is {indicator: label} from the verdict lines of the same reply.
-    Used by the bot and by verdict_gate.py, so the gate counts what the bot shows.
+    `evidence` is what this turn's lookups returned for THIS indicator (for a
+    name: for any indicator). `same_kind` says a source of the suggested
+    module's kind already answered for it. Used by the bot and by
+    verdict_gate.py, so the gate counts what the bot shows.
     """
     if is_name:
         if not any(label in allowed_labels for label in labels.values()):
@@ -1254,8 +1300,10 @@ def followup_refusal(value, is_name, reason, labels, allowed_labels, evidence, i
         return None
     if labels.get(value) not in allowed_labels:
         return 'no verdict that calls for a follow-up'
+    if same_kind and labels.get(value) in _SETTLED_VERDICTS:
+        return 'a source of this kind already answered and the verdict is settled'
     if not evidence_anchor(reason, evidence, tuple(ignore) + (value,)):
-        return 'the reason names nothing from the evidence'
+        return 'the reason names nothing from the evidence for this indicator'
     return None
 
 
@@ -1553,6 +1601,7 @@ class AIAnalyst(object):
         # the model wrote.
         self.followup_verdicts = normalise_followup_verdicts(
             self.config.get('followup_verdicts'))
+        self.source_kinds = source_kinds(self.config.get('source_kinds'))
         self.max_followups = self.config.get('max_followups', DEFAULT_MAX_FOLLOWUPS)
         if (isinstance(self.max_followups, bool) or not isinstance(self.max_followups, int)
                 or self.max_followups < 0):
@@ -1819,9 +1868,11 @@ class AIAnalyst(object):
 
         A model left to itself suggests one under nearly every answer. So a
         suggestion that passes those checks is still dropped unless the
-        indicator's verdict in this reply calls for one, its reason names
-        something the lookups of this turn returned, and the thread has not
-        seen that suggestion before. See followup_refusal().
+        indicator's verdict in this reply calls for one, the source adds a
+        kind of data the indicator does not have yet (under a MALICIOUS
+        verdict), its reason names something the lookups of this turn returned
+        for that indicator, and the thread has not seen that suggestion
+        before. See followup_refusal().
         """
         clean, wanted = split_followups(text)
         if not wanted:
@@ -1834,7 +1885,15 @@ class AIAnalyst(object):
         for content in earlier:
             ran |= queried_ok(content)
         labels = verdict_labels(clean)
-        results = '\n'.join(str(result) for _name, _query, result in evidence)
+        # What came back this turn, per indicator: a reason about one indicator
+        # may not lean on what a lookup said about another.
+        results, answered = {}, set()
+        for name, query, result in evidence:
+            for value in (extract_indicators(str(query)) or (str(query),)):
+                results.setdefault(value, []).append(str(result))
+                answered.add((name, value))
+        for content in earlier:
+            answered |= queried_ok(content)
         sources_named = set(self._get_registry() or {})
         lines, seen = [], set()
         for module, query, reason in wanted[:10]:
@@ -1865,8 +1924,14 @@ class AIAnalyst(object):
             if not why and any(f'`{binds[0]} {value}`' in content for content in earlier):
                 why = 'already suggested in this thread'
             if not why:
+                kind = self.source_kinds.get(module)
+                same_kind = kind is not None and any(
+                    self.source_kinds.get(name) == kind
+                    for name, indicator in answered if indicator == value)
+                about = (results.get(value, ()) if found
+                         else [text for texts in results.values() for text in texts])
                 why = followup_refusal(value, not found, reason, labels, self.followup_verdicts,
-                                       results, sources_named)
+                                       '\n'.join(about), sources_named, same_kind)
             if not why and len(lines) >= self.max_followups:
                 why = 'over the limit'
             if why:

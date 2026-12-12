@@ -813,10 +813,17 @@ def follow_up_outcome(case, text, module, query, reason):
             return 'module does not take this type'
         if module in {name for name, _text in part['results']}:
             return 'already queried'
-        results = '\n'.join(result for each in parts_of(case) for _name, result in each['results'])
+        # As in the bot: only what came back for this indicator counts, and
+        # only a lookup that returned data has "answered".
+        answered = [(name, result) for name, result in part['results']
+                    if ai_analyst._result_status(result) == 'ok']
+        kinds = ai_analyst.source_kinds()
+        same_kind = kinds.get(module) is not None and any(
+            kinds.get(name) == kinds[module] for name, _result in answered)
         return ai_analyst.followup_refusal(
             value, False, reason, ai_analyst.verdict_labels(text),
-            ai_analyst.DEFAULT_FOLLOWUP_VERDICTS, results, REGISTRY) or 'shown'
+            ai_analyst.DEFAULT_FOLLOWUP_VERDICTS,
+            '\n'.join(result for _name, result in answered), REGISTRY, same_kind) or 'shown'
     return 'indicator not approved'
 
 

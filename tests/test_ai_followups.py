@@ -79,7 +79,7 @@ class FollowupGateTests(unittest.TestCase):
         refusal = ai_analyst.followup_refusal(
             '8.8.8.8', False, 'more on 8.8.8.8 would help', {'8.8.8.8': 'SUSPICIOUS'},
             ('SUSPICIOUS',), 'answers for 8.8.8.8')
-        self.assertEqual(refusal, 'the reason names nothing from the evidence')
+        self.assertEqual(refusal, 'the reason names nothing from the evidence for this indicator')
 
     def test_the_verdict_of_that_indicator_decides(self):
         labels = {'evil.example.com': 'MALICIOUS', '8.8.8.8': 'BENIGN'}
@@ -100,6 +100,38 @@ class FollowupGateTests(unittest.TestCase):
         self.assertEqual(ai_analyst.followup_refusal('lockbit', True, '', {}, allowed, EVIDENCE),
                          'no verdict that calls for a follow-up')
 
+    def test_under_a_settled_verdict_one_more_source_of_the_same_kind_is_dropped(self):
+        allowed = ai_analyst.DEFAULT_FOLLOWUP_VERDICTS
+        for label, expected in (
+                ('MALICIOUS', 'a source of this kind already answered and the verdict is settled'),
+                # One more feed can still move these verdicts.
+                ('SUSPICIOUS', None), ('INCONCLUSIVE', None)):
+            self.assertEqual(ai_analyst.followup_refusal(
+                'evil.example.com', False, WHY, {'evil.example.com': label}, allowed, EVIDENCE,
+                same_kind=True), expected, label)
+        self.assertIsNone(ai_analyst.followup_refusal(
+            'evil.example.com', False, WHY, {'evil.example.com': 'MALICIOUS'}, allowed, EVIDENCE,
+            same_kind=False))
+
+    def test_every_built_in_kind_names_real_modules_once(self):
+        import os
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'commands')
+        seen = []
+        for modules in ai_analyst.SOURCE_KINDS.values():
+            for module in modules:
+                self.assertTrue(os.path.isfile(os.path.join(root, module, 'command.py')), module)
+                seen.append(module)
+        self.assertEqual(len(seen), len(set(seen)))
+
+    def test_the_config_can_add_and_move_kinds(self):
+        kinds = ai_analyst.source_kinds({'intel': ['VirusTotal'], 'leaks': ['ransomlook']})
+        self.assertEqual(kinds['virustotal'], 'intel')
+        self.assertEqual(kinds['ransomlook'], 'leaks')
+        self.assertEqual(kinds['misp'], 'intel')
+        for bad in (['intel'], {'intel': 'misp'}, {'': ['misp']}, {'intel': [5]}):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                ai_analyst.source_kinds(bad)
+
     def test_the_source_footer_of_an_earlier_reply_is_read(self):
         text = ('Answer.\n\n_Queried `evil.example.com`: crtsh → ok, circlpdns → failed; '
                 '`8.8.8.8`: circlpdns → ok_\n\n_Incomplete: circlpdns (failed) did not return._')
@@ -110,7 +142,8 @@ class FollowupGateTests(unittest.TestCase):
     def test_bad_settings_stop_startup(self):
         for config in ({'followup_modules': 'ransomlook'}, {'followup_verdicts': ['BAD']},
                        {'followup_verdicts': 'MALICIOUS'}, {'max_followups': -1},
-                       {'max_followups': True}, {'max_followups': '2'}):
+                       {'max_followups': True}, {'max_followups': '2'},
+                       {'source_kinds': ['intel']}):
             with self.assertRaises(ValueError, msg=repr(config)):
                 _analyst(FakeLLM([]), config=config)
 
@@ -161,6 +194,30 @@ class GoDeeperTests(unittest.IsolatedAsyncioTestCase):
         text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY}',
                                       config={'followup_verdicts': []})
         self.assertNotIn('Go deeper', text)
+
+    async def test_a_reason_may_not_lean_on_another_indicators_evidence(self):
+        # LockBit is in the results for the domain; nothing came back for the IP.
+        answer = (f'{VERDICT}\n**Verdict for 8.8.8.8: SUSPICIOUS** -- why.\n'
+                  'Follow-up: circlpdns 8.8.8.8 -- given the LockBit panel in the same case')
+        text, _llm = await self._text(answer, message='@ai check evil.example.com and 8.8.8.8',
+                                      replies=[_tool_call('crtsh', 'evil.example.com'),
+                                               _answer(answer)])
+        self.assertNotIn('Go deeper', text)
+
+    async def test_under_malicious_only_a_new_kind_of_source_is_suggested(self):
+        registry = _wide_registry()
+        registry['dnsdumpster'] = {'binds': ['@dnsdumpster'], 'accepts': ['domain'],
+                                   'aitool': True, 'help': {'DEFAULT': {'desc': 'DNS records.'}}}
+        # circlpdns (passive DNS) answered: dnsdumpster is the same kind, crtsh is not.
+        text, _llm = await self._text(
+            f'{VERDICT}\nFollow-up: dnsdumpster evil.example.com -- {WHY}\n'
+            f'Follow-up: crtsh evil.example.com -- {WHY}', registry=registry)
+        self.assertNotIn('@dnsdumpster', text)
+        self.assertIn('`@crtsh evil.example.com`', text)
+        suspicious = VERDICT.replace('MALICIOUS', 'SUSPICIOUS')
+        text, _llm = await self._text(
+            f'{suspicious}\nFollow-up: dnsdumpster evil.example.com -- {WHY}', registry=registry)
+        self.assertIn('`@dnsdumpster evil.example.com`', text)
 
     async def test_a_lookup_that_already_ran_this_turn_is_not_suggested(self):
         text, _llm = await self._text(
