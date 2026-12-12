@@ -268,8 +268,12 @@ class CommandRunnerTests(unittest.TestCase):
 
     def test_run_renders_a_structured_result_to_the_legacy_shape(self):
         result = asyncio.run(self.runner.run(_structured, '@x', 'c', 'u', ['Example Org'], [], None))
-        self.assertEqual(result, {'messages': [{'text': (
-            '**Example**\n\n| Field | Value |\n| :- | :- |\n| **Owner** | `Example Org` |')}]})
+        (message,) = result['messages']
+        self.assertEqual(message['text'], '**Example**\n\n| Field | Value |\n| :- | :- |\n| **Owner** | `Example Org` |')
+        # The same data as a card, for a channel that shows cards.
+        self.assertEqual(message['card'], {'text': '**Example**', 'attachments': [
+            {'fallback': 'Example', 'fields': [{'title': 'Owner', 'value': '`Example Org`', 'short': True}]}]})
+        self.assertEqual(set(message), {'text', 'card'})
 
     def test_run_text_gets_the_rendered_text_of_a_structured_result(self):
         text = asyncio.run(self.runner.run_text('s', _structured, '@x', 'c', 'u', ['Example Org']))

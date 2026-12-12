@@ -239,7 +239,24 @@ def _call(process, bind, wire, value, status=200, payload=None, raise_exc=None):
     except Exception as e:  # any exception escaping process() is itself the R2 finding
         return '', list(wire.calls), type(e).__name__
     messages = (out.get('messages') or []) if isinstance(out, dict) else []
-    return '\n'.join(str(m.get('text', '')) for m in messages if isinstance(m, dict)), list(wire.calls), None
+    lines = []
+    for message in messages:
+        if isinstance(message, dict):
+            lines.append(str(message.get('text', '')))
+            lines.extend(_card_lines(message.get('card')))
+    return '\n'.join(lines), list(wire.calls), None
+
+
+def _card_lines(card):
+    """Every string of a card, one per line: a card is judged like the text."""
+    if not isinstance(card, dict):
+        return []
+    lines = [str(card.get('text', ''))]
+    for attachment in card.get('attachments') or ():
+        lines.extend(str(attachment[key]) for key in ('pretext', 'title', 'text', 'footer') if key in attachment)
+        for field in attachment.get('fields') or ():
+            lines.extend((str(field.get('title', '')), str(field.get('value', ''))))
+    return lines
 
 
 def _escapes(text):
@@ -462,6 +479,14 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual({'field owner: posts a mention outside a code span',
                           'field owner: posts a link outside a code span',
                           'field owner: adds a line'}, details)
+
+    def test_a_card_is_judged_like_the_text(self):
+        card = {'text': 'ok', 'attachments': [{'title': 'ok', 'fields': [{'title': 'Owner', 'value': HOSTILE}]}]}
+        self.assertEqual(_escapes('\n'.join(_card_lines(card)))[0], [
+            'adds a line', 'posts a link outside a code span', 'posts a mention outside a code span'])
+        card['attachments'][0]['fields'][0]['value'] = '`' + HOSTILE.replace('`', '').replace('\n', ' ') + '`'
+        self.assertEqual(_escapes('\n'.join(_card_lines(card))), ([], True))
+        self.assertEqual(_card_lines(None), [])
 
     def test_a_structured_result_that_cannot_be_rendered_is_a_crash(self):
         rules = {rule for rule, _ in self._check(STRUCTURED_MALFORMED)}

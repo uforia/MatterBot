@@ -28,6 +28,7 @@ A result is structured when it has a `responses` key.
                 ]},
             ],
             'render': 'kv',                     # optional: 'table', 'list' or 'kv'
+            'tone': 'danger',                   # optional: 'danger', 'warning' or 'good'
             'raw_markdown': '...',              # optional, after the data
         },
     ],
@@ -71,10 +72,37 @@ rendered message.
 | `x-mb:markdown` | the value is the module's Markdown, see above |
 | anything else, or absent | none; it is kept for later consumers of the data |
 
+## Cards
+
+With `Matterbot.cards: True` the channel shows a structured result as a card (a
+Mattermost message attachment) instead of a table. It is off by default, and
+only the channel changes: the AI analyst, the MCP server and the lookup cache
+read the text, which is the same either way.
+
+| Part of the result | In the card |
+| :- | :- |
+| `source` and the first section's `preamble` | the post's message, above the card |
+| each section | one attachment |
+| a section rendered as `kv` | the attachment's fields; two side by side when both values are at most 28 characters |
+| a section rendered as `table` or `list` | the same Markdown, as the attachment's text |
+| `paragraph` | the attachment's title |
+| `tone` | the colour of the left border: `danger` red, `warning` amber, `good` green; absent is Mattermost's default |
+| `uploads` | files on the post, as before |
+
+- The message keeps the source and the first preamble because Mattermost does
+  not search attachments. A lookup stays findable by its indicator when the
+  module names it in that preamble.
+- Mattermost renders Markdown and mentions in an attachment, so a field value
+  is formatted exactly as in the text: data stays inside a code span.
+  `tests/test_command_output_safety.py` judges every string of the card with
+  the same rules as the text.
+- `tone` says how the result reads, and only the module knows that. `netapi`
+  sets it from its verdict.
+
 ## Where it happens
 
 `matterbot_structured.to_legacy()` turns a structured result into the legacy
-shape. `matterbot_core.CommandRunner.run()` calls it on every result, so the
+shape, with the card as an extra `card` key on the message (`render_card()`). `matterbot_core.CommandRunner.run()` calls it on every result, so the
 channel, the AI analyst, the MCP server and the lookup cache all receive
 `messages` and none of them knows about the structured shape.
 

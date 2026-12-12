@@ -66,11 +66,11 @@ def process(command, channel, username, params, files, conn):
         if not isinstance(json_response, dict) or not {'listed_now', 'listed_ever'} <= json_response.keys():
             return failed
         if json_response.get('listed_now'):
-            verdict = ':exclamation: Listed now'
+            verdict, tone = ':exclamation: Listed now', 'danger'
         elif json_response.get('listed_ever'):
-            verdict = ':warning: Listed in the past'
+            verdict, tone = ':warning: Listed in the past', 'warning'
         else:
-            verdict = ':heavy_minus_sign: Not listed'
+            verdict, tone = ':heavy_minus_sign: Not listed', 'good'
         fields = [{'name': 'Verdict', 'value': verdict, 'stixtype': _MARKDOWN}]
         # A domain matches through its parent; show the match only when it differs.
         matched = json_response.get('matched_value')
@@ -95,6 +95,7 @@ def process(command, channel, username, params, files, conn):
             'responses': [{
                 'preamble': f"Compromised check for `{query}`:",
                 'records': [{'fields': fields}],
+                'tone': tone,
             }],
         }
     except Exception:

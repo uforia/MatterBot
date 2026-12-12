@@ -327,7 +327,7 @@ class MattermostManager(object):
         except:
             raise
 
-    async def send_message(self, chanid, text, postid=None, uploads=None, props=None):
+    async def send_message(self, chanid, text, postid=None, uploads=None, props=None, attachments=None):
         try:
             channame = self.chanid_to_chaninfo(chanid)['name']
             log.info(f'Channel:{channame} <- Message: ({len(text)} chars)')
@@ -376,6 +376,9 @@ class MattermostManager(object):
                     # counted N times.
                     opts["props"] = dict(props)
                     opts["props"]["ai_part"] = idx
+                if idx == len(blocks) - 1 and attachments:
+                    # A card (matterbot_structured.render_card): once, under the last block.
+                    opts.setdefault("props", {})["attachments"] = attachments
                 self.mmDriver.posts.create_post(options=opts)
         except Exception:
             log.exception("Failed to send message")
@@ -1006,7 +1009,15 @@ class MattermostManager(object):
                                     files={'files': (filename, payload)}
                                 )['file_infos'][0]['id']
                                 uploads.append(file_id)
-                    await self.send_message(chanid, text, rootid, uploads or None)
+                    # A structured result also comes as a card; the channel shows it
+                    # when Matterbot.cards is on. The analyst and MCP clients read
+                    # the text either way.
+                    card = message.get('card') if options.Matterbot.get('cards') else None
+                    if card:
+                        await self.send_message(chanid, card['text'], rootid, uploads or None,
+                                                attachments=card['attachments'])
+                    else:
+                        await self.send_message(chanid, text, rootid, uploads or None)
         except matterbot_core.QuotaExceeded as refused:
             # Not an error: the module was deliberately not called.
             log.warning(f"call_module: module={module} not run for user={username}: {refused}")
