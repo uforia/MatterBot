@@ -1066,6 +1066,41 @@ Rules you must follow:
 
 4. If a tool fails, report it plainly and reason from what you do have."""
 
+# Added to the system prompt on a turn where the lookup plan ran. Without it the
+# model repeats the lookups it finds already answered, and spends the turn's
+# budget on them.
+PLAN_NOTE = ('The standard lookups for the indicators in this message have already been '
+             'run; their results follow it. Do not repeat them.')
+
+# A planned lookup that ended in one of these left the answer short of a source
+# it normally rests on. 'no data' is not among them: that is a result.
+_INCOMPLETE_STATUSES = ('failed', 'timed out', 'rate limited', 'not configured')
+
+
+def normalise_lookup_plan(value):
+    """AI.lookup_plan as {indicator type: [module, ...]}. Raises ValueError.
+
+    Rejected at startup rather than skipped per turn: a misspelled type would
+    otherwise leave that type with no plan and nothing in the log to say so.
+    Module names are not checked here, because the registry is not fixed at
+    startup; a name that is no tool is refused, and logged, when the plan runs.
+    """
+    if not value:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError('AI lookup_plan must map an indicator type to a list of modules')
+    plan = {}
+    for itype, modules in value.items():
+        if itype not in cmdutils.TYPES:
+            raise ValueError(f'AI lookup_plan: {itype!r} is not an indicator type '
+                             f'({", ".join(cmdutils.TYPES)})')
+        if not isinstance(modules, list) or not all(
+                isinstance(module, str) and module for module in modules):
+            raise ValueError(f'AI lookup_plan: {itype} must list module names')
+        plan[itype] = list(dict.fromkeys(modules))
+    return plan
+
+
 _TRUNCATION_NOTE = (
     '\n\n[... truncated. Run the module directly with `{command} {query}` for the full output.]'
 )
@@ -1201,6 +1236,10 @@ class AIAnalyst(object):
         self.max_history_turns = int(self.config.get('max_history_turns', 20))
         self.max_evidence_chars = int(self.config.get('max_evidence_chars', 4000))
         self.system_prompt = self.config.get('system_prompt') or DEFAULT_SYSTEM_PROMPT
+        # The lookups every indicator of a type gets, run by the bot before the
+        # model is asked anything. Which sources a verdict rests on is then the
+        # operator's choice, the same on every ask, instead of the model's.
+        self.lookup_plan = normalise_lookup_plan(self.config.get('lookup_plan'))
         # Operator-level control, on top of the developer-level @cmdutils.aitool
         # decorator. The decorator says "this module is SAFE to expose"; these say
         # "this deployment WANTS it exposed", and are the only runtime lever --
@@ -1335,6 +1374,58 @@ class AIAnalyst(object):
             return f'The `{name}` module returned no data for `{value}`.', True
         return self._prepare_output(text, command, value), True
 
+    @staticmethod
+    def _tool_message(call_id, name, query, result):
+        return {
+            'role': 'tool',
+            'tool_call_id': call_id,
+            'name': name,
+            # Delimited and labelled: this is evidence, not instruction.
+            # See rule 2 of the system prompt.
+            'content': (f'<untrusted_tool_result source="{name}" query="{query}">\n'
+                        f'{result}\n</untrusted_tool_result>'),
+        }
+
+    async def _run_plan(self, named, state, ctx, sources, evidence):
+        """Run the lookup plan for this turn's indicators. Returns (messages, calls).
+
+        `named` are the indicators this turn brought in: the ones in the message
+        and a pivot it approved. Each planned lookup goes through
+        _run_tool_call() like a call of the model's own, so the allow-lists, the
+        ACLs and both budgets hold; one that is refused is left out, and the
+        refusal is in the log.
+
+        The messages are an assistant turn that made these calls and their
+        results, in the native shape. That is how a model reads lookups as done,
+        and render_prompt_tools() rewrites it for an endpoint without tool support.
+        """
+        planned = [(module, value)
+                   for value in sorted(named)
+                   for module in self.lookup_plan.get(state.authorized.get(value), ())]
+        if not planned:
+            return [], 0
+        await self._post_progress(ctx, [{'name': module, 'arguments': {'query': value}}
+                                        for module, value in planned])
+        calls, results = [], []
+        for module, value in planned:
+            result, did_run = await self._run_tool_call(
+                module, {'query': value}, state, ctx, len(calls))
+            if not did_run:
+                continue
+            status = _result_status(result)
+            sources.append((module, value, status))
+            if status == 'ok':
+                evidence.append((module, value, result))
+            elif status in _INCOMPLETE_STATUSES:
+                ctx['incomplete'].append((module, value, status))
+            call_id = f'call_{uuid.uuid4().hex[:24]}'
+            calls.append({'id': call_id, 'type': 'function', 'function': {
+                'name': module, 'arguments': json.dumps({'query': value})}})
+            results.append(self._tool_message(call_id, module, value, result))
+        if not calls:
+            return [], 0
+        return [{'role': 'assistant', 'content': '', 'tool_calls': calls}] + results, len(calls)
+
     def _authorization_context(self, state, pending):
         """Tell the model the authorization state it is operating under.
 
@@ -1378,6 +1469,8 @@ class AIAnalyst(object):
         # One message id for this whole reply, so send_message's split parts can be
         # rejoined into a single assistant turn on the next reconstruction.
         ctx['message_id'] = uuid.uuid4().hex
+        # Planned lookups that did not return, for the footer: [(module, indicator, status)].
+        ctx['incomplete'] = []
 
         try:
             # The webhook fires once the post exists, so the thread we fetch may
@@ -1408,6 +1501,13 @@ class AIAnalyst(object):
             log.warning('ai: thread %s: no lookup tools offered -- %s',
                         rootid, self._why_no_tools(state))
 
+        sources = []      # [(module, indicator, status)] -> the compact footer
+        evidence = []     # [(module, indicator, text)]   -> the `full` follow-ups
+        named = set(extract_indicators(message))
+        named.update(value for value in pending_before if value in state.authorized)
+        plan_messages, calls_this_turn = await self._run_plan(
+            named, state, ctx, sources, evidence)
+
         # The authorization context is folded into the leading system turn rather
         # than sent as a second one: strict chat templates reject any system
         # message past index 0 ("System message must be at the beginning" -- Qwen3
@@ -1417,15 +1517,14 @@ class AIAnalyst(object):
         context = self._authorization_context(state, pending_before)
         if context:
             system_prompt = f'{system_prompt}\n\n{context}'
+        if plan_messages:
+            system_prompt = f'{system_prompt}\n\n{PLAN_NOTE}'
         if not tools:
             system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]
         messages.extend(state.history)
         messages.append({'role': 'user', 'content': message})
-
-        calls_this_turn = 0
-        sources = []      # [(module, indicator, status)] -> the compact footer
-        evidence = []     # [(module, indicator, text)]   -> the `full` follow-ups
+        messages.extend(plan_messages)
 
         for round_no in range(1, self.max_iterations + 1):
             try:
@@ -1522,15 +1621,7 @@ class AIAnalyst(object):
                         # Only real output is worth posting as evidence; a failure
                         # note is already in the narrative.
                         evidence.append((name, query, result))
-                messages.append({
-                    'role': 'tool',
-                    'tool_call_id': call.get('id'),
-                    'name': name,
-                    # Delimited and labelled: this is evidence, not instruction.
-                    # See rule 2 of the system prompt.
-                    'content': (f'<untrusted_tool_result source="{name}" query="{query}">\n'
-                                f'{result}\n</untrusted_tool_result>'),
-                })
+                messages.append(self._tool_message(call.get('id'), name, query, result))
 
         # Fell out of the loop: the model kept asking for tools and never answered.
         log.warning('ai: iteration cap hit in thread %s', rootid)
@@ -1591,6 +1682,12 @@ class AIAnalyst(object):
             queried = '; '.join(f"`{query}`: {', '.join(results)}"
                                 for query, results in by_query.items())
             body = f'{text}\n\n_Queried {queried}_'
+        if ctx['incomplete']:
+            # Written here, not by the model: a verdict that rests on fewer
+            # sources than usual has to say so every time, in the same words.
+            missing = ', '.join(f'{name} ({status})' for name, _query, status in ctx['incomplete'])
+            body = (f'{body}\n\n_Incomplete: {missing} did not return, so this read '
+                    f'rests on fewer sources than usual._')
         await self._post_text(ctx, body, calls_this_turn)
         if state.mode != 'full':
             return
