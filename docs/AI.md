@@ -83,6 +83,11 @@ AI:
 **With no `AI:` block, or `enabled: False`, the feature is completely inert:** the
 `@ai` bind is never registered and MatterBot behaves exactly as it did before.
 
+Once it is on, `!help` lists the bind with the other commands, and `!help @ai`
+tells an analyst how to ask and what an answer rests on: the verdict labels, the
+lookup plan, the age limits and which sources count as closed. That text is
+written from the running configuration, so it always describes this bot.
+
 ## What the AI can and cannot do
 
 The safety rules are enforced **in code, at the tool executor** — not asked for in

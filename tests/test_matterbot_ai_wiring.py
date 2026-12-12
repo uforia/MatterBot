@@ -152,6 +152,18 @@ class AIWiringTests(unittest.TestCase):
         # runner, so anything living there is effectively untested.
         self.assertIn("normalise_thread", MATTERBOT.read_text())
 
+    def test_help_covers_the_analyst(self):
+        # The analyst is no module, so the module loop in help_message() never
+        # finds it: without these two lines it is absent from the list of
+        # commands, and asking for its help posts nothing at all.
+        source = ast.unparse(_method("help_message"))
+        self.assertIn("self.ai.bind in params", source,
+                      "help for the AI bind must be answered")
+        self.assertIn("self.ai.help_text()", source,
+                      "the help text must come from ai_analyst.py, where it is tested")
+        self.assertIn("commands.add('`' + self.ai.bind + '`')", source,
+                      "the AI bind must be listed among the commands")
+
     def test_dispatch_routes_the_ai_bind(self):
         node = _method("handle_post")
         self.assertIsNotNone(node)

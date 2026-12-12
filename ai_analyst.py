@@ -1368,6 +1368,69 @@ class AIAnalyst(object):
             out[name] = entry
         return out
 
+    def help_text(self):
+        """What the bot's help says about the analyst: how to ask, and what an answer rests on.
+
+        Written from the running configuration, so it cannot drift from what
+        this bot actually does: the lookup plan, the age limits and the closed
+        sources are the ones in force. Every mention of the bind sits in a code
+        span, so the bot does not take its own help for a question.
+        """
+        bind = f'`{self.bind}`'
+        lines = [
+            f'**AI analyst** ({bind}): ask about an indicator in plain words, for example '
+            f'`{self.bind} is 8.8.8[.]8 bad?`. The thread is the case: ask follow-up '
+            f'questions in the same thread.',
+        ]
+        builtin_prompt = not self.config.get('system_prompt')
+        if builtin_prompt:
+            labels = ', '.join(f'`{label}`' for label in VERDICT_LABELS)
+            lines.append(f'**Verdicts**: the answer opens with one per indicator: {labels}. '
+                         f'A CVE or an AS number gets no verdict.')
+        else:
+            lines.append('**Verdicts**: this bot runs the AI on its operator\'s own '
+                         'instructions, so the built-in verdict scale is not in use.')
+
+        if self.lookup_plan:
+            # Types that share a list are named together: md5, sha1 and sha256 usually do.
+            by_modules = {}
+            for itype in cmdutils.TYPES:
+                if self.lookup_plan.get(itype):
+                    by_modules.setdefault(tuple(self.lookup_plan[itype]), []).append(itype)
+            plan = '; '.join(f"{', '.join(types)}: {', '.join(modules)}"
+                             for modules, types in by_modules.items())
+            lines.append(f'**Standard lookups**, run for every indicator you name: {plan}. '
+                         f'The AI may add lookups of its own, up to '
+                         f'{self.max_tool_calls_per_turn} per message in all.')
+        else:
+            lines.append(f'**Lookups**: no standard set is configured, so the AI picks its own '
+                         f'for each question, up to {self.max_tool_calls_per_turn} per message.')
+
+        if builtin_prompt:
+            registry = self._registry()
+            closed = [name for name in self.closed_sources
+                      if (registry.get(name) or {}).get('aitool')]
+            age = (f'**Sighting age**: a malicious sighting of an IP address, domain or URL '
+                   f'counts for {self.verdict_max_age_days} days')
+            if closed and self.verdict_max_age_days_closed != self.verdict_max_age_days:
+                age += (f' from an open source and {self.verdict_max_age_days_closed} days from '
+                        f'a closed one; older than that it is "historic" and the verdict is '
+                        f'`SUSPICIOUS`. File hashes do not age.')
+                lines.append(age)
+                lines.append(f"**Closed sources** (commercial or private): {', '.join(closed)}. "
+                             f"Every other source is open.")
+            else:
+                lines.append(age + '; older than that it is "historic" and the verdict is '
+                                   '`SUSPICIOUS`. File hashes do not age.')
+
+        lines.append('**New indicators**: the AI only looks up what you named. When it finds '
+                     'another one it asks first; answer `yes` to have it looked up.')
+        lines.append('**Incomplete**: a line under the answer that names the lookups that did '
+                     'not come back. The verdict then rests on fewer sources than usual.')
+        lines.append(f'**Evidence**: `{self.bind} full …` also posts the raw lookup tables, '
+                     f'`{self.bind} brief …` stops that. The choice holds for the thread.')
+        return '\n'.join(lines)
+
     def _why_no_tools(self, state):
         """One line for the log: which step left the model with nothing to call."""
         registry = self._get_registry() or {}
