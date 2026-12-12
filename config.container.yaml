@@ -131,7 +131,8 @@ AI:
   # The modules that count as closed sources (commercial or private
   # intelligence). Every other module is an open source. [] = the first limit
   # applies to every source.
-  closed_sources: ["cyberthreat", "kaspersky", "misp", "reversinglabs", "threatbook"]
+  closed_sources: ["apivoid", "bssc", "censys", "cyberthreat", "kaspersky", "misp",
+                   "reversinglabs", "shodan", "threatbook", "virustotal"]
   max_history_turns: 20         # Thread-reconstruction cap. Trims the model's context
                                 # only; indicator authorization is never trimmed.
   system_prompt: ""             # Optional override of the built-in analyst prompt. The
