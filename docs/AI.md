@@ -85,7 +85,8 @@ AI:
 
 Once it is on, `!help` lists the bind with the other commands, and `!help @ai`
 tells an analyst how to ask and what an answer rests on: the verdict labels, the
-lookup plan, the age limits and which sources count as closed. That text is
+lookup plan, the age limits, which sources count as closed, the follow-up lookups
+and the `hunt` keyword. That text is
 written from the running configuration, so it always describes this bot.
 
 ## What the AI can and cannot do
@@ -186,8 +187,8 @@ from a closed one, and you say which modules are closed sources:
 AI:
   verdict_max_age_days: 30          # open sources: community feeds
   verdict_max_age_days_closed: 60   # closed sources: commercial or private intel
-  closed_sources: ["apivoid", "bssc", "censys", "cyberthreat", "kaspersky", "misp",
-                   "reversinglabs", "shodan", "threatbook", "virustotal"]
+  closed_sources: ["apivoid", "bssc", "censys", "cyberthreat", "domaintools", "kaspersky",
+                   "misp", "reversinglabs", "shodan", "threatbook", "virustotal"]
 ```
 
 Those are the defaults. Every module not in `closed_sources` is an open source;
@@ -308,7 +309,7 @@ bot's own checks pass. None of them asks the model anything:
 | Check | A suggestion is dropped when |
 |---|---|
 | Verdict | the indicator's verdict in this reply is not in `followup_verdicts`. By default `BENIGN` and `NO KNOWN BAD` get none, and neither does an answer without a verdict line (a CVE, an AS number, plain conversation). |
-| Kind | the verdict is `MALICIOUS` and a source of the same kind already answered for that indicator. "Ask one more feed whether this is tied to a campaign" changes nothing once the verdict is `MALICIOUS`; passive DNS after a feed, or a URL feed after a sample repository, is a pivot. Under `SUSPICIOUS` or `INCONCLUSIVE` one more source of the same kind can still move the verdict, so it is kept. The kinds are in `SOURCE_KINDS` in `ai_analyst.py` (intel, reputation, samples, distribution, web, pdns, certificates, scanning, exposure, network, anonymizer, vulnerability); `source_kinds` adds or moves modules. A module with no kind always counts as new. |
+| Kind | the verdict is `MALICIOUS` and a source of the same kind already answered for that indicator. "Ask one more feed whether this is tied to a campaign" changes nothing once the verdict is `MALICIOUS`; passive DNS after a feed, or a URL feed after a sample repository, is a pivot. Under `SUSPICIOUS` or `INCONCLUSIVE` one more source of the same kind can still move the verdict, so it is kept. The kinds are in `SOURCE_KINDS` in `ai_analyst.py` (intel, reputation, samples, distribution, web, pdns, certificates, scanning, exposure, network, registration, anonymizer, vulnerability); `source_kinds` adds or moves modules. A module with no kind always counts as new. |
 | Evidence | its reason names nothing that this turn's lookups returned for that indicator. What counts is a word that looks like a name or a value (a capital inside the sentence, a digit, or a dot inside the word) and that is in the lookup results: a malware family, a domain, a port, a tag. A source's own name, the indicator itself and general terms such as DNS or C2 do not count. A turn that ran no lookups has no evidence, so it shows none. |
 | Name | the query is a name and that name is not in this turn's lookup results. |
 | Thread | the same lookup already returned in this thread (read from the source footers), or the same suggestion was already shown in it. A lookup that failed earlier may be suggested again. |
