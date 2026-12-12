@@ -71,6 +71,17 @@ class IcijTests(unittest.TestCase):
         self.assertNotIn('evil.example', text)
         self.assertNotIn('/nodes/', text)
 
+    def test_a_node_id_with_a_trailing_line_break_gets_no_link(self):
+        for node in ('11011863\n', '11011863\r\n', '\u0661\u0662\u0663'):
+            with self.subTest(node=node):
+                payload = {"result": [dict(FOUND["result"][0], id=node)]}
+                text, _, _ = _run(['Mossack'], payload)
+                self.assertIn('`MOSSACK FONSECA & CO.`', text)
+                self.assertNotIn('/nodes/', text)
+                rows = [line for line in text.split('\n') if line.startswith('| `MOSSACK')]
+                self.assertEqual(len(rows), 1)
+                self.assertTrue(rows[0].endswith(' | - |'), rows[0])
+
     def test_redirects_are_not_followed(self):
         source = (Path(__file__).resolve().parent.parent / 'commands' / 'icij' / 'command.py').read_text()
         self.assertIn('allow_redirects=False', source)

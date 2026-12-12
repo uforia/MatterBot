@@ -34,7 +34,7 @@ settings = SimpleNamespace(**_settings_dict)
 MAX_QUERY = 200
 FAILED = 'Failed ICIJ Offshore Leaks lookup, try again later ...'
 # The node id goes into a bare link, so it must be digits only.
-_NODE_ID_RE = re.compile(r'^[0-9]{1,20}$')
+_NODE_ID_RE = re.compile(r'[0-9]{1,20}')
 
 def _cell(value):
     return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
@@ -48,7 +48,7 @@ def _row(result):
     score = result.get('score')
     score = f'{score:.0f}' if isinstance(score, (int, float)) and not isinstance(score, bool) else '-'
     node = str(result.get('id') or '')
-    link = settings.APIURL['icij']['node'] + node if _NODE_ID_RE.match(node) else '-'
+    link = settings.APIURL['icij']['node'] + node if _NODE_ID_RE.fullmatch(node) else '-'
     kind = f"`{_cell(', '.join(kinds))}`" if kinds else '-'
     source = f"`{_cell(result['description'])}`" if result.get('description') else '-'
     return f"| `{_cell(result['name'])}` | {kind} | {source} | {score} | {link} |\n"
