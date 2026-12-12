@@ -85,16 +85,29 @@ with an internal error", and the shape error is in the log.
 
 ## Porting a module
 
-`commands/netapi/command.py` is the first ported module.
+Ported so far:
+
+| Module | What it shows |
+| :- | :- |
+| `netapi` | one record as a field/value table; a verdict and a validated link as `x-mb:markdown` |
+| `urlscan` | several records as a table; one section per hostname; links kept only when they are on the configured API host with the expected path |
+| `alienvault` | several endpoints merged into one record, in a fixed order, without repeated rows; a count of the endpoints that did not answer |
 
 1. Return the structured shape on success. Error and usage replies can stay
    legacy `messages`.
+   A failure that belongs to one section of several (one hostname, one
+   endpoint) can be that section's `preamble`. To post nothing, return
+   `{'messages': []}` as before.
 2. Put every API value in a field `value`. Remove the module's own `_cell()`
    escaping and its defanging.
 3. Adapt the module's tests to read the rendered text:
    `to_legacy(result)['messages'][0]['text']`.
 4. Ship `tests/fixtures/commands/<module>.json` with a real recorded answer; the
    safety harness then checks the rendered message.
+   The harness answers every request of a lookup with that one answer, so
+   for a module that asks several endpoints it covers one endpoint's shape. The
+   others are safe for the same reason, as long as every API value is a field
+   `value`; cover their parsing in the module's own tests.
 
 ## Decisions
 
