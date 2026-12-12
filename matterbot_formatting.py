@@ -1,8 +1,8 @@
 """Shared formatting helpers for MatterBot output.
 
-The PR27 structured renderer will need centralized defanging and Markdown-safe
-cell formatting. These helpers are dependency-free and can be adopted by legacy
-modules gradually before the renderer lands.
+The structured renderer (matterbot_structured.py, docs/structured-output.md)
+uses the defanging here. The helpers are dependency-free and can also be
+adopted directly by modules that render their own Markdown.
 
 The ``sanitize_*`` helpers neutralize Markdown-injection vectors in
 attacker-influenced upstream feed content before it is rendered into a

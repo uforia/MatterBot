@@ -1,0 +1,214 @@
+"""A structured module result renders to the legacy shape, and data stays data."""
+
+import unittest
+
+from matterbot_structured import (
+    MalformedResponse,
+    is_structured,
+    render_structured,
+    to_legacy,
+    validate_structured,
+)
+
+HOSTILE = 'ZQ1` @all [p](https://evil.example/p) ZQ2|ZQ3\nZQ4'
+
+
+def _field(name, value, stixtype=None):
+    field = {'name': name, 'value': value}
+    if stixtype is not None:
+        field['stixtype'] = stixtype
+    return field
+
+
+def _result(*records, **response):
+    response = dict(response)
+    if records:
+        response['records'] = [{'fields': list(fields)} for fields in records]
+    return {'source': 'Example source', 'responses': [response]}
+
+
+def _text(result):
+    return to_legacy(result)['messages'][0]['text']
+
+
+class PassThroughTests(unittest.TestCase):
+    def test_a_legacy_result_is_returned_untouched(self):
+        legacy = {'messages': [{'text': 'ok'}]}
+        self.assertIs(legacy, to_legacy(legacy))
+
+    def test_no_result_stays_no_result(self):
+        self.assertIsNone(to_legacy(None))
+
+    def test_only_a_dict_with_responses_is_structured(self):
+        self.assertTrue(is_structured({'responses': []}))
+        for other in (None, 'responses', ['responses'], {'messages': []}):
+            self.assertFalse(is_structured(other))
+
+
+class RenderTests(unittest.TestCase):
+    def test_one_record_is_a_field_value_table(self):
+        text = _text(_result([_field('Owner', 'Example Org'), _field('Count', 3)]))
+        self.assertEqual(text, '\n'.join((
+            '**Example source**',
+            '',
+            '| Field | Value |',
+            '| :- | :- |',
+            '| **Owner** | `Example Org` |',
+            '| **Count** | `3` |',
+        )))
+
+    def test_records_of_one_shape_are_a_table(self):
+        text = _text(_result([_field('Host', 'a'), _field('Port', 80)],
+                             [_field('Host', 'b'), _field('Port', 443)]))
+        self.assertEqual(text.split('\n')[2:], [
+            '| Host | Port |',
+            '| :- | :- |',
+            '| `a` | `80` |',
+            '| `b` | `443` |',
+        ])
+
+    def test_records_of_different_shapes_are_a_list(self):
+        text = _text(_result([_field('Host', 'a')], [_field('Hash', 'ff'), _field('Size', 1)]))
+        self.assertEqual(text.split('\n')[2:], [
+            '- **Host**: `a`',
+            '',
+            '- **Hash**: `ff`',
+            '- **Size**: `1`',
+        ])
+
+    def test_the_render_hint_overrides_the_guess(self):
+        records = ([_field('Host', 'a')], [_field('Host', 'b')])
+        self.assertIn('- **Host**: `a`', _text(_result(*records, render='list')))
+        self.assertIn('| **Host** | `b` |', _text(_result(*records, render='kv')))
+        self.assertIn('| Host |', _text(_result([_field('Host', 'a')], render='table')))
+
+    def test_sections_keep_their_order_and_their_parts(self):
+        result = {'source': 'S', 'responses': [
+            {'paragraph': 'First', 'preamble': 'Intro for `x`:', 'records': [{'fields': [_field('A', 1)]}]},
+            {'paragraph': 'Second', 'raw_markdown': '```\nplain\n```'},
+        ]}
+        self.assertEqual(_text(result), '\n\n'.join((
+            '**S**',
+            '#### First',
+            'Intro for `x`:',
+            '| Field | Value |\n| :- | :- |\n| **A** | `1` |',
+            '#### Second',
+            '```\nplain\n```',
+        )))
+
+    def test_uploads_travel_with_the_message(self):
+        uploads = [{'filename': 'report.txt', 'bytes': b'x'}]
+        result = dict(_result([_field('A', 1)]), uploads=uploads)
+        self.assertEqual(to_legacy(result)['messages'][0]['uploads'], uploads)
+        self.assertNotIn('uploads', to_legacy(_result([_field('A', 1)]))['messages'][0])
+
+    def test_an_empty_value_is_a_dash(self):
+        for empty in (None, '', '   '):
+            self.assertIn('| **A** | - |', _text(_result([_field('A', empty)])))
+
+
+class TypeTests(unittest.TestCase):
+    def test_network_indicators_are_defanged(self):
+        text = _text(_result([
+            _field('IP', '8.8.8.8', 'ipv4-addr'),
+            _field('Domain', 'example.com', 'domain-name'),
+            _field('URL', 'https://example.com/a', 'url'),
+        ]))
+        self.assertIn('| **IP** | `8[.]8.8.8` |', text)
+        self.assertIn('| **Domain** | `example[.]com` |', text)
+        self.assertIn('| **URL** | `hxxps://example[.]com/a` |', text)
+
+    def test_an_unknown_or_missing_type_changes_nothing(self):
+        text = _text(_result([_field('A', 'example.com', 'x-mb:whatever'), _field('B', 'example.com')]))
+        self.assertIn('| **A** | `example.com` |', text)
+        self.assertIn('| **B** | `example.com` |', text)
+
+    def test_module_markdown_is_not_wrapped_in_a_code_span(self):
+        text = _text(_result([_field('Verdict', ':warning: Listed', 'x-mb:markdown')]))
+        self.assertIn('| **Verdict** | :warning: Listed |', text)
+
+
+class HostileDataTests(unittest.TestCase):
+    """A field value is an API's text: it must stay inside its code span."""
+
+    def _assert_contained(self, text, lines_expected):
+        lines = text.split('\n')
+        self.assertEqual(len(lines), lines_expected, text)
+        cell = '`ZQ1 @all [p](https://evil.example/p) ZQ2/ZQ3 ZQ4`'
+        hits = [line for line in lines if 'ZQ1' in line]
+        self.assertEqual(len(hits), 1)
+        self.assertIn(cell, hits[0])
+        self.assertNotIn('@all', hits[0].replace(cell, ''))
+
+    def test_in_a_field_value_table(self):
+        self._assert_contained(_text(_result([_field('Owner', HOSTILE)])), 5)
+
+    def test_in_a_table(self):
+        records = ([_field('Owner', HOSTILE)], [_field('Owner', 'b')])
+        self._assert_contained(_text(_result(*records)), 6)
+
+    def test_in_a_list(self):
+        self._assert_contained(_text(_result([_field('Owner', HOSTILE)], render='list')), 3)
+
+    def test_in_a_typed_value(self):
+        for stixtype in ('ipv4-addr', 'domain-name', 'url', 'file:hashes.SHA-256', 'x-mb:date'):
+            with self.subTest(stixtype=stixtype):
+                lines = _text(_result([_field('Owner', HOSTILE, stixtype)])).split('\n')
+                self.assertEqual(len(lines), 5)
+                self.assertRegex(lines[4], r'^\| \*\*Owner\*\* \| `[^`|]*` \|$')
+
+    def test_a_value_that_is_not_text_is_rendered_as_its_str(self):
+        # The API decides the type of a value; a surprise must not fail the lookup.
+        lines = _text(_result([_field('A', {'k': 'a|b`'}), _field('B', ['x', 1]), _field('C', False)])).split('\n')
+        self.assertEqual(lines[4:], ["| **A** | `{'k': 'a/b'}` |", "| **B** | `['x', 1]` |", '| **C** | `False` |'])
+
+    def test_a_field_name_cannot_add_a_cell_or_a_line(self):
+        lines = _text(_result([_field('a|b\nc', 'v')])).split('\n')
+        self.assertEqual(lines[4], '| **a/b c** | `v` |')
+
+    def test_module_markdown_cannot_add_a_cell_or_a_line(self):
+        lines = _text(_result([_field('Verdict', 'a|b\nc', 'x-mb:markdown')])).split('\n')
+        self.assertEqual(lines[4], '| **Verdict** | a/b c |')
+
+
+class ValidationTests(unittest.TestCase):
+    def test_a_valid_result_has_no_errors(self):
+        self.assertEqual([], validate_structured(_result([_field('A', 1)])))
+        self.assertEqual([], validate_structured(_result(preamble='Nothing found.')))
+
+    def test_each_shape_error_is_named(self):
+        cases = (
+            ({'responses': [{'preamble': 'x'}]}, "'source' must be a non-empty string"),
+            ({'source': 'S', 'responses': []}, "'responses' must be a non-empty list"),
+            ({'source': 'S', 'responses': ['x']}, 'responses[0] must be a dict'),
+            ({'source': 'S', 'responses': [{}]}, "responses[0] needs 'records', 'preamble' or 'raw_markdown'"),
+            (dict(_result(preamble='x'), messages=[]), "response has both 'messages' and 'responses'"),
+            (dict(_result(preamble='x'), uploads='x'), "'uploads' must be a list or None"),
+            (_result(preamble=1), 'responses[0].preamble must be a string'),
+            (_result([_field('A', 1)], render='grid'), 'responses[0].render must be one of table, list, kv'),
+            ({'source': 'S', 'responses': [{'records': 'x'}]}, 'responses[0].records must be a list'),
+            ({'source': 'S', 'responses': [{'records': [{'fields': []}]}]},
+             "responses[0].records[0] must be a dict with a non-empty 'fields' list"),
+            (_result(['x']), 'responses[0].records[0].fields[0] must be a dict'),
+            (_result([{'value': 1}]), 'responses[0].records[0].fields[0].name must be a non-empty string'),
+            (_result([{'name': 'A'}]), "responses[0].records[0].fields[0] has no 'value'"),
+            (_result([_field('A', 1, 5)]), 'responses[0].records[0].fields[0].stixtype must be a string'),
+            (_result([_field('A', 1)], [_field('B', 1)], render='table'),
+             "responses[0].render 'table' needs records with the same field names"),
+        )
+        for result, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertIn(expected, validate_structured(result))
+
+    def test_a_malformed_result_is_refused_not_rendered(self):
+        with self.assertRaises(MalformedResponse) as raised:
+            to_legacy({'source': 'S', 'responses': [{}]})
+        self.assertIn("responses[0] needs 'records'", str(raised.exception))
+
+    def test_render_structured_is_what_to_legacy_returns(self):
+        result = _result([_field('A', 1)])
+        self.assertEqual(render_structured(result), to_legacy(result))
+
+
+if __name__ == '__main__':
+    unittest.main()
