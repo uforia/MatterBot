@@ -16,8 +16,12 @@ RUN update-ca-certificates
 ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 
 WORKDIR /app
-COPY requirements.txt .
+COPY requirements.txt requirements-override.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+# A second install on purpose: it replaces versions that a dependency pins and
+# that requirements.txt therefore cannot ask for (see requirements-override.txt).
+# pip prints a dependency-conflict notice here and exits 0.
+RUN pip install --no-cache-dir -r requirements-override.txt
 
 COPY . .
 

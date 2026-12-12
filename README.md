@@ -50,7 +50,14 @@ directory.
 ### Python
 
 - Tested with Python 3.10+, although earlier Python 3 versions might work (test at your own discretion). Most modern distributions should be able to run this.
-- Make sure to install the Python requirements (see `requirements.txt`).
+- Make sure to install the Python requirements (see `requirements.txt`), and then the overrides, in a second command:
+
+  ```
+  pip install -r requirements.txt
+  pip install -r requirements-override.txt
+  ```
+
+  The second command replaces `stanza`, which `argostranslate` pins to a version with a known vulnerability in its model loading ([CVE-2026-54499](https://github.com/stanfordnlp/stanza/security/advisories/GHSA-v5jw-96jm-7h2c)). pip prints a dependency-conflict notice for it; that is expected. The container image does both steps.
 - For GraphViz support (e.g. AttackMatrix visual graph generation), you will need to install GraphViz for your distribution/OS. Make sure that it includes **GTS** *(GNU Triangulated Surface)* support.
 
 ### Mattermost
