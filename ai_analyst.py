@@ -1099,8 +1099,9 @@ _VERDICT_LINE_RE = re.compile(
 DEFAULT_VERDICT_MAX_AGE_DAYS = 30
 DEFAULT_VERDICT_MAX_AGE_DAYS_CLOSED = 60
 # The modules that are closed sources unless the config says otherwise:
-# commercial feeds and private sharing communities.
-DEFAULT_CLOSED_SOURCES = ('cyberthreat', 'kaspersky', 'misp', 'reversinglabs', 'threatbook')
+# commercial products and private sharing communities.
+DEFAULT_CLOSED_SOURCES = ('apivoid', 'bssc', 'censys', 'cyberthreat', 'kaspersky', 'misp',
+                          'reversinglabs', 'shodan', 'threatbook', 'virustotal')
 
 
 def age_rule(max_age_days=DEFAULT_VERDICT_MAX_AGE_DAYS,

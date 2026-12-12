@@ -181,7 +181,8 @@ from a closed one, and you say which modules are closed sources:
 AI:
   verdict_max_age_days: 30          # open sources: community feeds
   verdict_max_age_days_closed: 60   # closed sources: commercial or private intel
-  closed_sources: ["cyberthreat", "kaspersky", "misp", "reversinglabs", "threatbook"]
+  closed_sources: ["apivoid", "bssc", "censys", "cyberthreat", "kaspersky", "misp",
+                   "reversinglabs", "shodan", "threatbook", "virustotal"]
 ```
 
 Those are the defaults. Every module not in `closed_sources` is an open source;

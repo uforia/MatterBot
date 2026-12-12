@@ -2745,8 +2745,8 @@ class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
         system = await self._system()
         self.assertIn('too old when it is more than 30 days old.', system)
         self.assertNotIn('{age_rule}', system)
-        self.assertIn('the limit is 60 days instead: cyberthreat, kaspersky, misp, '
-                      'reversinglabs, threatbook.', system)
+        self.assertIn('the limit is 60 days instead: apivoid, bssc, censys, cyberthreat, '
+                      'kaspersky, misp, reversinglabs, shodan, threatbook, virustotal.', system)
 
     async def test_no_closed_sources_means_one_limit(self):
         # One limit, and no second one for the model to misread.
