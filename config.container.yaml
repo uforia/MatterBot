@@ -101,7 +101,9 @@ AI:
   # the model picks every lookup itself, and two asks about one indicator can
   # rest on different sources. Types: ip, ipv6, cidr, domain, url, md5, sha1,
   # sha256, cve, asn. The allow-lists above, the ACLs and the budgets below hold
-  # for a planned lookup as for any other. Example:
+  # for a planned lookup as for any other. Several indicators in one message
+  # share max_tool_calls_per_turn: the plan is dealt out one module at a time
+  # across them, so put the sources you trust most first. Example:
   #   lookup_plan:
   #     ip: ["abuseipdb", "greynoise", "virustotal", "threatfox", "ipinfo"]
   #     domain: ["virustotal", "urlscan", "circlpdns"]

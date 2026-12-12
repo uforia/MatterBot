@@ -1476,6 +1476,18 @@ class AIAnalyst(object):
             return f'The `{name}` module returned no data for `{value}`.', True
         return self._prepare_output(text, command, value), True
 
+    def _budget_spent(self, state, calls_this_turn):
+        """Whether the next lookup of this turn would be refused for the budget."""
+        return (calls_this_turn >= self.max_tool_calls_per_turn
+                or state.tool_calls_used + calls_this_turn >= self.max_tool_calls_per_thread)
+
+    def _may_run(self, module, value, state, ctx):
+        """Whether a planned lookup passes every gate of _run_tool_call but the budget."""
+        entry = self._registry().get(module) or {}
+        return bool(entry.get('aitool')
+                    and self.is_allowed(ctx['userid'], module, ctx['chaninfo'])
+                    and cmdutils.accepts(entry, state.authorized.get(value)))
+
     @staticmethod
     def _tool_message(call_id, name, query, result):
         return {
@@ -1501,9 +1513,15 @@ class AIAnalyst(object):
         results, in the native shape. That is how a model reads lookups as done,
         and render_prompt_tools() rewrites it for an endpoint without tool support.
         """
-        planned = [(module, value)
-                   for value in sorted(named)
-                   for module in self.lookup_plan.get(state.authorized.get(value), ())]
+        # Dealt out one module at a time across the indicators, not one indicator
+        # at a time: when the budget ends the plan early, every indicator has had
+        # the modules its list starts with, instead of the first indicator having
+        # had all of its list and the last one none.
+        plans = [(value, self.lookup_plan.get(state.authorized.get(value), ()))
+                 for value in sorted(named)]
+        planned = [(modules[rank], value)
+                   for rank in range(max((len(modules) for _value, modules in plans), default=0))
+                   for value, modules in plans if rank < len(modules)]
         if not planned:
             return [], 0
         await self._post_progress(ctx, [{'name': module, 'arguments': {'query': value}}
@@ -1513,6 +1531,11 @@ class AIAnalyst(object):
             result, did_run = await self._run_tool_call(
                 module, {'query': value}, state, ctx, len(calls))
             if not did_run:
+                # A lookup the budget cut leaves its indicator short of a source
+                # just as a failed one does, so the answer says so. One that was
+                # refused for another reason was never going to run.
+                if self._budget_spent(state, len(calls)) and self._may_run(module, value, state, ctx):
+                    ctx['incomplete'].append((module, value, 'not run: lookup budget spent'))
                 continue
             status = _result_status(result)
             sources.append((module, value, status))
@@ -1795,9 +1818,15 @@ class AIAnalyst(object):
         if ctx['incomplete']:
             # Written here, not by the model: a verdict that rests on fewer
             # sources than usual has to say so every time, in the same words.
-            missing = ', '.join(f'{name} ({status})' for name, _query, status in ctx['incomplete'])
-            body = (f'{body}\n\n_Incomplete: {missing} did not return, so this read '
-                    f'rests on fewer sources than usual._')
+            # Per indicator: with several in one message, which of them is short
+            # of which source is the point.
+            by_query = {}
+            for name, query, status in ctx['incomplete']:
+                by_query.setdefault(str(query).replace('`', ''), []).append(f'{name} ({status})')
+            missing = '; '.join(f"`{query}`: {', '.join(items)}"
+                                for query, items in by_query.items())
+            body = (f'{body}\n\n_Incomplete: {missing}. This read rests on fewer sources '
+                    f'than usual._')
         await self._post_text(ctx, body, calls_this_turn)
         if state.mode != 'full':
             return
