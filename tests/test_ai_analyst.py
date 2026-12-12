@@ -2504,3 +2504,35 @@ class FooterCodeSpanTests(unittest.IsolatedAsyncioTestCase):
         await _handle(_analyst(llm, poster=poster), '@ai check evil.example.com and other.example.com')
         self.assertIn('_Queried `evil.example.com`: crtsh → ok, crtsh → ok; '
                       '`other.example.com`: crtsh → ok_', _reply_post(poster)['text'])
+
+
+class VerdictScaleTests(unittest.IsolatedAsyncioTestCase):
+    def test_the_prompt_defines_every_label(self):
+        for label in ai_analyst.VERDICT_LABELS:
+            self.assertIn(f'. {label} -- ', ai_analyst.DEFAULT_SYSTEM_PROMPT)
+
+    def test_verdict_lines_are_read_from_a_reply(self):
+        text = ('**Verdict for 8.8.8.8: BENIGN** -- a public resolver.\n'
+                '- nothing flags it\n'
+                '**Verdict for `evil.example.com`: NO KNOWN BAD** -- nothing on it.')
+        self.assertEqual(ai_analyst.extract_verdicts(text),
+                         [('8.8.8.8', 'BENIGN'), ('evil.example.com', 'NO KNOWN BAD')])
+
+    def test_a_label_outside_the_scale_is_not_a_verdict(self):
+        for text in ('**Verdict for 8.8.8.8: LIKELY BENIGN** -- probably fine.',
+                     'Verdict for 8.8.8.8: BENIGN',
+                     'I would call 8.8.8.8 benign.', '', None):
+            self.assertEqual(ai_analyst.extract_verdicts(text), [], text)
+
+    async def test_a_verdict_is_logged_with_its_thread(self):
+        llm = FakeLLM([_answer('**Verdict for 8.8.8.8: BENIGN** -- a public resolver.')])
+        with self.assertLogs('MatterBot', level='INFO') as logs:
+            await _handle(_analyst(llm), '@ai what is 8.8.8.8?')
+        self.assertTrue(any("ai: verdict indicator='8.8.8.8' label=BENIGN thread=root-1" in line
+                            for line in logs.output), logs.output)
+
+    async def test_the_model_is_told_the_date(self):
+        llm = FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm), '@ai what is 8.8.8.8?')
+        self.assertIn(ai_analyst.today_note(), llm.requests[0]['messages'][0]['content'])
+        self.assertRegex(ai_analyst.today_note(), r'^Today is \d{4}-\d{2}-\d{2}\.$')

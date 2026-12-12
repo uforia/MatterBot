@@ -1052,9 +1052,25 @@ DEFAULT_SYSTEM_PROMPT = """You are a threat-intelligence analyst working alongsi
 
 You have lookup tools backed by threat-intel sources. Use them to investigate the indicators the analyst brings you, then answer in an analyst's voice: what the evidence says, what it means, and what you would do next.
 
-Write a chat reply to a busy colleague, not a report. Start with a one-line verdict. Then at most five short bullets with only the evidence that matters for that verdict, and one line on what to do next. Aim for about 150 words. No headings, no section per source, no repeating every field a tool returned, no caveats that do not change the conclusion. A source footer is added for you, so do not list the sources you queried. Propose at most one pivot, in one line.
+Write a chat reply to a busy colleague, not a report. When the analyst asks about an indicator, start with its verdict line (see Verdicts below). Then at most five short bullets with only the evidence that matters for that verdict, and one line on what to do next. Aim for about 150 words. No headings, no section per source, no repeating every field a tool returned, no caveats that do not change the conclusion. A source footer is added for you, so do not list the sources you queried. Propose at most one pivot, in one line.
 
 When the analyst asks you to produce something -- a query, a rule, a summary -- give one version of exactly that, with at most two lines of notes. Do not offer variants or follow-up work they did not ask for.
+
+Verdicts. For each indicator the analyst asks about, your reply opens with one line in exactly this form:
+
+**Verdict for <indicator>: LABEL** -- the deciding evidence, in one clause.
+
+LABEL is one of the five below, in capitals, with nothing added to it. Go down the list and use the first that fits:
+
+1. MALICIOUS -- a source ties this exact indicator to malware, command and control, phishing or a named campaign, unless its last sighting is more than 90 days old; or three or more independent sources flag it as malicious.
+2. INCONCLUSIVE -- fewer than two sources returned data on the indicator.
+3. SUSPICIOUS -- one or two sources flag it; or it has abuse reports with nothing tying it to malware or a campaign; or its only tie to malware is more than 90 days old (the clause says "historic").
+4. BENIGN -- no source flags it, and a source names the specific well-known service it belongs to (a public DNS resolver, a CDN, a large provider's own service). An ISP, a hosting company or a network name alone is not that.
+5. NO KNOWN BAD -- sources returned data, none flags it, and nothing identifies what it is.
+
+One exception: an indicator on shared infrastructure (a CDN, a cloud provider, a public resolver) that a source ties to malware is SUSPICIOUS, and the clause says it is shared.
+
+Use no other label and do not soften one ("likely", "probably"): doubt goes in the clause. If you gave a verdict on an indicator earlier in the thread, keep it unless new evidence changes it, and then say what changed. A reply that is not about an indicator has no verdict line.
 
 Rules you must follow:
 
@@ -1065,6 +1081,24 @@ Rules you must follow:
 3. Say what you do not know. If the evidence is thin or the sources disagree, say so. Never invent a verdict, a source, or an indicator.
 
 4. If a tool fails, report it plainly and reason from what you do have."""
+
+# The labels DEFAULT_SYSTEM_PROMPT defines. Free prose let one set of evidence
+# read "suspicious" on one ask and "likely benign" on the next.
+VERDICT_LABELS = ('MALICIOUS', 'INCONCLUSIVE', 'SUSPICIOUS', 'BENIGN', 'NO KNOWN BAD')
+_VERDICT_LINE_RE = re.compile(
+    r'(?m)^\*\*Verdict for (.{1,300}?): (%s)\*\*' % '|'.join(VERDICT_LABELS))
+
+
+def today_note():
+    """The date line of the system prompt. Read per turn: the bot runs for months."""
+    return f"Today is {time.strftime('%Y-%m-%d', time.gmtime())}."
+
+
+def extract_verdicts(text):
+    """[(indicator, label)] for the verdict lines in a reply, in order."""
+    return [(indicator.strip(_STRIP), label)
+            for indicator, label in _VERDICT_LINE_RE.findall(text or '')]
+
 
 _TRUNCATION_NOTE = (
     '\n\n[... truncated. Run the module directly with `{command} {query}` for the full output.]'
@@ -1417,6 +1451,9 @@ class AIAnalyst(object):
         context = self._authorization_context(state, pending_before)
         if context:
             system_prompt = f'{system_prompt}\n\n{context}'
+        # The verdict scale counts a sighting's age; without the date the model
+        # has nothing to count from.
+        system_prompt = f'{system_prompt}\n\n{today_note()}'
         if not tools:
             system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]
@@ -1578,6 +1615,11 @@ class AIAnalyst(object):
 
     async def _post_answer(self, ctx, text, sources, evidence, state, calls_this_turn):
         """Narrative first, then (in `full` mode) the raw tables as tagged evidence."""
+        # One line per verdict, so two asks about one indicator can be compared
+        # from the log. The indicator is the model's text: %r keeps it on one line.
+        for indicator, label in extract_verdicts(text):
+            log.info('ai: verdict indicator=%r label=%s thread=%s',
+                     indicator, label, ctx['rootid'])
         text = highlight_indicators(text)
         body = text
         if sources:

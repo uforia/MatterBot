@@ -156,6 +156,28 @@ MatterBot ships with these modules opted in: `abuseipdb`, `alienvault`, `apivoid
 or limited quota: `blocked_modules` is how you withhold one, as the example above
 does with `threatbook`.
 
+## Verdicts
+
+An answer about an indicator opens with a verdict line, one per indicator:
+
+> **Verdict for `203.0.113.7`: SUSPICIOUS** -- abuse reports, nothing tying it to malware.
+
+The label is one of five, and the built-in prompt tells the model to take the
+first that fits:
+
+| Label | When |
+|---|---|
+| `MALICIOUS` | A source ties this exact indicator to malware, command and control, phishing or a named campaign, unless its last sighting is more than 90 days old; or three or more independent sources flag it. |
+| `INCONCLUSIVE` | Fewer than two sources returned data. |
+| `SUSPICIOUS` | One or two sources flag it; abuse reports with no tie to malware or a campaign; its only tie to malware is more than 90 days old; or a malware tie on shared infrastructure (a CDN, a cloud provider, a public resolver). |
+| `BENIGN` | No source flags it, and a source names the specific well-known service it belongs to (a public DNS resolver, a CDN). An ISP, a hosting company or a network name alone does not count. |
+| `NO KNOWN BAD` | Sources returned data, none flags it, and nothing identifies what it is. |
+
+The scale is part of the built-in prompt: it is an instruction to the model, not
+something the bot checks. A `system_prompt` of your own replaces it. Every verdict
+is logged as `ai: verdict indicator=… label=… thread=…`, so two asks about one
+indicator can be compared.
+
 ## Evidence modes
 
 - `compact` (default): an analyst-voice narrative plus a one-line
