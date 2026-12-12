@@ -144,7 +144,7 @@ decorated with `@cmdutils.aitool`, and they cannot override a user's channel ACL
 
 MatterBot ships with these modules opted in: `abuseipdb`, `alienvault`, `apivoid`,
 `asnwhois`, `botscout`, `bssc`, `censys`, `circlpdns`, `crtsh`, `cyberthreat`,
-`dnsdumpster`, `euvd`, `fofa`, `fullhunt`, `greynoise`, `hackertarget`, `honeydb`,
+`dnsdumpster`, `domaintools`, `euvd`, `fofa`, `fullhunt`, `greynoise`, `hackertarget`, `honeydb`,
 `hunterhow`, `hybridanalysis`, `ip2locationio`, `ipinfo`, `iplocation`, `ipwhois`,
 `kaspersky`, `leakix`, `malpedia`, `malshare`, `maltiverse`, `malwarebazaar`,
 `metadefender`, `misp`, `mwdb`, `netapi`, `netlas`, `onionlookup`, `onyphe`,
