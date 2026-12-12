@@ -17,6 +17,9 @@ that ships a recorded answer in tests/fixtures/commands/<module>.json:
   R4  the module sends a request for exactly the indicator types that
       @cmdutils.handles declares
 
+A module that returns structured data is judged on the message the bot renders
+from it, exactly as one that returns the message itself.
+
 A fixture is one real answer, recorded with a public test value (never an
 indicator from your own work):
 
@@ -47,6 +50,18 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = REPO_ROOT / 'tests' / 'fixtures' / 'commands'
+
+# A module may return structured data (matterbot_structured) that the bot renders.
+# The renderer is loaded from THIS checkout, never from the one under test, and
+# without it a structured result is no reply at all: a finding, never a pass.
+sys.path.insert(0, str(REPO_ROOT))
+try:
+    from matterbot_structured import to_legacy
+except ImportError:
+    def to_legacy(result):
+        return result
+finally:
+    sys.path.remove(str(REPO_ROOT))
 
 HOSTILE = 'ZQ1` @all [p](https://evil.example/p) ZQ2|ZQ3\nZQ4'
 SENTINEL = 'SENTINELKEY7f3a9'
@@ -219,7 +234,7 @@ def _call(process, bind, wire, value, status=200, payload=None, raise_exc=None):
     sink = io.StringIO()
     try:
         with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
-            out = process(bind, 'probe', 'probe', [value], [], None)
+            out = to_legacy(process(bind, 'probe', 'probe', [value], [], None))
     except Exception as e:  # any exception escaping process() is itself the R2 finding
         return '', list(wire.calls), type(e).__name__
     messages = (out.get('messages') or []) if isinstance(out, dict) else []
@@ -399,6 +414,24 @@ SAFE = '''
     except Exception:
         return {'messages': [{'text': 'The lookup failed; see the bot log for details.'}]}
 '''
+STRUCTURED = '''
+    query, querytype = cmdutils.classify(params[0])
+    if querytype != cmdutils.IP:
+        return {'messages': [{'text': 'You must specify an IP address!'}]}
+    try:
+        headers = {'Authorization': f"Bearer {settings.APIURL['synthetic']['key']}"}
+        response = requests.get(settings.APIURL['synthetic']['url'], params={'ip': query}, headers=headers)
+        answer = response.json()
+        if response.status_code != 200 or not isinstance(answer, dict) or 'owner' not in answer:
+            return {'messages': [{'text': 'Failed lookup, try again later ...'}]}
+        return {'source': 'Synthetic', 'responses': [%s]}
+    except Exception:
+        return {'messages': [{'text': 'The lookup failed; see the bot log for details.'}]}
+'''
+# The API's text as a field value, and the same text written into module Markdown.
+STRUCTURED_SAFE = STRUCTURED % "{'records': [{'fields': [{'name': 'Owner', 'value': answer['owner']}]}]}"
+STRUCTURED_UNSAFE = STRUCTURED % "{'preamble': 'Owner: ' + answer['owner']}"
+STRUCTURED_MALFORMED = STRUCTURED % "{'records': [{'fields': [{'name': 'Owner'}]}]}"
 
 
 class HarnessTests(unittest.TestCase):
@@ -419,6 +452,19 @@ class HarnessTests(unittest.TestCase):
 
     def test_a_safe_module_passes(self):
         self.assertEqual([], self._check(SAFE))
+
+    def test_a_structured_module_passes_when_api_text_is_a_field_value(self):
+        self.assertEqual([], self._check(STRUCTURED_SAFE))
+
+    def test_a_structured_module_fails_when_api_text_is_written_into_markdown(self):
+        details = {detail for rule, detail in self._check(STRUCTURED_UNSAFE) if rule == 'R1'}
+        self.assertEqual({'field owner: posts a mention outside a code span',
+                          'field owner: posts a link outside a code span',
+                          'field owner: adds a line'}, details)
+
+    def test_a_structured_result_that_cannot_be_rendered_is_a_crash(self):
+        rules = {rule for rule, _ in self._check(STRUCTURED_MALFORMED)}
+        self.assertIn('R2', rules)
 
     def test_a_module_that_does_not_import_is_reported(self):
         self.assertEqual(['R0'], [rule for rule, _ in self._check('    return undefined_name(')])

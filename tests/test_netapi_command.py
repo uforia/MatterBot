@@ -11,6 +11,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.append(str(REPO_ROOT))
 
+from matterbot_structured import to_legacy  # noqa: E402
+
 APIURL = 'https://netapi.com/api-json/?method=compromised-check&value='
 
 # Shapes as the live API returned them on 2026-12-11.
@@ -73,7 +75,8 @@ def _run(params, payload=None, status_code=200):
 
 
 def _text(result):
-    return result['messages'][0]['text']
+    """The message the bot posts: the module returns structured data on success."""
+    return to_legacy(result)['messages'][0]['text']
 
 
 class VerdictTests(unittest.TestCase):
@@ -93,7 +96,7 @@ class VerdictTests(unittest.TestCase):
                       matched_value='evil.example', block_reason='phishing')
         text = _text(_run(['a.evil.example'], payload=answer)[0])
         self.assertIn(':exclamation: Listed now', text)
-        self.assertIn('| **Matched** | `evil.example` |', text)
+        self.assertIn('| **Matched** | `evil[.]example` |', text)
 
     def test_a_past_listing_is_not_reported_as_current(self):
         answer = dict(LISTED_IP, listed_now=False)
