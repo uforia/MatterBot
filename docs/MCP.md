@@ -95,7 +95,7 @@ A key has:
 | | |
 |---|---|
 | Name | Who holds it: a person, a team, an agent. It appears in the log and in the usage view. |
-| Modules | The modules it may call, named one by one. The holder sees no other tools. |
+| Modules | The modules it may call: named one by one, or a group (`all`, `free`, `paid`). The holder sees no other tools. |
 | Budget | Calls per hour and per day, over all its modules together. |
 | Expiry | Optional, in days. |
 
@@ -103,11 +103,17 @@ Bot admins (`Matterbot.botadmins`) manage keys in a direct message to the bot:
 
 ```
 @mcp issue soc-agent modules=crtsh,abuseipdb per_day=200 expires=90
+@mcp issue intern modules=free
+@mcp issue analyst modules=free,shodan
 @mcp list
 @mcp usage
 @mcp usage soc-agent days=30
 @mcp revoke soc-agent
 ```
+
+`@help` lists `@mcp`, and `@help @mcp` shows these commands, in a direct
+message, to whoever can use them there: a bot admin, or anyone if
+[self-service](#letting-users-request-their-own-key) is on.
 
 The same commands work without the bot, on the machine the server runs on:
 
@@ -115,6 +121,23 @@ The same commands work without the bot, on the machine the server runs on:
 python3 matterbot_mcp.py keys issue soc-agent modules=crtsh,abuseipdb per_day=200
 python3 matterbot_mcp.py keys list
 ```
+
+Instead of module names, `modules=` takes a group:
+
+| Group | The key may call |
+|---|---|
+| `all` | Every module the server exposes. |
+| `paid` | The exposed modules listed in `MCP.paid_modules`. |
+| `free` | Every other exposed module. |
+
+Groups and names can be combined: `modules=free,shodan`. You decide what is
+paid: list those modules once in `MCP.paid_modules`. With that list empty,
+`free` is the same as `all`.
+
+A group is not a fixed list. The server works out what is in it on every call,
+so a key issued for `free` also covers a module you add next month, and loses
+one the moment you put it in `paid_modules` and restart the server. Name the
+modules one by one for a key that must never gain anything.
 
 Things to know:
 
@@ -266,6 +289,7 @@ The `MCP:` block in `config.yaml` (see `config.defaults.yaml`):
 |---|---|---|
 | `modules` | `[]` | Allow-list of modules. Empty means all decorated modules. |
 | `blocked_modules` | `[]` | Modules to withhold. |
+| `paid_modules` | `[]` | Modules that cost money to call. Decides what the key groups `paid` and `free` hold. |
 | `max_result_chars` | `4000` | Cap on one module's result. |
 | `max_total_chars` | `16000` | Cap on one `ioc_lookup`, shared between its sources. |
 | `max_query_chars` | `2048` | Longest indicator accepted. |

@@ -181,6 +181,23 @@ class AdminCommandTests(StoreCase):
         self.assertIn('`nosuch`, `watch` cannot be exposed', answer)
         self.assertEqual(self.store.list(), [])
 
+    def test_a_key_can_be_issued_for_a_group_instead_of_named_modules(self):
+        answer = self.run_command('issue a modules=FREE,virustotal', paid=['virustotal', 'abuseipdb'])
+        self.assertEqual(self.store.get('a').modules, frozenset({'free', 'virustotal'}))
+        self.assertIn('`free` is a group, not a fixed list', answer)
+        self.assertIn('`MCP.paid_modules`', answer)
+        self.assertIn('Today the key can call: `crtsh`, `virustotal`.', answer)
+        answer = self.run_command('issue b modules=all')
+        self.assertIn('Today the key can call: `abuseipdb`, `crtsh`, `virustotal`.', answer)
+        self.assertNotIn('paid_modules', answer)
+        self.assertIn('Today the key can call: `nothing`.', self.run_command('issue c modules=paid'))
+        self.assertNotIn('group', self.run_command('issue d modules=crtsh'))
+        self.assertIn('| a | active | free, virustotal |', self.run_command('list'))
+
+    def test_a_group_does_not_let_an_unknown_module_through(self):
+        self.assertIn('`nosuch` cannot be exposed', self.run_command('issue a modules=free,nosuch'))
+        self.assertEqual(self.store.list(), [])
+
     def test_a_malformed_issue_is_explained_and_issues_nothing(self):
         for line in ('issue', 'issue a', 'issue a b modules=crtsh', 'issue a modules=crtsh per_week=3',
                      'issue a modules=crtsh per_day=lots', 'issue a modules=crtsh per_day=0',
@@ -356,6 +373,45 @@ class ServiceTests(StoreCase):
             with self.assertLogs('MatterBot', level='WARNING'):
                 self.assertFalse(self.call(service, name, 'example.com', key)[1], name)
 
+    def names(self, service, key):
+        return [tool['name'] for tool in service.tool_definitions(key)][:-2]
+
+    def test_a_group_key_follows_what_the_server_exposes_and_what_is_paid(self):
+        service = self.service(blocked_modules=['boom', 'big'], paid_modules=['domains', 'big'])
+        self.assertEqual(self.names(service, self.key('all', ['all'])), ['addresses', 'domains', 'leaky', 'silent'])
+        self.assertEqual(self.names(service, self.key('free', ['free'])), ['addresses', 'leaky', 'silent'])
+        self.assertEqual(self.names(service, self.key('paid', ['paid'])), ['domains'])
+        self.assertEqual(self.names(service, self.key('mix', ['paid', 'silent'])), ['domains', 'silent'])
+        # The same keys, after the operator changed the list: nothing was fixed at issue time.
+        service = self.service(blocked_modules=['boom', 'big'], paid_modules=['addresses'])
+        self.assertEqual(self.names(service, self.store.get('free')), ['domains', 'leaky', 'silent'])
+        self.assertEqual(self.names(service, self.store.get('paid')), ['addresses'])
+        with self.assertLogs('MatterBot', level='WARNING'):
+            self.assertFalse(self.call(service, 'addresses', '8.8.8.8', self.store.get('free'))[1])
+        self.assertTrue(self.call(service, 'addresses', '8.8.8.8', self.store.get('paid'))[1])
+
+    def test_a_group_key_cannot_widen_what_the_operator_exposes(self):
+        service = self.service(modules=['domains'])
+        key = self.key(modules=['all'])
+        self.assertEqual(self.names(service, key), ['domains'])
+        for name in ('addresses', 'watch', 'plain', 'all', 'free', 'paid'):
+            with self.assertLogs('MatterBot', level='WARNING'):
+                self.assertFalse(self.call(service, name, 'example.com', key)[1], name)
+
+    def test_on_a_key_a_groups_word_is_the_group_also_if_a_module_has_that_name(self):
+        self.assertFalse(matterbot_keys.allows({'free'}, 'free', paid={'free'}))
+        self.assertTrue(matterbot_keys.allows({'paid'}, 'free', paid={'free'}))
+        self.assertTrue(matterbot_keys.allows({'free'}, 'free'))
+        self.assertTrue(matterbot_keys.allows({'all'}, 'paid'))
+        self.assertFalse(matterbot_keys.allows({'crtsh'}, 'abuseipdb'))
+        self.assertFalse(matterbot_keys.allows(frozenset(), 'crtsh'))
+
+    def test_a_paid_module_that_does_not_exist_is_reported(self):
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            self.service(paid_modules=['domians'])
+        self.assertTrue(any('MCP.paid_modules names no module' in line and 'domians' in line
+                            for line in logs.output), logs.output)
+
     def test_ioc_lookup_asks_only_the_keys_modules(self):
         service = self.service()
         text, ok = self.call(service, 'ioc_lookup', 'example.com', self.key(modules=['domains']))
@@ -431,6 +487,33 @@ class BotWiringTests(unittest.TestCase):
         # One answer is sent, whichever branch was taken.
         self.assertEqual(source.count('self.send_message('), 1)
 
+    def test_help_covers_the_key_commands(self):
+        # `@mcp` is no module, so the module loop in help_message() never finds
+        # it: it has to be listed, and its help answered, by lines of their own.
+        source = ast.unparse(ast.parse(_method('help_message')))
+        self.assertIn("commands.add('`' + MCP_COMMANDS[1] + '`')", source)
+        self.assertIn('if set(params) & set(MCP_COMMANDS):', source)
+        self.assertEqual(source.count('self._mcp_help(userid, chaninfo)'), 2)
+        helper = ast.unparse(ast.parse(_method('_mcp_help')))
+        self.assertIn("matterbot_keys.help_text(chaninfo['type'] == 'D', bool(self._runner.quota), "
+                      "self.isadmin(userid), bool(options.MCP.get('self_service')))", helper)
+
+    def test_the_help_is_only_for_who_can_use_the_command_and_where(self):
+        text = matterbot_keys.help_text
+        admin = text(True, True, True, False)
+        self.assertIn(matterbot_keys.USAGE, admin)
+        self.assertNotIn(matterbot_keys.SELF_USAGE, admin)
+        self.assertIn('in a direct message', admin)
+        user = text(True, True, False, True)
+        self.assertIn(matterbot_keys.SELF_USAGE, user)
+        self.assertNotIn(matterbot_keys.USAGE, user)
+        both = text(True, True, True, True)
+        self.assertIn(matterbot_keys.USAGE, both)
+        self.assertIn(matterbot_keys.SELF_USAGE, both)
+        # Not for someone who may do nothing with it, not in a channel, not with the state file off.
+        for args in ((True, True, False, False), (False, True, True, True), (True, False, True, True)):
+            self.assertEqual(text(*args), '', args)
+
     def test_a_user_gets_a_key_only_if_self_service_is_on(self):
         source = _method('mcp_message')
         self.assertIn("self_service = bool(options.MCP.get('self_service'))", source)
@@ -476,6 +559,13 @@ class SelfServiceStoreTests(StoreCase):
         self.assertEqual((key.name, key.owner, key.modules), ('user.alice', 'uid-alice', frozenset({'crtsh'})))
         self.assertEqual(key.checked, self.clock())
         self.assertEqual(self.store.owners(), ['uid-alice'])
+
+    def test_a_users_own_key_never_holds_a_group(self):
+        with self.assertRaises(matterbot_keys.KeyError_):
+            self.own(modules=['all'])
+        self.own()
+        self.store.refresh('uid-alice', ['crtsh', 'all', 'free', 'paid'])
+        self.assertEqual(self.store.owned('uid-alice').modules, frozenset({'crtsh'}))
 
     def test_the_two_kinds_of_name_cannot_be_mixed_up(self):
         with self.assertRaises(matterbot_keys.KeyError_):

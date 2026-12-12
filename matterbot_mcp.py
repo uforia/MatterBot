@@ -60,6 +60,7 @@ NEVER_EXPOSED = frozenset({
 DEFAULTS = {
     'modules': [],            # empty = every module marked @cmdutils.aitool
     'blocked_modules': [],
+    'paid_modules': [],       # what `modules=paid` on a key means; the rest is `free`
     'max_result_chars': 4000,   # per module result
     'max_total_chars': 16000,   # for one ioc_lookup, all modules together
     'max_query_chars': 2048,
@@ -149,6 +150,7 @@ class ToolService(object):
         self.caller = caller
         self.allowed_modules = set(self.config.get('modules') or [])
         self.blocked_modules = set(self.config.get('blocked_modules') or [])
+        self.paid_modules = set(self.config.get('paid_modules') or [])
         self.max_result_chars = int(self.config['max_result_chars'])
         self.max_total_chars = int(self.config['max_total_chars'])
         self.max_query_chars = int(self.config['max_query_chars'])
@@ -169,7 +171,12 @@ class ToolService(object):
         process and its dependencies need not be installed.
         """
         service = cls({}, config, **kwargs)
-        wanted = {name for name in aitool_candidates(commanddir) if service._name_allowed(name)}
+        candidates = set(aitool_candidates(commanddir))
+        wanted = {name for name in candidates if service._name_allowed(name)}
+        strangers = sorted(service.paid_modules - candidates)
+        if strangers:
+            # A misspelt name would leave the module it was meant for in `free`.
+            log.warning(f"mcp: MCP.paid_modules names no module that can be a tool: {', '.join(strangers)}")
         service.commands, _ = matterbot_core.load_commands(commanddir, only=wanted)
         service.runner.commands = service.commands
         exposed = sorted(service.exposed())
@@ -189,13 +196,14 @@ class ToolService(object):
 
         Applied in ONE place so the tool list and the executor cannot disagree: a
         withheld module is neither offered nor runnable if a client names it
-        anyway. With a key, only the modules that key names: a key can narrow
-        what the server exposes, never widen it.
+        anyway. With a key, only the modules that key names, one by one or as a
+        group (matterbot_keys.GROUPS): a key can narrow what the server exposes,
+        never widen it.
         """
         registry = matterbot_core.tool_registry(self.commands)
         return {name: entry for name, entry in registry.items()
                 if entry.get('aitool') and self._name_allowed(name)
-                and (key is None or name in key.modules)}
+                and (key is None or matterbot_keys.allows(key.modules, name, self.paid_modules))}
 
     # -- what a client is shown --
 
@@ -529,7 +537,8 @@ def main():
             raise SystemExit('Keys are kept in Modules.statefile, and it is switched off.')
         print(matterbot_keys.admin_command(
             matterbot_keys.KeyStore(quota.path), words, actor=f"cli:{os.environ.get('USER', '?')}",
-            known=exposable(modules.get('commanddir') or 'commands', config), defaults=key_defaults(config)))
+            known=exposable(modules.get('commanddir') or 'commands', config), defaults=key_defaults(config),
+            paid=config.get('paid_modules')))
         return
 
     fmt = '%(levelname)s - %(name)s - %(asctime)s - %(message)s'
