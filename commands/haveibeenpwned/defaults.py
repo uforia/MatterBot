@@ -5,7 +5,7 @@ CHANS = ['debug']
 APIURL = {
     'hibp_email':   {'url': 'https://haveibeenpwned.com/api/v3/breachedaccount/'},
     'hibp_domain':  {'url': 'https://haveibeenpwned.com/api/v3/breacheddomain/'},
-    'hibp_breach':  {'url': 'https://haveibeenpwned.com/api/v2/breach/'},
+    'hibp_breach':  {'url': 'https://haveibeenpwned.com/api/v3/breach/'},
     'hibp':         {'key': 'your api key'}
 }
 CONTENTTYPE = 'application/json'
