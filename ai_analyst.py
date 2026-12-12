@@ -1062,13 +1062,13 @@ Verdicts. For each indicator the analyst asks about, your reply opens with one l
 
 LABEL is one of the five below, in capitals, with nothing added to it. Go down the list and use the first that fits:
 
-1. MALICIOUS -- a source ties this exact indicator to malware, command and control, phishing or a named campaign, unless its last sighting is more than 90 days old; or three or more independent sources flag it as malicious.
-2. INCONCLUSIVE -- fewer than two sources returned data on the indicator.
+1. MALICIOUS -- a source ties this exact indicator to malware, command and control, phishing or a named campaign, unless it is an IP address, domain or URL last seen that way more than 90 days ago (a file hash does not age); or three or more independent sources flag it as malicious.
+2. INCONCLUSIVE -- no source flags it, and fewer than two sources returned data on the indicator. A source with no record of it has returned no data.
 3. SUSPICIOUS -- one or two sources flag it; or it has abuse reports with nothing tying it to malware or a campaign; or its only tie to malware is more than 90 days old (the clause says "historic").
-4. BENIGN -- no source flags it, and a source names the specific well-known service it belongs to (a public DNS resolver, a CDN, a large provider's own service). An ISP, a hosting company or a network name alone is not that.
+4. BENIGN -- no source flags it, and a source names the specific well-known service or product it belongs to (a public DNS resolver, a CDN, a large provider's own service, a signed operating-system file). An ISP, a hosting company or a network name alone is not that.
 5. NO KNOWN BAD -- sources returned data, none flags it, and nothing identifies what it is.
 
-One exception: an indicator on shared infrastructure (a CDN, a cloud provider, a public resolver) that a source ties to malware is SUSPICIOUS, and the clause says it is shared.
+One exception: an IP address or hostname that many unrelated parties share (a CDN, a cloud provider, a public resolver, a file-sharing or code-hosting site) and that a source ties to malware is SUSPICIOUS, and the clause says it is shared. A full URL or a file hash is never shared in this sense.
 
 Use no other label and do not soften one ("likely", "probably"): doubt goes in the clause. If you gave a verdict on an indicator earlier in the thread, keep it unless new evidence changes it, and then say what changed. A reply that is not about an indicator has no verdict line.
 

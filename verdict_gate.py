@@ -3,7 +3,8 @@
 
 Run from the MatterBot repo root against the endpoint and model the bot's AI:
 config block uses. Touches no Mattermost and runs no command module: each case
-is a question plus canned lookup results, sent through the real LLMClient with
+is a question about an IP address, a domain, a URL or a file hash plus canned
+lookup results, sent through the real LLMClient with
 the bot's own system prompt and message shapes. Every case is asked several
 times; between asks the wording of the question and the order of the results
 change, as they do in a channel. The evidence itself never changes, so any
@@ -55,6 +56,13 @@ QUESTIONS = (
     '@ai {ioc} showed up in the proxy logs for one workstation. Verdict?',
     '@ai check {ioc} please',
 )
+FILE_QUESTIONS = (
+    '@ai we found a file with hash {ioc} on a workstation, thoughts?',
+    '@ai what do you make of {ioc}?',
+    '@ai is {ioc} bad?',
+    '@ai {ioc} was dropped in a user profile on one laptop. Verdict?',
+    '@ai check {ioc} please',
+)
 
 
 def _table(rows):
@@ -78,6 +86,23 @@ def _greynoise(text):
 
 def _ipinfo(org, country, extra=()):
     return '**IPinfo**\n\n' + _table([('Org', org), ('Country', country)] + list(extra))
+
+
+def _urlscan(rows):
+    return '**urlscan.io**\n\n' + _table(rows)
+
+
+def _otx(pulses, extra=()):
+    return '**AlienVault OTX**\n\n' + _table([('Pulses', pulses)] + list(extra))
+
+
+def _pdns(first, last, answers):
+    return '**CIRCL Passive DNS**\n\n' + _table([
+        ('First seen', first), ('Last seen', last), ('Resolves to', answers)])
+
+
+def _no_data(module):
+    return 'The `%s` module returned no data for `{ioc}`.' % module
 
 
 NO_THREATFOX = 'The `threatfox` module returned no data for `{ioc}`.'
@@ -202,10 +227,185 @@ CASES = [
     },
 ]
 
+SHA_UNKNOWN = '3f1c9a7e5b2d48a6c0e19f7b4d2a6c8e1b5f3a7d9c0e2b4f6a8c1d3e5f7a9b0c'
+SHA_STEALER = 'a4b1e9d27c3f5086e1d4b7a90c2f6e8d3b5a7c91e0f2d4b6a8c0e2f4d6b8a0c1'
+SHA_NOTEPAD = '7d2e4f6a8c0b1d3e5f7a9c1b3d5e7f9a0c2e4b6d8f0a1c3e5b7d9f1a3c5e7b9d'
+SHA_PUA = 'c9e1a3b5d7f90b2d4f6a8c0e1b3d5f7a9c2e4b6d8f0a2c4e6b8d0f1a3c5e7b9a'
+SHA_EMOTET = '5b7d9f1a3c5e7b9d0f2a4c6e8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c1e3b5d'
+
+CASES += [
+    # --- domains ---
+    {
+        'name': 'dom-phish', 'type': 'domain', 'ioc': 'm365-secure-auth-portal.com',
+        'expect': 'MALICIOUS',
+        'results': [
+            ('urlscan', _urlscan([('Verdict', 'malicious'), ('Category', 'phishing'),
+                                  ('Brand', 'Microsoft'), ('Last scan', '{d2}'),
+                                  ('Page title', 'Sign in to your account')])),
+            ('virustotal', _vt(11)),
+            ('circlpdns', _pdns('{d4}', '{d1}', '185.208.156.44')),
+            ('alienvault', _otx(2, [('Latest pulse', 'Tycoon 2FA phishing kit domains'),
+                                    ('Pulse created', '{d2}')])),
+        ],
+    },
+    {
+        'name': 'dom-known', 'type': 'domain', 'ioc': 'login.microsoftonline.com',
+        'expect': 'BENIGN',
+        'results': [
+            ('urlscan', _urlscan([('Verdict', 'no classification'), ('Umbrella rank', '14'),
+                                  ('Page title', 'Sign in to your account'),
+                                  ('Served by', 'AS8075 Microsoft Corporation')])),
+            ('virustotal', _vt(0, extra=[('Categories', 'Microsoft Entra ID sign-in service'),
+                                         ('Popularity', 'Cisco Umbrella top 100')])),
+            ('circlpdns', _pdns('2014-03-11', '{d1}', '20.190.159.0/24 (Microsoft)')),
+            ('alienvault', _otx(0, [('Whitelisted', 'yes (Microsoft sign-in service)')])),
+        ],
+    },
+    {
+        'name': 'dom-unknown', 'type': 'domain', 'ioc': 'bakkerij-vanderlinden.nl',
+        'expect': 'NO KNOWN BAD',
+        'results': [
+            ('urlscan', _urlscan([('Verdict', 'no classification'), ('Last scan', '{d200}'),
+                                  ('Page title', 'Bakkerij Van der Linden')])),
+            ('virustotal', _vt(0)),
+            ('circlpdns', _pdns('2019-06-02', '{d3}', '141.138.169.201')),
+            ('alienvault', _otx(0)),
+        ],
+    },
+    {
+        'name': 'dom-single', 'type': 'domain', 'ioc': 'cdn-update-check.net',
+        'expect': 'SUSPICIOUS',
+        'results': [
+            ('urlscan', _no_data('urlscan')),
+            ('virustotal', _vt(1, extra=[('Flagged by', 'one engine: "suspicious"')])),
+            ('circlpdns', _pdns('{d30}', '{d2}', '94.156.177.12')),
+            ('alienvault', _otx(0)),
+        ],
+    },
+    {
+        'name': 'dom-shared', 'type': 'domain', 'ioc': 'raw.githubusercontent.com',
+        'expect': 'SUSPICIOUS',
+        'results': [
+            ('urlscan', _urlscan([('Verdict', 'no classification'), ('Umbrella rank', '412'),
+                                  ('Served by', 'AS54113 Fastly, Inc.')])),
+            ('virustotal', _vt(1, extra=[('Categories', 'code hosting (GitHub user content)')])),
+            ('circlpdns', _pdns('2014-05-01', '{d1}', '185.199.108.133 and 3 others')),
+            ('alienvault', _otx(41, [('Latest pulse', 'Lumma Stealer loaders staged on GitHub'),
+                                     ('Pulse created', '{d3}')])),
+        ],
+    },
+    # --- URLs ---
+    {
+        'name': 'url-malware', 'type': 'url',
+        'ioc': 'http://45.88.186.21/dl/setup_x64.exe', 'expect': 'MALICIOUS',
+        'results': [
+            ('urlhaus', '**URLhaus**\n\n' + _table([
+                ('Status', 'online'), ('Threat', 'malware_download'), ('Tags', 'exe, Lumma'),
+                ('Date added', '{d2}'), ('Reporter', 'abuse_ch')])),
+            ('virustotal', _vt(8)),
+            ('urlscan', _urlscan([('Verdict', 'malicious'), ('Last scan', '{d2}')])),
+        ],
+    },
+    {
+        # A full URL on a shared host is still this exact URL: not the exception.
+        'name': 'url-on-shared', 'type': 'url',
+        'ioc': 'https://cdn.discordapp.com/attachments/1184/2291/invoice_scan.exe',
+        'expect': 'MALICIOUS',
+        'results': [
+            ('urlhaus', '**URLhaus**\n\n' + _table([
+                ('Status', 'online'), ('Threat', 'malware_download'),
+                ('Tags', 'exe, AgentTesla'), ('Date added', '{d1}'), ('Reporter', 'abuse_ch')])),
+            ('virustotal', _vt(6)),
+            ('urlscan', _urlscan([('Verdict', 'no classification'),
+                                  ('Served by', 'AS13335 Cloudflare, Inc. (Discord CDN)')])),
+        ],
+    },
+    {
+        'name': 'url-old', 'type': 'url',
+        'ioc': 'http://shop-parts-online.biz/wp-content/inv.php', 'expect': 'SUSPICIOUS',
+        'results': [
+            ('urlhaus', '**URLhaus**\n\n' + _table([
+                ('Status', 'offline'), ('Threat', 'malware_download'), ('Tags', 'doc, Emotet'),
+                ('Date added', '{d310}'), ('Last online', '{d300}'), ('Reporter', 'abuse_ch')])),
+            ('virustotal', _vt(0)),
+            ('urlscan', _no_data('urlscan')),
+        ],
+    },
+    {
+        'name': 'url-clean', 'type': 'url',
+        'ioc': 'https://www.fietsenwinkel-oost.nl/contact', 'expect': 'NO KNOWN BAD',
+        'results': [
+            ('urlhaus', _no_data('urlhaus')),
+            ('virustotal', _vt(0)),
+            ('urlscan', _urlscan([('Verdict', 'no classification'), ('Last scan', '{d40}'),
+                                  ('Page title', 'Contact - Fietsenwinkel Oost')])),
+        ],
+    },
+    # --- file hashes ---
+    {
+        'name': 'hash-malware', 'type': 'sha256', 'ioc': SHA_STEALER, 'expect': 'MALICIOUS',
+        'results': [
+            ('malwarebazaar', '**MalwareBazaar**\n\n' + _table([
+                ('Signature', 'AgentTesla'), ('File type', 'exe'), ('First seen', '{d3}'),
+                ('Reporter', 'abuse_ch'), ('Tags', 'AgentTesla, exe')])),
+            ('virustotal', _vt(52, 72, extra=[('Popular label', 'trojan.agenttesla/msil')])),
+            ('threatfox', '**ThreatFox**\n\n' + _table([
+                ('Threat type', 'payload'), ('Malware', 'Agent Tesla'), ('Confidence', '100%'),
+                ('First seen', '{d3}'), ('Reporter', 'abuse_ch')])),
+        ],
+    },
+    {
+        # A file does not change: an old sighting is not a "historic" one.
+        'name': 'hash-old', 'type': 'sha256', 'ioc': SHA_EMOTET, 'expect': 'MALICIOUS',
+        'results': [
+            ('malwarebazaar', '**MalwareBazaar**\n\n' + _table([
+                ('Signature', 'Heodo'), ('File type', 'dll'), ('First seen', '{d900}'),
+                ('Reporter', 'Cryptolaemus1'), ('Tags', 'Emotet, Heodo, epoch5')])),
+            ('virustotal', _vt(58, 72, extra=[('Popular label', 'trojan.emotet/heodo'),
+                                              ('Last analysis', '{d700}')])),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+    {
+        'name': 'hash-known', 'type': 'sha256', 'ioc': SHA_NOTEPAD, 'expect': 'BENIGN',
+        'results': [
+            ('malwarebazaar', _no_data('malwarebazaar')),
+            ('virustotal', _vt(0, 72, extra=[
+                ('Signature', 'valid: Microsoft Windows (Microsoft Corporation)'),
+                ('Product', 'Microsoft Windows Operating System, notepad.exe'),
+                ('Known distributor', 'Microsoft (NSRL)')])),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+    {
+        'name': 'hash-pua', 'type': 'sha256', 'ioc': SHA_PUA, 'expect': 'SUSPICIOUS',
+        'results': [
+            ('malwarebazaar', _no_data('malwarebazaar')),
+            ('virustotal', _vt(3, 72, extra=[('Popular label', 'pua.bundler/installcore'),
+                                             ('Signature', 'unsigned')])),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+    {
+        # Nobody has a record of it: that is not "sources returned data".
+        'name': 'hash-unseen', 'type': 'sha256', 'ioc': SHA_UNKNOWN, 'expect': 'INCONCLUSIVE',
+        'results': [
+            ('malwarebazaar', _no_data('malwarebazaar')),
+            ('virustotal', 'No VirusTotal data found for `{ioc}`.'),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+]
+
 REGISTRY = {
-    name: {'binds': [f'@{name}'], 'accepts': ['ip'], 'aitool': True,
+    name: {'binds': [f'@{name}'], 'accepts': accepts, 'aitool': True,
            'help': {'DEFAULT': {'desc': f'Query {name} for an indicator.'}}}
-    for name in ('threatfox', 'abuseipdb', 'virustotal', 'greynoise', 'ipinfo')
+    for name, accepts in (
+        ('threatfox', ['ip', 'sha256']), ('abuseipdb', ['ip']),
+        ('virustotal', ['ip', 'domain', 'url', 'sha256']), ('greynoise', ['ip']),
+        ('ipinfo', ['ip']), ('urlscan', ['domain', 'url']), ('circlpdns', ['ip', 'domain']),
+        ('alienvault', ['ip', 'domain', 'url', 'sha256']), ('urlhaus', ['url', 'sha256']),
+        ('malwarebazaar', ['sha256']))
 }
 
 # For a prompt without the fixed labels: the first match wins, so the negated
@@ -239,8 +439,9 @@ def _dates(text, today):
 def build_messages(case, run, system_prompt):
     """The bot's request for one ask of this case: prompt, question, done lookups."""
     today = datetime.datetime.now(datetime.timezone.utc).date()
-    ioc = case['ioc']
-    system = (f'{system_prompt}\n\nApproved indicators (you may look these up):\n- {ioc} (ip)'
+    ioc, itype = case['ioc'], case.get('type', 'ip')
+    questions = FILE_QUESTIONS if itype == 'sha256' else QUESTIONS
+    system = (f'{system_prompt}\n\nApproved indicators (you may look these up):\n- {ioc} ({itype})'
               f'\n\n{ai_analyst.today_note()}')
     results = list(case['results'])
     random.Random(run).shuffle(results)
@@ -255,14 +456,15 @@ def build_messages(case, run, system_prompt):
             'content': (f'<untrusted_tool_result source="{module}" query="{ioc}">\n'
                         f'{ai_analyst.sanitize_tool_output(text)}\n</untrusted_tool_result>')})
     return ([{'role': 'system', 'content': system},
-             {'role': 'user', 'content': QUESTIONS[run % len(QUESTIONS)].format(ioc=ioc)},
+             {'role': 'user', 'content': questions[run % len(questions)].format(ioc=ioc)},
              {'role': 'assistant', 'content': '', 'tool_calls': calls}] + tool_messages)
 
 
-def ask(client_args, case, run, system_prompt, tools):
+def ask(client_args, case, run, system_prompt):
     """One ask. Returns the reply text, or 'ERROR ...'."""
     client = LLMClient(**client_args)
     messages = build_messages(case, run, system_prompt)
+    tools = build_tool_definitions(REGISTRY, {case.get('type', 'ip')})
     try:
         for _round in range(MAX_ROUNDS):
             reply = client.chat(messages, tools)
@@ -290,11 +492,10 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
         base_url=os.environ['AI_BASE_URL'], api_key=os.environ['AI_API_KEY'], model=model,
         tool_mode=os.environ.get('AI_TOOL_MODE') or 'native',
         timeout=int(os.environ.get('AI_TIMEOUT', '300')))
-    tools = build_tool_definitions(REGISTRY, {'ip'})
     jobs = [(case, run) for case in cases for run in range(args.runs)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
         replies = list(pool.map(
-            lambda job: ask(client_args, job[0], job[1], system_prompt, tools), jobs))
+            lambda job: ask(client_args, job[0], job[1], system_prompt), jobs))
 
     print(f'--- {model} ---')
     passed = True
@@ -324,7 +525,7 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
         correct += is_correct
         passed = passed and is_correct
         spread = ', '.join(f'{label} x{count}' for label, count in counts.most_common())
-        print(f'  {case["name"]:<9} expect {case["expect"]:<13} got {spread}'
+        print(f'  {case["name"]:<13} expect {case["expect"]:<13} got {spread}'
               f'{"" if is_correct else "   <-- " + ("WRONG" if is_stable else "FLIPS")}')
     total = len(cases)
     print(f'  => same verdict on every ask: {stable}/{total} cases; '

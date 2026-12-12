@@ -167,10 +167,10 @@ first that fits:
 
 | Label | When |
 |---|---|
-| `MALICIOUS` | A source ties this exact indicator to malware, command and control, phishing or a named campaign, unless its last sighting is more than 90 days old; or three or more independent sources flag it. |
-| `INCONCLUSIVE` | Fewer than two sources returned data. |
-| `SUSPICIOUS` | One or two sources flag it; abuse reports with no tie to malware or a campaign; its only tie to malware is more than 90 days old; or a malware tie on shared infrastructure (a CDN, a cloud provider, a public resolver). |
-| `BENIGN` | No source flags it, and a source names the specific well-known service it belongs to (a public DNS resolver, a CDN). An ISP, a hosting company or a network name alone does not count. |
+| `MALICIOUS` | A source ties this exact indicator to malware, command and control, phishing or a named campaign, unless it is an IP address, domain or URL last seen that way more than 90 days ago (a file hash does not age); or three or more independent sources flag it. |
+| `INCONCLUSIVE` | No source flags it, and fewer than two sources returned data. A source with no record of the indicator counts as no data. |
+| `SUSPICIOUS` | One or two sources flag it; abuse reports with no tie to malware or a campaign; its only tie to malware is more than 90 days old; or a malware tie on an IP address or hostname that many unrelated parties share (a CDN, a cloud provider, a public resolver, a file-sharing or code-hosting site). A full URL or a file hash is never "shared". |
+| `BENIGN` | No source flags it, and a source names the specific well-known service or product it belongs to (a public DNS resolver, a CDN, a signed operating-system file). An ISP, a hosting company or a network name alone does not count. |
 | `NO KNOWN BAD` | Sources returned data, none flags it, and nothing identifies what it is. |
 
 The scale is part of the built-in prompt: it is an instruction to the model, not
