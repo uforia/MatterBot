@@ -56,9 +56,9 @@ class SendMessageTests(unittest.TestCase):
         self.assertIn('if idx == len(blocks) - 1 and attachments:', source)
         self.assertIn('opts.setdefault("props", {})["attachments"] = attachments', source)
 
-    def test_the_channel_shows_a_card_only_when_cards_are_switched_on(self):
+    def test_the_channel_shows_a_card_unless_cards_are_switched_off(self):
         source = MATTERBOT.read_text()
-        self.assertIn("card = message.get('card') if options.Matterbot.get('cards') else None", source)
+        self.assertIn("card = message.get('card') if options.Matterbot.get('cards', True) else None", source)
 
     def test_send_message_stamps_a_part_index_on_split_posts(self):
         # send_message splits long text across several posts. Without a part index,

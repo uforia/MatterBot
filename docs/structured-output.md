@@ -74,9 +74,9 @@ rendered message.
 
 ## Cards
 
-With `Matterbot.cards: True` the channel shows a structured result as a card (a
-Mattermost message attachment) instead of a table. It is off by default, and
-only the channel changes: the AI analyst, the MCP server and the lookup cache
+The channel shows a structured result as a card (a Mattermost message
+attachment). `Matterbot.cards: False` brings back the Markdown table; a config
+without the setting gets cards. Only the channel changes: the AI analyst, the MCP server and the lookup cache
 read the text, which is the same either way.
 
 | Part of the result | In the card |

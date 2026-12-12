@@ -1010,9 +1010,9 @@ class MattermostManager(object):
                                 )['file_infos'][0]['id']
                                 uploads.append(file_id)
                     # A structured result also comes as a card; the channel shows it
-                    # when Matterbot.cards is on. The analyst and MCP clients read
+                    # unless Matterbot.cards is off. The analyst and MCP clients read
                     # the text either way.
-                    card = message.get('card') if options.Matterbot.get('cards') else None
+                    card = message.get('card') if options.Matterbot.get('cards', True) else None
                     if card:
                         await self.send_message(chanid, card['text'], rootid, uploads or None,
                                                 attachments=card['attachments'])
