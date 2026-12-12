@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "TrendMicro Research"
-URL = "http://feeds.trendmicro.com/TrendMicroResearch"
+URL = "https://feeds.feedburner.com/TrendMicroResearch"
 CHANNELS = (
     "newsfeed",
 )

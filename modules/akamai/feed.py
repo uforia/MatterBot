@@ -41,7 +41,7 @@ def query(settings=None):
             link = feed.entries[count].link
             if "security" in link:
                 content = settings.NAME + ': [' + title + '](' + link + ')'
-                if len(feed.entries[count].description):
+                if len(feed.entries[count].get('description', '')):
                     content += '\n>' + clean_description(feed.entries[count].description) + '\n'
                 for channel in settings.CHANNELS:
                     items.append([channel, content])

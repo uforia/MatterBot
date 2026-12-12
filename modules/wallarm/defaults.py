@@ -4,7 +4,7 @@ NAME = "Wallarm API Security"
 CHANNELS = (
     "newsfeed",
 )
-URL = "https://lab.wallarm.com/feed/"
+URL = "https://lab.wallarm.com/rss.xml"
 TOPICS = (
     "General",
     "CTI"

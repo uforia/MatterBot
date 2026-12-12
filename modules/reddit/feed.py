@@ -54,7 +54,7 @@ def query(settings=None):
                 title = feed.entries[count].title
                 link = feed.entries[count].link
                 content = 'Reddit post in [/r/' + subreddit + '](https://www.reddit.com/r/'+subreddit+'): [' + title + '](' + link + ')'
-                if len(feed.entries[count].description):
+                if len(feed.entries[count].get('description', '')):
                     description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
                     if 'submitted by' in description:
                         description = description.split('submitted by')[0].strip()

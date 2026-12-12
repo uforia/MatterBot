@@ -3,7 +3,7 @@
 NAME = "Checkpoint (Email) Threat Research"
 URLS = (
     "https://research.checkpoint.com/category/threat-research/feed/",
-    "https://emailsecurity.checkpoint.com/blog/rss.xml"
+    "https://blog.checkpoint.com/email-security/feed/"
 )
 CHANNELS = (
     "newsfeed",

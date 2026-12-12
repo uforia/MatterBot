@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Datalekt.nl Nieuwsfeed"
-URL = "https://www.datalekt.nl/feeds/atom.php"
+URL = "https://datalekt.nl/feed/"
 CHANNELS = (
     "newsfeed",
 )

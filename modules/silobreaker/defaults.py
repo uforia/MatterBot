@@ -2,9 +2,7 @@
 
 NAME = "Silobreaker Intelligence Blog"
 URLS = (
-    "https://www.silobreaker.com/blog/cyber-threats/feed/",
-    "https://www.silobreaker.com/blog/healthcare/feed/",
-    "https://www.silobreaker.com/blog/finance/feed/"
+    "https://www.silobreaker.com/feed/",
     )
 CHANNELS = (
     "newsfeed",

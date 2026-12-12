@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Sekoia Threat Intelligence"
-URL = "https://blog.sekoia.io/category/threat-research/feed"
+URL = "https://www.sekoia.com/blog/rss.xml"
 CHANNELS = (
     "newsfeed",
 )

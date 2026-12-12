@@ -3,7 +3,6 @@
 NAME = "Specterops Security Blog"
 URLS = (
     "https://specterops.io/blog/category/blog/feed/atom/",
-    "https://posts.specterops.io/feed"
 )
 CHANNELS = (
     "newsfeed",

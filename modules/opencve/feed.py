@@ -58,12 +58,16 @@ def query(settings=None):
     except Exception:
         log.exception("opencve feed: history init error")
         raise
+    json_response = None
     if history:
         session = requests.Session()
         session.auth = (settings.USERNAME,settings.PASSWORD)
         with session.get(settings.URL+settings.API+'/cve', timeout=(10, 30)) as response:
-            if response.status_code == 200:
-                json_response = response.json()
+            # Anything but the list is a failed fetch: say which, instead of
+            # falling through to a name that was never bound.
+            if response.status_code != 200:
+                raise RuntimeError(f'HTTP {response.status_code}')
+            json_response = response.json()
     if json_response:
         filtered = False
         while count < settings.ENTRIES:

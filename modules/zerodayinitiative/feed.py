@@ -62,7 +62,7 @@ def query(settings=None):
                 title = feed.entries[count].title
                 link = feed.entries[count].link
                 threshold = importScore()
-                if len(feed.entries[count].description):
+                if len(feed.entries[count].get('description', '')):
                     description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
                     try:
                         cvss = float(description[13:16]) # Filter for upcoming advisory

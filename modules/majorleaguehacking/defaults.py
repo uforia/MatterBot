@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Major League Hacking news"
-URL = "http://news.mlh.io/posts/feed"
+URL = "https://dev.to/feed/mlh"
 CHANNELS = (
     "newsfeed",
 )

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Cybereason Threat Intelligence"
-URL = "https://www.cybereason.com/blog/rss.xml"
+URL = "https://www.levelblue.com/blogs/levelblue-blog/rss.xml"
 CHANNELS = (
     "newsfeed",
 )
