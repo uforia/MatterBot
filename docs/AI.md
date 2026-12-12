@@ -257,6 +257,113 @@ Switch per-thread with `@ai full …` or `@ai brief …`; the choice sticks for 
 Raw evidence is tagged and is *not* replayed into the model's context on later turns,
 so turning it on does not inflate token cost as the case grows.
 
+## What the analyst can do next
+
+An answer can end with two things for the analyst to pick up. Neither runs
+anything by itself.
+
+### Follow-up lookups
+
+The AI may suggest up to two lookups it did not run, each with the reason the
+evidence gives for it:
+
+```
+**Go deeper** (lookups you can run yourself):
+- `@crtsh evil.example.com`: the certificate history may show sibling hosts
+- `@ransomlook lockbit`: ThreatFox names this family
+```
+
+A suggestion is either one of the AI's own lookup modules that it did not reach
+this turn, or a module from `followup_modules`: modules the AI cannot call, which
+you allow it to name.
+
+```yaml
+AI:
+  followups: True                               # False: the AI is not asked for them
+  followup_modules: ["ransomlook", "dnstwister"]
+  followup_verdicts: ["MALICIOUS", "SUSPICIOUS", "INCONCLUSIVE"]
+  max_followups: 2
+  source_kinds: {}                              # for example {intel: ["mymodule"]}
+```
+
+The model only names a module and a query. The bot checks both and writes the
+command itself, and drops a suggestion when:
+
+- the module is unknown, not listed, or one this user may not run in this channel;
+- the query is an indicator the analyst has not approved, or of a type the module
+  does not take;
+- the same lookup already ran this turn.
+
+A module from `followup_modules` that declares no indicator types may also be
+given a plain name from the evidence (a malware family, a threat actor): letters,
+digits, spaces, dots, dashes and underscores, 60 characters at most. That name is
+the model's reading of tool output, so list only modules where running a wrong
+name costs nothing. Leave active probes and modules about people off the list
+unless you want the AI to point analysts at them.
+
+A model left to itself suggests a lookup under nearly every answer, usually
+"for more context". So a suggestion that is valid is still only shown when the
+bot's own checks pass. None of them asks the model anything:
+
+| Check | A suggestion is dropped when |
+|---|---|
+| Verdict | the indicator's verdict in this reply is not in `followup_verdicts`. By default `BENIGN` and `NO KNOWN BAD` get none, and neither does an answer without a verdict line (a CVE, an AS number, plain conversation). |
+| Kind | the verdict is `MALICIOUS` and a source of the same kind already answered for that indicator. "Ask one more feed whether this is tied to a campaign" changes nothing once the verdict is `MALICIOUS`; passive DNS after a feed, or a URL feed after a sample repository, is a pivot. Under `SUSPICIOUS` or `INCONCLUSIVE` one more source of the same kind can still move the verdict, so it is kept. The kinds are in `SOURCE_KINDS` in `ai_analyst.py` (intel, reputation, samples, distribution, web, pdns, certificates, scanning, exposure, network, anonymizer, vulnerability); `source_kinds` adds or moves modules. A module with no kind always counts as new. |
+| Evidence | its reason names nothing that this turn's lookups returned for that indicator. What counts is a word that looks like a name or a value (a capital inside the sentence, a digit, or a dot inside the word) and that is in the lookup results: a malware family, a domain, a port, a tag. A source's own name, the indicator itself and general terms such as DNS or C2 do not count. A turn that ran no lookups has no evidence, so it shows none. |
+| Name | the query is a name and that name is not in this turn's lookup results. |
+| Thread | the same lookup already returned in this thread (read from the source footers), or the same suggestion was already shown in it. A lookup that failed earlier may be suggested again. |
+| Limit | the answer already shows `max_followups`. |
+
+The evidence check is a word match, not understanding: a reason can name a
+term from the evidence and still be a weak one, and a good reason phrased
+without such a term is dropped. It errs towards showing nothing.
+
+Which lookups are suggested can differ between two asks about the same
+indicator; the verdict rules do not depend on them. Every dropped suggestion is
+in the log with its reason (`ai: follow-up dropped (reason) …`), so the checks
+can be tuned from what they refused.
+
+### Hunt queries
+
+Under a `MALICIOUS` or `SUSPICIOUS` verdict the bot adds one line that offers a
+search for the analyst's own environment. The analyst asks for it with the query
+language:
+
+```
+@ai hunt kql
+@ai hunt spl 203.0.113.7
+```
+
+Without an indicator, the hunt covers every indicator whose latest verdict in
+the thread is `MALICIOUS` or `SUSPICIOUS`. It runs no lookups and spends no
+lookup budget.
+
+```yaml
+AI:
+  hunt_offer: True          # False: no offer line; the keyword still works
+  hunt_templates:
+    kql:
+      ip: 'DeviceNetworkEvents | where RemoteIP == "{indicator}"'
+      domain: 'DeviceNetworkEvents | where RemoteUrl has "{indicator}"'
+  hunt_languages: []        # more names to recognise as a query language
+```
+
+- **With a template** for that language and indicator type, the bot fills in
+  `{indicator}` and posts the query. The model is not asked, so the query is the
+  same every time and uses your own table and field names.
+- **Without one**, the model writes an example and the bot marks it as such. The
+  model cannot see your schema: a query with a wrong field name returns nothing,
+  and nothing is easy to read as "not seen here". Write templates for the
+  languages your analysts use.
+
+An indicator with a quote, a backtick, a backslash, a pipe or a semicolon in it
+is left out of both, with a line that says so: it could end a string in the
+query and start something else.
+
+`hunt` only counts as the keyword when a known query language follows it and
+nothing but indicators after that. "hunt for more on this" is an ordinary
+question.
+
 ## Lookups through the MCP server
 
 By default the AI runs the modules inside the bot. With `tools: "mcp"` in the `AI:`
