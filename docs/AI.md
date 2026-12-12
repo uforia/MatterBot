@@ -173,6 +173,9 @@ first that fits:
 | `BENIGN` | No source flags it, and a source names the specific well-known service or product it belongs to (a public DNS resolver, a CDN, a signed operating-system file). An ISP, a hosting company or a network name alone does not count. |
 | `NO KNOWN BAD` | Sources returned data, none flags it, and nothing identifies what it is. |
 
+The scale is for IP addresses, network ranges, domains, URLs and file hashes. A
+CVE or an AS number gets no verdict line: it is not good or bad in itself.
+
 The scale is part of the built-in prompt: it is an instruction to the model, not
 something the bot checks. A `system_prompt` of your own replaces it. Every verdict
 is logged as `ai: verdict indicator=… label=… thread=…`, so two asks about one

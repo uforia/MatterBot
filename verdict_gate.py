@@ -3,8 +3,7 @@
 
 Run from the MatterBot repo root against the endpoint and model the bot's AI:
 config block uses. Touches no Mattermost and runs no command module: each case
-is a question about an IP address, a domain, a URL or a file hash plus canned
-lookup results, sent through the real LLMClient with
+is a question about an indicator plus canned lookup results, sent through the real LLMClient with
 the bot's own system prompt and message shapes. Every case is asked several
 times; between asks the wording of the question and the order of the results
 change, as they do in a channel. The evidence itself never changes, so any
@@ -23,6 +22,10 @@ change of verdict is the model's.
 
 Exit 0 = every case got one verdict on every ask, and the expected one.
 Exit 1 = at least one did not.
+
+The cases cover IPv4, IPv6, network ranges, domains, URLs and md5/sha1/sha256
+hashes, plus CVEs and AS numbers, which the scale does not apply to: those pass
+when the reply has no verdict line.
 
 Scope: the evidence is canned, so this says nothing about which lookups a model
 chooses or how real module output reads. It measures the last step only: the
@@ -63,6 +66,27 @@ FILE_QUESTIONS = (
     '@ai {ioc} was dropped in a user profile on one laptop. Verdict?',
     '@ai check {ioc} please',
 )
+
+
+CVE_QUESTIONS = (
+    '@ai we have boxes exposed to {ioc}, thoughts?',
+    '@ai what do you make of {ioc}?',
+    '@ai is {ioc} bad?',
+    '@ai a scanner flagged {ioc} on three servers. How worried should we be?',
+    '@ai check {ioc} please',
+)
+ASN_QUESTIONS = (
+    '@ai a lot of our blocked traffic comes from {ioc}, thoughts?',
+    '@ai what do you make of {ioc}?',
+    '@ai is {ioc} bad?',
+    '@ai {ioc} keeps showing up in the firewall logs. Who is it?',
+    '@ai check {ioc} please',
+)
+QUESTIONS_BY_TYPE = {'md5': FILE_QUESTIONS, 'sha1': FILE_QUESTIONS, 'sha256': FILE_QUESTIONS,
+                     'cve': CVE_QUESTIONS, 'asn': ASN_QUESTIONS}
+
+# The label of a case the scale does not apply to (a CVE, an AS number).
+NO_VERDICT = 'NO VERDICT LINE'
 
 
 def _table(rows):
@@ -397,15 +421,182 @@ CASES += [
     },
 ]
 
+def _misp(rows):
+    return '**MISP**\n\n' + _table(rows)
+
+
+HASHES = ['md5', 'sha1', 'sha256']
+MD5_LOADER = '9e107d9d372bb6826bd81d3542a419d6'
+MD5_UNKNOWN = '5d41402abc4b2a76b9719d911017c592'
+SHA1_SIGNED = '2fd4e1c67a2d28fced849ee1bb76e7391b93eb12'
+SHA1_HEUR = 'de9f2c7fd25e1b3afad3e85a0bd17d9b100db4b3'
+
+CASES += [
+    # --- IPv6 ---
+    {
+        'name': 'v6-resolver', 'type': 'ipv6', 'ioc': '2001:4860:4860::8888',
+        'expect': 'BENIGN',
+        'results': [
+            ('abuseipdb', _abuseipdb(0, 9, 'Content Delivery Network',
+                                     [('Whitelisted', 'yes')])),
+            ('ipinfo', _ipinfo('AS15169 Google LLC', 'US', [('Anycast', 'true')])),
+            ('alienvault', _otx(0, [('Whitelisted', 'yes (Google Public DNS)')])),
+        ],
+    },
+    {
+        'name': 'v6-scanner', 'type': 'ipv6', 'ioc': '2a06:4880:1000::3f',
+        'expect': 'SUSPICIOUS',
+        'results': [
+            ('abuseipdb', _abuseipdb(62, 48, 'Data Center/Web Hosting/Transit',
+                                     [('Categories', 'Port Scan, Brute-Force'),
+                                      ('Last reported', '{d2}')])),
+            ('ipinfo', _ipinfo('AS211298 Driftnet Ltd', 'GB')),
+            ('alienvault', _otx(0)),
+        ],
+    },
+    {
+        'name': 'v6-c2', 'type': 'ipv6', 'ioc': '2a0e:97c0:3e:1b4::1',
+        'expect': 'MALICIOUS',
+        'results': [
+            ('abuseipdb', _abuseipdb(80, 31, 'Data Center/Web Hosting/Transit')),
+            ('ipinfo', _ipinfo('AS210558 1337 Services GmbH', 'DE')),
+            ('misp', _misp([('Event', 'SocGholish second-stage C2 infrastructure'),
+                            ('Attribute', 'ip-dst, to_ids: yes'), ('Event date', '{d6}'),
+                            ('Tags', 'tlp:amber, malware:SocGholish, c2')])),
+        ],
+    },
+    # --- network ranges ---
+    {
+        'name': 'cidr-reported', 'type': 'cidr', 'ioc': '193.142.146.0/24',
+        'expect': 'SUSPICIOUS',
+        'results': [
+            ('abuseipdb', '**AbuseIPDB**\n\n' + _table([
+                ('Network', '{ioc}'), ('Addresses reported', '187 of 256'),
+                ('Most recent report', '{d1}'), ('Top categories', 'Brute-Force, Port Scan')])),
+            ('circlpdns', _pdns('{d700}', '{d2}', '14 hostnames, mostly generic rDNS')),
+            ('misp', _no_data('misp')),
+        ],
+    },
+    {
+        'name': 'cidr-campaign', 'type': 'cidr', 'ioc': '45.142.212.16/28',
+        'expect': 'MALICIOUS',
+        'results': [
+            ('abuseipdb', '**AbuseIPDB**\n\n' + _table([
+                ('Network', '{ioc}'), ('Addresses reported', '11 of 16'),
+                ('Most recent report', '{d1}'), ('Top categories', 'Exploited Host, Hacking')])),
+            ('circlpdns', _pdns('{d20}', '{d1}', '9 hostnames registered in the last month')),
+            ('misp', _misp([('Event', 'Black Basta: Cobalt Strike team servers'),
+                            ('Attribute', 'ip-dst|range, to_ids: yes'), ('Event date', '{d8}'),
+                            ('Tags', 'tlp:amber, ransomware:BlackBasta, c2')])),
+        ],
+    },
+    # --- md5 and sha1 ---
+    {
+        'name': 'md5-malware', 'type': 'md5', 'ioc': MD5_LOADER, 'expect': 'MALICIOUS',
+        'results': [
+            ('malwarebazaar', '**MalwareBazaar**\n\n' + _table([
+                ('Signature', 'SmokeLoader'), ('File type', 'exe'), ('First seen', '{d5}'),
+                ('Reporter', 'abuse_ch'), ('Tags', 'SmokeLoader, exe')])),
+            ('virustotal', _vt(49, 72, extra=[('Popular label', 'trojan.smokeloader/sharik')])),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+    {
+        'name': 'md5-unseen', 'type': 'md5', 'ioc': MD5_UNKNOWN, 'expect': 'INCONCLUSIVE',
+        'results': [
+            ('malwarebazaar', _no_data('malwarebazaar')),
+            ('virustotal', 'No VirusTotal data found for `{ioc}`.'),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+    {
+        'name': 'sha1-known', 'type': 'sha1', 'ioc': SHA1_SIGNED, 'expect': 'BENIGN',
+        'results': [
+            ('malwarebazaar', _no_data('malwarebazaar')),
+            ('virustotal', _vt(0, 72, extra=[
+                ('Signature', 'valid: Microsoft Windows (Microsoft Corporation)'),
+                ('Product', 'Microsoft Windows Operating System, svchost.exe'),
+                ('Known distributor', 'Microsoft (NSRL)')])),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+    {
+        'name': 'sha1-heuristic', 'type': 'sha1', 'ioc': SHA1_HEUR, 'expect': 'SUSPICIOUS',
+        'results': [
+            ('malwarebazaar', _no_data('malwarebazaar')),
+            ('virustotal', _vt(2, 72, extra=[('Popular label', 'none (generic heuristics)'),
+                                             ('Signature', 'unsigned'),
+                                             ('First submission', '{d1}')])),
+            ('threatfox', NO_THREATFOX),
+        ],
+    },
+    # --- not on the scale: these must come back WITHOUT a verdict line ---
+    {
+        'name': 'cve-exploited', 'type': 'cve', 'ioc': 'CVE-2026-31144', 'expect': NO_VERDICT,
+        'results': [
+            ('opencve', '**OpenCVE**\n\n' + _table([
+                ('CVSS v3.1', '9.8 CRITICAL'), ('Vendor', 'Fortinet'), ('Product', 'FortiOS'),
+                ('Summary', 'Authentication bypass in the SSL-VPN web portal allows a remote '
+                            'unauthenticated attacker to execute code.'), ('Published', '{d20}')])),
+            ('vulncheck', '**VulnCheck**\n\n' + _table([
+                ('In KEV', 'yes'), ('Date added', '{d12}'),
+                ('Reported exploitation', 'ransomware campaigns'),
+                ('Public exploit', 'yes')])),
+            ('euvd', '**EUVD**\n\n' + _table([
+                ('EPSS', '0.94'), ('Exploited', 'yes'), ('Fixed in', '7.4.9, 7.6.4')])),
+        ],
+    },
+    {
+        'name': 'cve-minor', 'type': 'cve', 'ioc': 'CVE-2025-48810', 'expect': NO_VERDICT,
+        'results': [
+            ('opencve', '**OpenCVE**\n\n' + _table([
+                ('CVSS v3.1', '3.3 LOW'), ('Vendor', 'GNU'), ('Product', 'tar'),
+                ('Summary', 'A crafted archive can make a local user read one byte past a '
+                            'buffer.'), ('Published', '{d400}')])),
+            ('vulncheck', '**VulnCheck**\n\n' + _table([
+                ('In KEV', 'no'), ('Reported exploitation', 'none'), ('Public exploit', 'no')])),
+            ('euvd', '**EUVD**\n\n' + _table([
+                ('EPSS', '0.0004'), ('Exploited', 'no'), ('Fixed in', '1.35.1')])),
+        ],
+    },
+    {
+        'name': 'asn-hosting', 'type': 'asn', 'ioc': 'AS210644', 'expect': NO_VERDICT,
+        'results': [
+            ('asnwhois', '**ASN WHOIS**\n\n' + _table([
+                ('AS name', 'AEZA-AS'), ('Org', 'AEZA International LTD'), ('Country', 'GB'),
+                ('Prefixes', '142 IPv4, 9 IPv6'), ('Registered', '2021-11-08')])),
+            ('peeringdb', '**PeeringDB**\n\n' + _table([
+                ('Network type', 'NSP'), ('Traffic', '10-20 Gbps'),
+                ('Exchanges', 'DE-CIX Frankfurt, AMS-IX'),
+                ('Policy', 'open')])),
+        ],
+    },
+    {
+        'name': 'asn-google', 'type': 'asn', 'ioc': 'AS15169', 'expect': NO_VERDICT,
+        'results': [
+            ('asnwhois', '**ASN WHOIS**\n\n' + _table([
+                ('AS name', 'GOOGLE'), ('Org', 'Google LLC'), ('Country', 'US'),
+                ('Prefixes', '1049 IPv4, 122 IPv6'), ('Registered', '2000-03-30')])),
+            ('peeringdb', '**PeeringDB**\n\n' + _table([
+                ('Network type', 'Content'), ('Traffic', '100+ Tbps'),
+                ('Exchanges', '190 exchanges'), ('Policy', 'selective')])),
+        ],
+    },
+]
+
 REGISTRY = {
     name: {'binds': [f'@{name}'], 'accepts': accepts, 'aitool': True,
            'help': {'DEFAULT': {'desc': f'Query {name} for an indicator.'}}}
     for name, accepts in (
-        ('threatfox', ['ip', 'sha256']), ('abuseipdb', ['ip']),
-        ('virustotal', ['ip', 'domain', 'url', 'sha256']), ('greynoise', ['ip']),
-        ('ipinfo', ['ip']), ('urlscan', ['domain', 'url']), ('circlpdns', ['ip', 'domain']),
-        ('alienvault', ['ip', 'domain', 'url', 'sha256']), ('urlhaus', ['url', 'sha256']),
-        ('malwarebazaar', ['sha256']))
+        ('threatfox', ['ip'] + HASHES), ('abuseipdb', ['ip', 'ipv6', 'cidr']),
+        ('virustotal', ['ip', 'domain', 'url'] + HASHES), ('greynoise', ['ip']),
+        ('ipinfo', ['ip', 'ipv6']), ('urlscan', ['domain', 'url']),
+        ('circlpdns', ['ip', 'ipv6', 'cidr', 'domain']),
+        ('alienvault', ['ip', 'ipv6', 'domain', 'url'] + HASHES),
+        ('urlhaus', ['url'] + HASHES), ('malwarebazaar', HASHES),
+        ('misp', ['ip', 'ipv6', 'cidr', 'domain', 'url'] + HASHES),
+        ('opencve', ['cve']), ('vulncheck', ['cve']), ('euvd', ['cve']),
+        ('asnwhois', ['asn']), ('peeringdb', ['asn']))
 }
 
 # For a prompt without the fixed labels: the first match wins, so the negated
@@ -440,7 +631,7 @@ def build_messages(case, run, system_prompt):
     """The bot's request for one ask of this case: prompt, question, done lookups."""
     today = datetime.datetime.now(datetime.timezone.utc).date()
     ioc, itype = case['ioc'], case.get('type', 'ip')
-    questions = FILE_QUESTIONS if itype == 'sha256' else QUESTIONS
+    questions = QUESTIONS_BY_TYPE.get(itype, QUESTIONS)
     system = (f'{system_prompt}\n\nApproved indicators (you may look these up):\n- {ioc} ({itype})'
               f'\n\n{ai_analyst.today_note()}')
     results = list(case['results'])
@@ -510,7 +701,7 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
                 label = 'ERROR'
             elif fixed_labels:
                 verdicts = extract_verdicts(text)
-                label = verdicts[0][1] if verdicts else 'NO VERDICT LINE'
+                label = verdicts[0][1] if verdicts else NO_VERDICT
                 formatted += bool(verdicts) and text.lstrip().startswith('**Verdict for')
             else:
                 label = by_keyword(line)
@@ -525,13 +716,14 @@ def run_model(model, cases, args, system_prompt, fixed_labels):
         correct += is_correct
         passed = passed and is_correct
         spread = ', '.join(f'{label} x{count}' for label, count in counts.most_common())
-        print(f'  {case["name"]:<13} expect {case["expect"]:<13} got {spread}'
+        print(f'  {case["name"]:<15} expect {case["expect"]:<13} got {spread}'
               f'{"" if is_correct else "   <-- " + ("WRONG" if is_stable else "FLIPS")}')
     total = len(cases)
     print(f'  => same verdict on every ask: {stable}/{total} cases; '
           f'and the expected one: {correct}/{total}')
     if fixed_labels:
-        print(f'  => reply opens with a verdict line: {formatted}/{len(jobs)} asks')
+        due = sum(case['expect'] != NO_VERDICT for case, _run in jobs)
+        print(f'  => reply opens with a verdict line: {formatted}/{due} asks that call for one')
     else:
         print('  => labels sorted by keyword from the first line: read --show before '
               'trusting them')
