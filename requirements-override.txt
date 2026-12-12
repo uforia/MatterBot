@@ -1,0 +1,11 @@
+# Installed AFTER requirements.txt, in a second `pip install`, to replace
+# versions that requirements.txt cannot ask for.
+#
+# stanza: argostranslate 1.11.0 requires exactly stanza==1.10.1, which is
+# affected by CVE-2026-54499 / GHSA-v5jw-96jm-7h2c (fixed in 1.12.2): its model
+# loaders fall back to an unsafe pickle load, and argostranslate loads the stanza
+# model files that come inside each downloaded language package. A single
+# `pip install` refuses a newer stanza next to that pin; a second one installs it
+# and prints a dependency-conflict notice, which is expected. See #303.
+# Remove this line once argostranslate no longer pins stanza.
+stanza>=1.12.2
