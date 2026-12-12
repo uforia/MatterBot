@@ -1,0 +1,137 @@
+{
+  "query": "Mossack Fonseca",
+  "answer": {
+    "result": [
+      {
+        "id": "11011863",
+        "name": "MOSSACK FONSECA & CO.",
+        "description": "Intermediary node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 83.33333333333334,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/intermediary",
+            "name": "Intermediary"
+          }
+        ]
+      },
+      {
+        "id": "10022201",
+        "name": "MOSSACK FONSECA LIMITED",
+        "description": "Entity node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 65.21739130434783,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/entity",
+            "name": "Entity"
+          }
+        ]
+      },
+      {
+        "id": "11010976",
+        "name": "MOSSACK FONSECA GUATEMALA",
+        "description": "Intermediary node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 60.0,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/intermediary",
+            "name": "Intermediary"
+          }
+        ]
+      },
+      {
+        "id": "10005057",
+        "name": "MOSSACK FONSECA & ASSOCIATES, S.A.",
+        "description": "Entity node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 50.0,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/entity",
+            "name": "Entity"
+          }
+        ]
+      },
+      {
+        "id": "10157327",
+        "name": "TORRE MOSSACK FONSECA, S.A.",
+        "description": "Entity node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 60.0,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/entity",
+            "name": "Entity"
+          }
+        ]
+      },
+      {
+        "id": "11013577",
+        "name": "MOSSACK FONSECA CORPORATE SERVICES",
+        "description": "Intermediary node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 44.11764705882353,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/intermediary",
+            "name": "Intermediary"
+          }
+        ]
+      },
+      {
+        "id": "10042758",
+        "name": "MOSSACK FONSECA & PARTNERS CORP.",
+        "description": "Entity node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 51.72413793103448,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/entity",
+            "name": "Entity"
+          }
+        ]
+      },
+      {
+        "id": "11013508",
+        "name": "MOSSACK FONSECA & CO. CHILE",
+        "description": "Intermediary node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 62.5,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/intermediary",
+            "name": "Intermediary"
+          }
+        ]
+      },
+      {
+        "id": "10010226",
+        "name": "MOSSACK FONSECA & PARTNERS CORP.",
+        "description": "Entity node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 51.72413793103448,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/entity",
+            "name": "Entity"
+          }
+        ]
+      },
+      {
+        "id": "10019853",
+        "name": "MOSSACK FONSECA MANAGEMENT LTD.",
+        "description": "Entity node extracted from the Panama Papers data.",
+        "match": false,
+        "score": 50.0,
+        "types": [
+          {
+            "id": "https://offshoreleaks.icij.org/schema/oldb/entity",
+            "name": "Entity"
+          }
+        ]
+      }
+    ]
+  }
+}
