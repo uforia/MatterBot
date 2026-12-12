@@ -1,0 +1,24 @@
+{
+  "query": "8.8.8.8",
+  "answer": {
+    "asn": "AS15169 google llc",
+    "city_data": true,
+    "city": null,
+    "region": null,
+    "continent_code": "NA",
+    "country_code3": "USA",
+    "country_code2": "US",
+    "subdivision": null,
+    "latitude": 37.751,
+    "postal_code": null,
+    "longitude": -97.822,
+    "accuracy_radius": 1000,
+    "country_code": "US",
+    "country_name": "United States of America",
+    "dma_code": 0,
+    "charset": 0,
+    "area_code": 0,
+    "flag_url": "/assets/images/flags/us.png",
+    "flag_title": "United States of America"
+  }
+}

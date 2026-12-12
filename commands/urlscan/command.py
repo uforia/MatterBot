@@ -34,118 +34,151 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
- 
+
+# Written by this module, so rendered as Markdown; everything else is the API's.
+_MARKDOWN = 'x-mb:markdown'
+_HOSTNAME_RE = re.compile(r"\b(?:[a-zA-Z0-9-]+\.)+(?:[a-zA-Z]{2,}|xn--[a-zA-Z0-9-]+)\b")
+# The paths urlscan answers with: /api/v1/result/<uuid>/ and /screenshots/<uuid>.png.
+_RESULT_PATH_RE = re.compile(r'^/api/v1/result/[0-9a-f-]{36}/$')
+_SCREENSHOT_PATH_RE = re.compile(r'^/screenshots/[0-9a-f-]{36}\.png$')
+
+
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
+def _on_api_host(url, path_re):
+    """Whether `url` is on the configured urlscan host and has the expected path.
+
+    The result and screenshot URLs come from the search answer. The first is
+    fetched with the API key in its headers and both are posted as links, so a
+    crafted answer must not be able to point either anywhere else.
+    """
+    api = urlparse(settings.APIURL['urlscan']['url'])
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return False
+    return (bool(api.hostname)
+            and (parsed.hostname or '').lower() == api.hostname.lower()
+            and parsed.scheme == api.scheme
+            and not parsed.query and not parsed.fragment and not parsed.username
+            and bool(path_re.match(parsed.path)))
+
+
+def _fetch_verdicts(urls, headers):
+    """The result document of each scan, by position; None where it could not be had."""
+    def fetch(url):
+        if not _on_api_host(url, _RESULT_PATH_RE):
+            return None
+        try:
+            with requests.get(url, headers=headers, timeout=(10, 30), allow_redirects=False) as r:
+                if r.status_code not in (200, 206):
+                    return None
+                return r.json()
+        except Exception:
+            return None
+
+    results = {}
+    pool = ThreadPoolExecutor(max_workers=min(len(urls), 6))
+    try:
+        futures = {pool.submit(fetch, url): i for i, url in enumerate(urls)}
+        done, _not_done = concurrent.futures.wait(list(futures), timeout=25)
+        for future in done:
+            results[futures[future]] = future.result()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return results
+
+
+def _verdict(document):
+    try:
+        malicious = document['verdicts']['overall']['malicious']
+    except (KeyError, TypeError):
+        return '-'
+    return '*MALICIOUS*' if malicious else 'Safe'
+
+
+def _link(label, url, path_re):
+    return f'[{label}]({url})' if isinstance(url, str) and _on_api_host(url, path_re) else '-'
+
+
+def _record(result, document):
+    page = result.get('page') if isinstance(result.get('page'), dict) else {}
+    ip = page.get('ip')
+    details = str(result.get('result') or '').replace('api/v1/', '', 1)
+    return {'fields': [
+        {'name': 'Timestamp', 'value': result['task'].get('time')},
+        {'name': 'Title', 'value': page.get('title')},
+        {'name': 'IP', 'value': ip, 'stixtype': 'ipv6-addr' if ':' in str(ip) else 'ipv4-addr'},
+        {'name': 'URL', 'value': page.get('url'), 'stixtype': 'url'},
+        {'name': 'Verdict', 'value': _verdict(document), 'stixtype': _MARKDOWN},
+        {'name': 'Details', 'stixtype': _MARKDOWN,
+         'value': f'[Details]({details})' if _on_api_host(result.get('result'), _RESULT_PATH_RE) else '-'},
+        {'name': 'Screenshot', 'stixtype': _MARKDOWN,
+         'value': _link('Screenshot', result.get('screenshot'), _SCREENSHOT_PATH_RE)},
+    ]}
+
+
+def _search(hostname, params, headers):
+    """One section for `hostname`: its scans, or a line saying what failed.
+
+    None when the search worked and found no scan of it: the module shares the
+    @ioc bind with many others, and stays silent when it has nothing to add.
+    """
+    query = {
+        "q": f"domain:{hostname}",
+        "size": settings.ENTRIES,
+        "datasource": "scans",
+    }
+    with requests.get(settings.APIURL['urlscan']['url'], headers=headers, params=query, timeout=(10, 30)) as response:
+        if response.status_code == 400:
+            return {'preamble': f"Incorrect Urlscan query for `{hostname}`!"}
+        if response.status_code == 401:
+            return {'preamble': "Incorrect Urlscan API key or not configured!"}
+        if response.status_code == 429:
+            return {'preamble': "Urlscan lookup limit reached, try again later ..."}
+        if response.status_code != 200:
+            return {'preamble': f"Failed Urlscan lookup for `{hostname}`, try again later ..."}
+        answer = response.json()
+    if not isinstance(answer, dict) or not isinstance(answer.get('results'), list):
+        return {'preamble': f"Failed Urlscan lookup for `{hostname}`, try again later ..."}
+    # The search matches every scan that touched the domain; keep the scans OF it.
+    scans = [
+        result for result in answer['results']
+        if isinstance(result, dict) and isinstance(result.get('task'), dict)
+        and isinstance(result['task'].get('url'), str)
+        and any(param in result['task']['url'] for param in params)
+    ]
+    if not scans:
+        return None
+    documents = _fetch_verdicts([scan.get('result') for scan in scans], headers)
+    return {
+        'preamble': f"Search results for `{hostname}`:",
+        'records': [_record(scan, documents.get(i)) for i, scan in enumerate(scans)],
+        'render': 'table',
+    }
+
+
 @cmdutils.handles(cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        messages = []
-        params = [_.replace('[', '').replace(']', '').replace('hxxp','http') for _ in params]
-        headers = {
-            'Content-Type': settings.CONTENTTYPE,
-            'api-key': settings.APIURL['urlscan']['key'],
-        }
-        # Pin verdict-fetch host + scheme to the operator-configured urlscan
-        # endpoint. The verdict URL we fetch comes from urlscan.io's search
-        # response body — without this check, a compromised or maliciously
-        # crafted response could redirect the bot's fetch (and the API key
-        # in `headers`) to an attacker-controlled host. Resolved once
-        # per process() invocation since settings.APIURL doesn't change.
-        _api_parsed = urlparse(settings.APIURL['urlscan']['url'])
-        _api_host = (_api_parsed.hostname or '').lower()
-        _api_scheme = _api_parsed.scheme
-
-        def _is_allowed_verdict_url(verdict_url):
-            try:
-                p = urlparse(verdict_url)
-            except Exception:
-                return False
-            return (
-                bool(_api_host)
-                and (p.hostname or '').lower() == _api_host
-                and p.scheme == _api_scheme
-            )
-
-        try:
-            pattern = r"\b(?:[a-zA-Z0-9-]+\.)+(?:[a-zA-Z]{2,}|xn--[a-zA-Z0-9-]+)\b"
-            hostnames = re.findall(pattern, " ".join(params))
-            for hostname in hostnames:
-                query = {
-                    "q": f"domain:{hostname}",
-                    "size": settings.ENTRIES,
-                    "datasource": "scans",
-                }
-                with requests.get(settings.APIURL['urlscan']['url'], headers=headers, params=query, timeout=(10, 30)) as response:
-                    if response.status_code in (400,):
-                        message = "Incorrect Urlscan query!"
-                    elif response.status_code in (401,):
-                        message = "Incorrect Urlscan API key or not configured!"
-                    else:
-                        json_response = response.json()
-                        if "results" in json_response:
-                            if len(json_response["results"]):
-                                length = 0
-                                message = "Urlscan.io search results for: `"+"`, `".join(params)+"`\n"
-                                message += "\n| Timestamp | Title | IP | URL | Verdict | Details | Screenshot |"
-                                message += "\n| -: | :- | -: | :- | :- |"
-                                fields = ['title', 'ip', 'url']
-                                candidates = []
-                                for result in json_response["results"]:
-                                    if "task" in result:
-                                        if "url" in result["task"]:
-                                            if any(_ in result["task"]["url"] for _ in params):
-                                                time = result["task"]["time"]
-                                                fields_text = ""
-                                                for field in fields:
-                                                    if field in result['page']:
-                                                        fields_text += f"| `{result['page'][field].replace('.','[.]',1).replace(':','[:]',1).replace('http','hxxp').replace('|','-')}` "
-                                                    else:
-                                                        fields_text += "| - "
-                                                verdicturl = result["result"]
-                                                details = verdicturl.replace('api/v1/','')
-                                                screenshot = result["screenshot"]
-                                                candidates.append((time, fields_text, verdicturl, details, screenshot))
-                                verdict_results = {}
-                                if candidates:
-                                    def _fetch_verdict(url):
-                                        if not _is_allowed_verdict_url(url):
-                                            return None
-                                        try:
-                                            with requests.get(url, headers=headers, timeout=(10, 30), allow_redirects=False) as r:
-                                                if r.status_code not in (200, 206):
-                                                    return None
-                                                return r.json()
-                                        except Exception:
-                                            return None
-
-                                    pool = ThreadPoolExecutor(max_workers=min(len(candidates), 6))
-                                    try:
-                                        future_to_idx = {pool.submit(_fetch_verdict, c[2]): i for i, c in enumerate(candidates)}
-                                        done, _not_done = concurrent.futures.wait(list(future_to_idx.keys()), timeout=25)
-                                        for fut in done:
-                                            verdict_results[future_to_idx[fut]] = fut.result()
-                                    finally:
-                                        pool.shutdown(wait=False, cancel_futures=True)
-                                for i, (time, fields_text, verdicturl, details, screenshot) in enumerate(candidates):
-                                    message += f"\n| {time} "
-                                    message += fields_text
-                                    json_verdict = verdict_results.get(i)
-                                    if json_verdict and "verdicts" in json_verdict:
-                                        if "overall" in json_verdict["verdicts"]:
-                                            if "malicious" in json_verdict["verdicts"]["overall"]:
-                                                malicious = json_verdict["verdicts"]["overall"]["malicious"]
-                                                if not malicious:
-                                                    message += "| Safe "
-                                                else:
-                                                    message += "| *MALICIOUS* "
-                                    message += f"| [Details]({details}) | [Screenshot]({screenshot}) "
-                                    message += "|"
-                                    length += 1
-                                message += "\n\n"
-                                if length>0:
-                                    messages.append({'text': message})
-        except Exception:
-            log.exception("urlscan module error")
-            messages.append({'text': 'The Urlscan lookup failed; see the bot log for details.'})
-        finally:
-            return {'messages': messages}
+    if not params:
+        return _text('You must specify a domain, hostname or URL!')
+    params = [_.replace('[', '').replace(']', '').replace('hxxp', 'http') for _ in params]
+    hostnames = _HOSTNAME_RE.findall(" ".join(params))
+    if not hostnames:
+        return _text('You must specify a domain, hostname or URL!')
+    headers = {
+        'Content-Type': settings.CONTENTTYPE,
+        'api-key': settings.APIURL['urlscan']['key'],
+    }
+    try:
+        sections = [_search(hostname, params, headers) for hostname in hostnames]
+        sections = [section for section in sections if section]
+        if not sections:
+            return {'messages': []}
+        return {'source': 'Urlscan.io', 'responses': sections}
+    except Exception:
+        log.exception("urlscan module error")
+        return _text('The Urlscan lookup failed; see the bot log for details.')
