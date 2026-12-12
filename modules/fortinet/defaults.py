@@ -19,4 +19,8 @@ TOPICS = (
 )
 ENTRIES = 10
 FILTER = False # Filter entries for cvss scores (pretty noisy)
+# With FILTER on: an entry whose page has a CVSS score is posted when the score
+# meets opencve's ADVISORYTHRESHOLD. The blog feeds and some advisories have no
+# score at all; True posts those, False drops them.
+POST_UNSCORED = True
 ADMIN_ONLY = False

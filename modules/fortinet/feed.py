@@ -13,6 +13,7 @@
 # <content>: the content of the message, MD format possible
 
 import bs4
+from concurrent.futures import ThreadPoolExecutor
 try:
     import feedutils
 except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
@@ -20,11 +21,12 @@ except ImportError:  # run directly (`python feed.py`): modules/ is not on the p
     import sys
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import feedutils
-import os
 import re
 import requests
-import sys
 
+
+# How many advisory pages are fetched at the same time when FILTER is on.
+PAGE_WORKERS = 5
 
 
 def importScore():
@@ -32,28 +34,47 @@ def importScore():
     return feedutils.module_default('opencve', 'ADVISORYTHRESHOLD')
 
 def checkPage(link):
-    try: # Check if feed url contains CVSS property on page
-        with requests.Session() as session:
-            response = session.get(link, headers={'User-Agent': 'MatterBot RSS Automation 1.0'}, timeout=(10, 30))
-            response.raise_for_status()
-            data = bs4.BeautifulSoup(response.content, "html.parser")
-            selection = [ # Check if feed url contains CVSS property on page, based on feeds
-                'table.outbreak-alert-table tr',
-                'td a[href^=" https://nvd.nist.gov/"]'
-            ]
-            for page in selection:
-                matches = data.select(page)
-                if page[0]: # Get seperate value from table using filter
-                    for row in matches:
-                        columns = row.find_all("td")
-                        if len(columns) >= 3 and "CVSS Rating" in columns[1].text:
-                            tableScore = columns[2].text.strip()
-    except requests.exceptions.RequestException:
-        matches = False
-    try: # Return dynamic values
-        return matches, tableScore
-    except NameError:
-        return matches
+    """The CVSS scores on an advisory page, as the page writes them; [] when it has none.
+
+    Raises requests.exceptions.RequestException when the page cannot be fetched:
+    "the page has no score" and "the page could not be read" are different answers.
+    """
+    with requests.Session() as session:
+        response = session.get(link, headers={'User-Agent': 'MatterBot RSS Automation 1.0'}, timeout=(10, 30))
+        response.raise_for_status()
+        data = bs4.BeautifulSoup(response.content, "html.parser")
+    scores = []
+    for row in data.select('table.outbreak-alert-table tr'):
+        columns = row.find_all("td")
+        if len(columns) >= 3 and "CVSS Rating" in columns[1].text:
+            scores.append(columns[2].text.strip())
+    scores += [anchor.text.strip() for anchor in data.select('td a[href^=" https://nvd.nist.gov/"]')]
+    return scores
+
+def highestScore(scores):
+    """The highest of `scores` that reads as a CVSS score (0-10), or None when none does."""
+    parsed = []
+    for score in scores:
+        try:
+            value = float(score)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= value <= 10:
+            parsed.append(value)
+    return max(parsed, default=None)
+
+def pageScores(links):
+    """{link: (highest score or None, why the page could not be read or None)}."""
+    def look(link):
+        try:
+            return highestScore(checkPage(link)), None
+        except requests.exceptions.RequestException as e:
+            return None, f'CVSS page not fetched, entry held back: {e}'
+
+    if not links:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(len(links), PAGE_WORKERS)) as pool:
+        return dict(zip(links, pool.map(look, links)))
 
 def query(settings=None):
     if settings:
@@ -71,54 +92,40 @@ def query(settings=None):
             pass
     items = []
     errors = []
+    threshold = importScore() if settings.FILTER else None
+    post_unscored = getattr(settings, 'POST_UNSCORED', True)
+    stripchars = '`\\[\\]\'\"'
+    regex = re.compile('[%s]' % stripchars)
     for URL in settings.URLS:
         try:
             feed = feedutils.parse(str(URL), agent='MatterBot RSS Automation 1.0')
-            count = 0
-            stripchars = '`\\[\\]\'\"'
-            regex = re.compile('[%s]' % stripchars)
-            while count < settings.ENTRIES:
-                try:
-                    title = feed.entries[count].title
-                    link = feed.entries[count].link
-                    content = None
-                    if settings.FILTER:
-                        THRESHOLD = importScore()
-                        matches = checkPage(link)
-                        filtered = False
-                        if not matches:
-                            cvss = False
-                            filtered = True
-                        else:
-                            if isinstance(matches, tuple): # Filter for return values from checkPage()
-                                cvss = matches[1]
-                                if float(cvss) >= THRESHOLD:
-                                    filtered = True
-                            else:
-                                for score in matches:
-                                    if float(score.text.strip()) >= THRESHOLD: # Check if CVSS score meets threshold
-                                        cvss = float(score.text.strip())
-                                        filtered = True
-                        if filtered:
-                            content = settings.NAME + ': [' + title
-                            if cvss:
-                                content += f' - CVSS: `{cvss}`'
-                            content += '](' + link + ')'
-                    else:
-                        content = settings.NAME + ': [' + title + '](' + link + ')'
-                    if content is None: # Entry did not pass the filter: skip it. Never fall through -- content
-                        count+=1        # still holds the *previous* entry, which would be posted a second time.
+            entries = feed.entries[:settings.ENTRIES]
+            scores = pageScores([entry.link for entry in entries]) if settings.FILTER else {}
+            for entry in entries:
+                title = entry.title
+                link = entry.link
+                content = settings.NAME + ': [' + title
+                if settings.FILTER:
+                    score, failure = scores[link]
+                    if failure:
+                        # Not posted and not dropped: the entry is judged again on the next run.
+                        errors.append((link, failure))
                         continue
-                    if len(feed.entries[count].description):
-                        description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
-                        if len(description)>400:
-                            description = description[:396]+' ...'
-                        content += '\n>'+description+'\n'
-                    for channel in settings.CHANNELS:
-                        items.append([channel, content])
-                    count+=1
-                except IndexError:
-                    break # No more items
+                    if score is None:
+                        if not post_unscored:
+                            continue
+                    elif score < threshold:
+                        continue
+                    else:
+                        content += f' - CVSS: `{score}`'
+                content += '](' + link + ')'
+                if len(entry.description):
+                    description = regex.sub('',bs4.BeautifulSoup(entry.description,'lxml').get_text("\n")).strip().replace('\n','. ')
+                    if len(description)>400:
+                        description = description[:396]+' ...'
+                    content += '\n>'+description+'\n'
+                for channel in settings.CHANNELS:
+                    items.append([channel, content])
         except Exception as e:
             errors.append((URL, str(e)))
             continue
