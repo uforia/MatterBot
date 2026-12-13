@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "SilentPush Threat Intelligence"
-URL = "https://www.silentpush.com/category/blog/feed/"
+URL = "https://www.silentpush.com/blog/feed/"
 CHANNELS = (
     "newsfeed",
 )
