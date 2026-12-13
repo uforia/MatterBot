@@ -213,6 +213,24 @@ message attachment). `AI.cards: False` posts plain text, as before.
 | everything after them: the reasoning, **Go deeper**, the hunt offer, the `Queried` and `Incomplete` lines | the card |
 | the worst verdict in the answer | the colour of the card's border: `MALICIOUS` red, `SUSPICIOUS` amber, `BENIGN` and `NO KNOWN BAD` green, `INCONCLUSIVE` Mattermost's default |
 
+An answer with a list of evidence is laid out in the card, a heading for each
+part, so it does not read as one block of text:
+
+| Heading | What is under it |
+| :- | :- |
+| the name a bullet opens with (`AbuseIPDB`, `Shodan`) | that bullet |
+| **Evidence** | the bullets, when they do not all open with a name |
+| **Summary** | prose before the evidence |
+| **What to do next** | prose after the evidence |
+| **Go deeper**, **Hunt query** | the follow-up lookups and the offer of a hunt query |
+| **Sources queried** | the sources that answered as one list, and the ones that did not with what happened |
+| **Incomplete** | the sources a verdict had to do without |
+
+Nothing of the answer is left out or reworded; only the `Queried` line is
+tidied. The layout is made by the bot from the text the model wrote, so the
+prompt and the verdicts are the same with and without it. An answer without a
+list keeps its text as the card's text.
+
 - The verdict stays in the message because Mattermost does not search
   attachments: an answer is found by its indicator and its label, not by a word
   from the reasoning.
@@ -221,7 +239,9 @@ message attachment). `AI.cards: False` posts plain text, as before.
   characters, because a long text is split over several posts and a card is not.
 - The thread is the analyst's memory. When it reads a thread it puts the message
   and the card of each of its answers back together, so a follow-up question
-  sees the same text as before.
+  sees the same text as before. For a card that is laid out, the text as the
+  model wrote it is kept with the post (`ai_card_text` in its props) and read
+  from there.
 - The raw evidence posts of `full` mode are not cards.
 
 ## Getting the same answer twice
