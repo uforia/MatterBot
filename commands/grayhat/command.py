@@ -36,6 +36,10 @@ settings = SimpleNamespace(**_settings_dict)
 def process(command, channel, username, params, files, conn,):
     if not params:
         return {'messages': [{'text': "No parameters provided."}]}
+    # The placeholder from defaults.py is not a key: say so and send nothing.
+    key = settings.APIURL['grayhat'].get('key')
+    if not key or str(key).startswith('<'):
+        return {'messages': [{'text': 'GrayHatWarfare is not configured. Set `key` in `settings.py` (https://grayhatwarfare.com/).'}]}
 
     param = params[0:]
 
