@@ -78,6 +78,14 @@ Modules:
   #  file: "scorer.py"
   #  threshold: 0.5
   #  timeout: 5        # Optional: seconds one call may take.
+  # Optional: say in a channel when a feed module keeps failing (see
+  # docs/FEEDS.md, "Failing feeds"). A module is named once, after it has
+  # failed `after` cycles in a row, and once more when it works again. The bot
+  # has to be in the channel. Leave the block out and failures are only in the
+  # log, as they always were.
+  #alerts:
+  #  channel: "matterbot-admin"
+  #  after: 6          # Optional: cycles in a row. With timer: 600 that is an hour.
 
 # Optional conversational AI analyst. Leave `enabled: False` (or delete this whole
 # block) and MatterBot behaves exactly as it always has: the @ai bind is never
