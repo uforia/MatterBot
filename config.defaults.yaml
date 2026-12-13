@@ -58,6 +58,10 @@ Modules:
   commanddir: "commands"
   feedmap: "feedmap.json"
   window: 20
+  # What to do with a feed entry that was posted and whose title or description
+  # has changed since (see docs/FEEDS.md, "Edited entries"): "repost" posts it
+  # again, as matterfeed always has; "ignore" does not.
+  edited_posts: "repost"
   timer: 600
   timeout: 60
   threads: 8

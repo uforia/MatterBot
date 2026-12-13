@@ -286,6 +286,27 @@ It makes about 240 requests to third parties, so it is not part of the test
 run. It reads `defaults.py` as text: no module is run, and a `settings.py` of
 your own is not looked at.
 
+## Edited entries
+
+`matterfeed` knows a post by its text. A feed entry whose title or description
+changes after it was posted is therefore a new post, and is posted again. For
+an advisory that is revised that is what you want; for a blog that fixes a
+typo it is noise. The choice is yours, in `config.yaml`:
+
+```yaml
+Modules:
+  edited_posts: "ignore"    # default: "repost"
+```
+
+With `ignore`, an entry that was posted to a channel is not posted there again
+while its link stays the same. It applies to the modules that use
+`feedutils.rss_query()`; the others say nothing about which entry a post is,
+and keep being known by their text.
+
+The links are recorded under either setting, so turning `ignore` on later
+does not make everything in a feed count as new. Two entries of one feed that
+share a link count as one under `ignore`.
+
 ## Relevance scorer
 
 A channel that subscribes to a feed module gets everything the module emits.

@@ -79,6 +79,12 @@ def post_key(post):
     return _KEY_PREFIX + hashlib.sha256(canonical.encode('utf-8', 'surrogatepass')).hexdigest()
 
 
+def identity_key(channel, identity):
+    """Key for "the entry `identity` (its link) was posted to `channel`", whatever its text was."""
+    canonical = json.dumps(['identity', str(channel), str(identity)], separators=(',', ':'), ensure_ascii=False)
+    return _KEY_PREFIX + hashlib.sha256(canonical.encode('utf-8', 'surrogatepass')).hexdigest()
+
+
 def _dbm_files(path):
     return [path + suffix for suffix in _DBM_SUFFIXES if os.path.exists(path + suffix)]
 
@@ -154,22 +160,47 @@ class PostHistory:
 
     # -- per-post --------------------------------------------------------------
 
-    def seen(self, post, refresh=True):
+    def seen(self, post, refresh=True, identity=None, by_identity=False):
         """Was this post recorded? With `refresh`, also keep it alive: an item
-        its feed keeps serving must never expire and be re-announced."""
-        key = post_key(post)
-        recorded = self._db.get(key)
-        if recorded is None:
+        its feed keeps serving must never expire and be re-announced.
+
+        `identity` is what the entry is known by apart from its text (its
+        link). With `by_identity`, a post whose entry was posted before counts
+        as seen although its text has changed. Without it the text decides, as
+        it always did; the identity is still kept alive, and noted for a post
+        recorded before identities existed, so that the setting can be turned
+        on later without everything in the feed counting as new.
+        """
+        keys = [post_key(post)]
+        if identity:
+            keys.append(identity_key(post[0], identity))
+        recorded = [self._db.get(key) for key in keys]
+        by_text = recorded[0] is not None
+        result = by_text or (by_identity and identity is not None and recorded[-1] is not None)
+        if not result:
             return False
         now = time.time()
-        if refresh and (now - recorded > _REFRESH_INTERVAL or recorded > now):
-            self._db[key] = now
+        changed = False
+        for key, at in zip(keys, recorded):
+            if at is None:
+                # Seen one way and not the other: note the missing one. Only when
+                # refreshing, which is "this run may write" (not in debug mode).
+                if refresh:
+                    self._db[key] = now
+                    changed = True
+            elif refresh and (now - at > _REFRESH_INTERVAL or at > now):
+                self._db[key] = now
+                changed = True
+        if changed:
             self._flush()
         return True
 
-    def record(self, post):
+    def record(self, post, identity=None):
         """Mark a post as sent. Durable on return, whether or not close() follows."""
-        self._db[post_key(post)] = time.time()
+        now = time.time()
+        self._db[post_key(post)] = now
+        if identity:
+            self._db[identity_key(post[0], identity)] = now
         self._flush()
 
     def complete_first_run(self):
