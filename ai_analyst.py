@@ -61,6 +61,8 @@ PROP_PART = 'ai_part'
 # The text of an answer's card as the model wrote it. The card shows that text
 # laid out in fields, so the text itself is kept here for reading the thread back.
 PROP_CARD_TEXT = 'ai_card_text'
+# The verdict line(s) of an answer whose card holds them too (the post then has no message).
+PROP_CARD_HEAD = 'ai_card_head'
 
 # Characters to peel off a token before classifying it. Analysts write prose:
 # indicators arrive in backticks, in parentheses, at the end of a sentence.
@@ -1177,11 +1179,12 @@ def extract_verdicts(text):
 # --- Answers as cards ----------------------------------------------------------
 #
 # An answer that opens with its verdict line(s) is posted as a card (a Mattermost
-# message attachment): the verdict lines stay the post's message, because
-# Mattermost does not search attachments, and everything after them is the
-# card's text, with a border in the colour of the worst verdict. The thread is
-# the analyst's memory, so reply_text() puts the two back together, character
-# for character, when a thread is read.
+# message attachment) that holds all of it: the verdict as the card's heading,
+# everything after it below, and a border in the colour of the worst verdict.
+# The post itself has no message. The price: Mattermost does not search
+# attachments, so a verdict is not found by searching for it. The thread is the
+# analyst's memory, so the answer as written is kept in the post's props and
+# reply_text() reads it back, character for character.
 
 CARD_COLOURS = {'MALICIOUS': '#D24B4E', 'SUSPICIOUS': '#E8A317',
                 'BENIGN': '#3DB887', 'NO KNOWN BAD': '#3DB887'}
@@ -1305,40 +1308,74 @@ def card_fields(text):
     return fields if evidence else None
 
 
+_CARD_VERDICT_RE = re.compile(r'^\*\*(Verdict for .{1,300}?: (?:%s))\*\*(.*)$' % '|'.join(VERDICT_LABELS), re.S)
+
+
+def _card_heading(lines):
+    """(title, text) for the top of a card: the verdict as its heading, the reason under it.
+
+    One verdict line gives a title. Several (an answer about several indicators)
+    do not fit one title and are the card's first lines, as written.
+    """
+    if len(lines) == 1:
+        match = _CARD_VERDICT_RE.match(lines[0].strip())
+        if match:
+            title = match.group(1).replace('`', '').replace('*', '')
+            reason = match.group(2).strip()
+            for dash in ('--', '\u2014', '\u2013', '-', ':'):
+                if reason.startswith(dash):
+                    reason = reason[len(dash):].strip()
+                    break
+            return title, reason
+    return None, '\n'.join(lines)
+
+
 def answer_card(body):
     """(message, attachments) for an answer; attachments is None when it is no card.
 
     A card needs a first paragraph made of verdict lines only, and something
-    after it. An answer with a list of evidence is laid out in fields (see
-    card_fields()); any other keeps its text as the card's text, and then
-    message + a blank line + the attachment's text is `body` again. For a card
-    with fields, that text is what card_text() returns.
+    after it. The card holds the whole answer and the message is empty: the
+    verdict is the card's heading (see _card_heading()), and what follows is
+    laid out in fields when it has a list of evidence (see card_fields()) and
+    is the card's text otherwise. card_parts() gives the two parts of `body` as
+    written, to keep with the post.
     """
-    head, sep, rest = (body or '').partition(_CARD_SEP)
+    head, rest = card_parts(body)
     lines = [line for line in head.split('\n') if line.strip()]
-    if (not sep or not rest.strip() or not lines or len(head) > CARD_HEAD_MAX
+    if (not rest.strip() or not lines or len(head) > CARD_HEAD_MAX
             or len(rest) > CARD_TEXT_MAX or not all(extract_verdicts(line) for line in lines)):
         return body, None
     labels = [label for _, label in extract_verdicts(body)]
     attachment = {'fallback': ' '.join(head.replace('*', '').replace('`', '').split())}
+    title, text = _card_heading(lines)
+    if title:
+        attachment['title'] = title
     fields = card_fields(rest)
     if fields:
         attachment['fields'] = fields
     else:
-        attachment['text'] = rest
+        text = _CARD_SEP.join(part for part in (text, rest) if part)
+    if text:
+        attachment['text'] = text
     colour = CARD_COLOURS.get(min(labels, key=_CARD_SEVERITY.index))
     if colour:
         attachment['color'] = colour
-    return head, [attachment]
+    return '', [attachment]
 
 
-def card_text(body, message):
-    """The part of `body` that answer_card() put in the card, given the message it returned."""
-    return body[len(message) + len(_CARD_SEP):]
+def card_parts(body):
+    """(the verdict lines, everything after them) of an answer, both as written."""
+    head, _, rest = (body or '').partition(_CARD_SEP)
+    return head, rest
 
 
 def reply_text(message, props):
     """What the analyst wrote in one of its reply posts: the message and its card."""
+    head = (props or {}).get(PROP_CARD_HEAD)
+    if isinstance(head, str):
+        # A card that holds the whole answer: both parts were kept as written.
+        rest = (props or {}).get(PROP_CARD_TEXT)
+        return _CARD_SEP.join([head, rest if isinstance(rest, str) else ''])
     kept = (props or {}).get(PROP_CARD_TEXT)
     if isinstance(kept, str):
         # A card laid out in fields: its text was kept as written.
@@ -2547,7 +2584,7 @@ class AIAnalyst(object):
         if attachments:
             props['attachments'] = attachments
             if card is not None:
-                props[PROP_CARD_TEXT] = card
+                props[PROP_CARD_HEAD], props[PROP_CARD_TEXT] = card
         await self.post(ctx['chanid'], text, ctx['rootid'], props)
 
     async def _post_answer(self, ctx, text, sources, evidence, state, calls_this_turn):
@@ -2587,11 +2624,10 @@ class AIAnalyst(object):
             body = (f'{body}\n\n_Incomplete: {missing}. This read rests on fewer sources '
                     f'than usual._')
         message, attachments = answer_card(body) if self.cards else (body, None)
-        # A card laid out in fields no longer holds the answer's text as written,
-        # and the thread is read back from the posts: keep that text with the post.
-        laid_out = bool(attachments) and 'fields' in attachments[0]
+        # A card does not hold the answer's text as written, and the thread is
+        # read back from the posts: keep that text with the post.
         await self._post_text(ctx, message, calls_this_turn, attachments,
-                              card=card_text(body, message) if laid_out else None)
+                              card=card_parts(body) if attachments else None)
         if state.mode != 'full':
             return
         for name, query, result in evidence:

@@ -205,12 +205,14 @@ indicator can be compared.
 ### Answers as cards
 
 An answer that opens with its verdict line is posted as a card (a Mattermost
-message attachment). `AI.cards: False` posts plain text, as before.
+message attachment) that holds all of it; the post has no message of its own.
+`AI.cards: False` posts plain text, as before.
 
 | Part of the answer | Where it is |
 | :- | :- |
-| the verdict line or lines at the top | the post's message |
-| everything after them: the reasoning, **Go deeper**, the hunt offer, the `Queried` and `Incomplete` lines | the card |
+| the verdict (`Verdict for 192.0.2.1: SUSPICIOUS`) | the card's heading |
+| the reason on the verdict line | the first text of the card, under the heading |
+| everything after them: the reasoning, **Go deeper**, the hunt offer, the `Queried` and `Incomplete` lines | the rest of the card |
 | the worst verdict in the answer | the colour of the card's border: `MALICIOUS` red, `SUSPICIOUS` amber, `BENIGN` and `NO KNOWN BAD` green, `INCONCLUSIVE` Mattermost's default |
 
 An answer with a list of evidence is laid out in the card, a heading for each
@@ -229,19 +231,23 @@ part, so it does not read as one block of text:
 Nothing of the answer is left out or reworded; only the `Queried` line is
 tidied. The layout is made by the bot from the text the model wrote, so the
 prompt and the verdicts are the same with and without it. An answer without a
-list keeps its text as the card's text.
+list keeps its text as the card's text. An answer about several indicators has
+a verdict line for each; those do not fit one heading and are the first lines
+of the card.
 
-- The verdict stays in the message because Mattermost does not search
-  attachments: an answer is found by its indicator and its label, not by a word
-  from the reasoning.
+- **Mattermost does not search attachments.** With the verdict in the card, an
+  answer is no longer found by searching for its indicator or its label. The
+  question that was asked is still found, and the answer is in its thread.
+- A notification shows the card's fallback text: the verdict line without its
+  markup.
 - An answer without a verdict line (a refusal, a question back, a hunt query)
   is plain text. So is one whose text after the verdict is longer than 8,000
   characters, because a long text is split over several posts and a card is not.
-- The thread is the analyst's memory. When it reads a thread it puts the message
-  and the card of each of its answers back together, so a follow-up question
-  sees the same text as before. For a card that is laid out, the text as the
-  model wrote it is kept with the post (`ai_card_text` in its props) and read
-  from there.
+- The thread is the analyst's memory. The answer as the model wrote it is kept
+  with the post (`ai_card_head` and `ai_card_text` in its props) and read from
+  there, so a follow-up question sees the same text as before. A card posted
+  before this change, with the verdict as the post's message, is still read
+  back.
 - The raw evidence posts of `full` mode are not cards.
 
 ## Getting the same answer twice
