@@ -34,6 +34,9 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
+_BUILD_FAILED = 'Building the Unprotect.it cache failed; see the bot log for details.'
+
+
 def buildcache(messages):
     try:
         cache = {}
@@ -42,6 +45,10 @@ def buildcache(messages):
         }
         page = 1
         with requests.get(settings.APIURL['unprotectit']['url'], headers=headers, timeout=(10, 30)) as cat_response:
+            if cat_response.status_code != 200:
+                log.error(f"unprotectit cache-build error: {settings.APIURL['unprotectit']['url']} "
+                          f"answered HTTP {cat_response.status_code}")
+                return _BUILD_FAILED
             cat_json_response = cat_response.json()
             for category in cat_json_response:
                 cache[category] = {}
@@ -82,9 +89,11 @@ def buildcache(messages):
                     message += '| '+category.replace('_',' ').title()+' | '+str(len(cache[category]))+' |\n'
                 message += '\n'
                 return message
+        log.error("unprotectit cache-build error: the API listed no entries")
+        return _BUILD_FAILED
     except Exception:
         log.exception("unprotectit cache-build error")
-        return 'Building the Unprotect.it cache failed; see the bot log for details.'
+        return _BUILD_FAILED
 
 def process(command, channel, username, params, files, conn):
     if len(params):
@@ -93,10 +102,14 @@ def process(command, channel, username, params, files, conn):
         regex = re.compile('[%s]' % stripchars)
         if not os.path.isfile(settings.CACHE) or params[0] == 'rebuildcache':
             messages.append({'text': buildcache(messages)})
-        with open(settings.CACHE, mode='r') as f:
-            data = f.read()
-            cache = json.loads(data)
+            # Nothing to search: the build failed and there is no cache from
+            # before, or a rebuild is all that was asked for.
+            if not os.path.isfile(settings.CACHE) or params == ['rebuildcache']:
+                return {'messages': messages}
         try:
+            with open(settings.CACHE, mode='r') as f:
+                data = f.read()
+                cache = json.loads(data)
             # Check if the local cache already exists. If so, skip the cache building
             # perform the search query. Otherwise, build the cache first and then do
             # the search.
