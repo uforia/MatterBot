@@ -15,6 +15,13 @@
 import re
 import requests
 import urllib.parse
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 
 
 
@@ -79,7 +86,9 @@ def query(settings=None):
                         fullpost = (' '.join((group, title, description))).lower()
                         matches = keywordregex.search(fullpost)
                         if matches:
-                            notification = f"@all Keyword `{keyword}` was found in a {content}"
+                            # Said with feedutils.mention(): the main loop does not post text
+                            # that starts with a plain `@`, so this alert never arrived.
+                            notification = f"{feedutils.mention('all')} Keyword `{keyword}` was found in a {content}"
                             if upload:
                                 items.append([keywordchannel, notification, {'uploads': [upload]}])
                             else:
