@@ -34,13 +34,45 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+class _Refused(Exception):
+    """GreyNoise answered with a status no lookup can use; the text is for the channel."""
+
+
+def _get(endpoint, headers, querytype):
+    """The answer to one lookup. 200 and 404 are answers; anything else is said in the channel.
+
+    A status the branches did not expect used to add no message at all: the v2
+    addresses answer 410 since GreyNoise retired them, and the user saw nothing.
+    """
+    response = requests.get(endpoint, headers=headers, timeout=(10, 30), allow_redirects=False)
+    status = response.status_code
+    if status in (200, 404):
+        return response
+    try:
+        said = response.json().get('message')
+    except Exception:
+        said = None
+    said = re.sub(r'[`\r\n|]', ' ', said).strip()[:200] if isinstance(said, str) else ''
+    if status in (401, 403):
+        text = f"GreyNoise refused the `{querytype}` lookup for this API key (HTTP {status})"
+    elif status == 410:
+        text = f"GreyNoise has retired the address the `{querytype}` lookup uses (HTTP 410)"
+    elif status == 429:
+        text = "GreyNoise is rate-limiting this API key (HTTP 429)"
+    else:
+        text = f"GreyNoise did not answer the `{querytype}` lookup (HTTP {status})"
+    raise _Refused(text + (f": `{said}`" if said else '.'))
+
+
 @cmdutils.ai_accepts(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(settings.APIURL['greynoise']['key']):
-        apikey = random.choice(settings.APIURL['greynoise']['key'])
-    else:
-        return
+    keys = settings.APIURL['greynoise']['key']
+    keys = [keys] if isinstance(keys, str) else list(keys or [])
+    keys = [key for key in keys if key and not str(key).startswith('<')]
+    if not keys:
+        return {'messages': [{'text': 'GreyNoise is not configured. Set `key` in `settings.py` (a free account at https://viz.greynoise.io/ is enough).'}]}
+    apikey = random.choice(keys)
     # Methods to query the current API account info (credits etc.)
     querytypes = {
         'community':    '/v3/community/',
@@ -68,18 +100,17 @@ def process(command, channel, username, params, files, conn):
             }
             if querytype == 'ping':
                 APIENDPOINT += querytypes[querytype]
-                with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+                with _get(APIENDPOINT, headers, querytype) as response:
                     json_response = response.json()
-                    if 'message' in json_response:
-                        if json_response['message'] == 'pong':
-                            expiration = json_response['expiration']
-                            offering = json_response['offering']
-                            message =  '\n| **GreyNoise** | `Account Information` |'
-                            message += '\n| :- | :- |'
-                            message += '\n| **Offering** | `%s` |' % (offering,)
-                            message += '\n| **Expiration** | `%s` |' % (expiration,)
-                            message += '\n\n'
-                            messages.append({'text': message})
+                    if isinstance(json_response, dict) and json_response.get('message') == 'pong':
+                        # The answer names the offering and the plan; it had an expiration date once.
+                        message =  '\n| **GreyNoise** | `Account Information` |'
+                        message += '\n| :- | :- |'
+                        for field, label in (('offering', 'Offering'), ('plan', 'Plan'), ('expiration', 'Expiration')):
+                            if json_response.get(field):
+                                message += '\n| **%s** | `%s` |' % (label, regex.sub('', str(json_response[field])))
+                        message += '\n\n'
+                        messages.append({'text': message})
             else:
                 if len(params)>1:
                     query = params[1:]
@@ -93,7 +124,7 @@ def process(command, channel, username, params, files, conn):
                     if querytype == 'community':
                         query = query[0].strip()
                         APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+                        with _get(APIENDPOINT, headers, querytype) as response:
                             json_response = response.json()
                             if response.status_code in (200,404):
                                 message =  '\n| **GreyNoise** Lookup Type | `%s` |' % (querytype)
@@ -112,7 +143,7 @@ def process(command, channel, username, params, files, conn):
                     if querytype == 'ipcontext':
                         query = query[0].strip()
                         APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+                        with _get(APIENDPOINT, headers, querytype) as response:
                             json_response = response.json()
                             if response.status_code == 200:
                                 message =  '\n| **GreyNoise** Lookup Type | `%s` |' % (querytype)
@@ -216,7 +247,7 @@ def process(command, channel, username, params, files, conn):
                     if querytype == 'ipquick':
                         query = query[0].strip()
                         APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+                        with _get(APIENDPOINT, headers, querytype) as response:
                             json_response = response.json()
                             if response.status_code == 200:
                                 codemap = {
@@ -254,7 +285,7 @@ def process(command, channel, username, params, files, conn):
                     if querytype == 'riot':
                         query = query[0].strip()
                         APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+                        with _get(APIENDPOINT, headers, querytype) as response:
                             json_response = response.json()
                             if response.status_code in (200,404):
                                 message =  '\n| **GreyNoise** Lookup Type | `%s` |' % (querytype)
@@ -331,7 +362,7 @@ def process(command, channel, username, params, files, conn):
                                 APIENDPOINT += urllib.parse.quote('%s' % (filterdict[field],))
                                 APIENDPOINT += '&'
                             APIENDPOINT = APIENDPOINT.strip('&')
-                            with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+                            with _get(APIENDPOINT, headers, querytype) as response:
                                 json_response = response.json()
                                 if 'message' in json_response:
                                     if json_response['message'] == 'Forbidden':
@@ -342,10 +373,13 @@ def process(command, channel, username, params, files, conn):
                                     # complete it without a working API key. Don't leak the response
                                     # body to stdout/log; tell the user instead.
                                     messages.append({'text': 'GreyNoise timeline rendering is not yet implemented in this module.'})
+                    if querytype in ('gnql', 'gnqlstats'):
+                        # Listed in the help since the start; no code ever ran for them.
+                        messages.append({'text': f"GreyNoise `{querytype}` lookups are not implemented in this module."})
                     if querytype == 'similarity':
                         query = query[0].strip()
                         APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+                        with _get(APIENDPOINT, headers, querytype) as response:
                             json_response = response.json()
                             if 'message' in json_response:
                                 if json_response['message'] == 'Forbidden':
@@ -354,6 +388,8 @@ def process(command, channel, username, params, files, conn):
                                 # Similarity rendering is unimplemented — same placeholder shape
                                 # as the timeline branch above. Do not print() the response body.
                                 messages.append({'text': 'GreyNoise similarity rendering is not yet implemented in this module.'})
+    except _Refused as refusal:
+        messages.append({'text': str(refusal)})
     except Exception:
         log.exception("greynoise module error")
         messages.append({'text': 'The GreyNoise lookup failed; see the bot log for details.'})
