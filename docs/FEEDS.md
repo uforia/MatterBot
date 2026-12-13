@@ -45,7 +45,7 @@ The currently supported sources are listed below:
 | CERT République Française                                                                        | RSS            | No               | No                |
 | CERT Rzeczpospolita Polska                                                                       | RSS            | No               | No                |
 | CERT Slovenská republika                                                                         | RSS            | No               | No                |
-| CERT Türkiye Cumhuriyeti (USOM)                                                                  | RSS            | No               | No                |
+| CERT Türkiye Cumhuriyeti (USOM)                                                                  | JSON           | No               | No                |
 | CERT VDE Industrial Advisories                                                                   | RSS            | No               | No                |
 | CERT Репу̀блика Бълга̀рия (BG)                                                                     | RSS            | No               | No                |
 | CERT Україна (UA)                                                                                | RSS            | No               | No                |
