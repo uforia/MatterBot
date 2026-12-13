@@ -3,9 +3,14 @@
 BINDS = ['@censys']
 CHANS = ['debug']
 APIURL = {
-    'censys':   {'url': 'https://search.censys.io/api/v2',
-                 'key': '<your-api-key-here>',
-                 'secret': '<your-api-secret-here>'},
+    # The Censys Platform API. `token` is a personal access token from
+    # https://accounts.censys.io/settings/personal-access-tokens. `organization`
+    # is the organization ID of a Starter or paid account; a Free account has
+    # none and leaves it empty. (The Legacy Search API with its API ID and
+    # secret was switched off on 30 September 2026.)
+    'censys':   {'url': 'https://api.platform.censys.io/v3',
+                 'token': '<your-personal-access-token-here>',
+                 'organization': ''},
 }
 CONTENTTYPE = 'application/json'
 HELP = {
@@ -21,14 +26,14 @@ HELP = {
     },
     'cert': {
         'args': '<sha256 fingerprint>',
-        'desc': 'Do a Censys certificate lookup and return all hosts that are offering the certificate fingerprint.',
+        'desc': 'Do a Censys certificate lookup: the certificate itself, and where it is offered (the second part needs an account that may search).',
     },
     'credits': {
         'args': None,
-        'desc': 'Display your Censys account information.',
+        'desc': 'Display the credits your Censys account has left.',
     },
     'account': {
         'args': None,
-        'desc': 'Display your Censys account information.',
+        'desc': 'Display the credits your Censys account has left.',
     },
 }
