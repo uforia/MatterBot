@@ -12,6 +12,8 @@
 # <channel>: basically the destination channel in Mattermost, e.g. 'Newsfeed', 'Incident', etc.
 # <content>: the content of the message, MD format possible
 
+import re
+import requests
 from argostranslate import package, translate
 try:
     import feedutils
@@ -21,23 +23,32 @@ except ImportError:  # run directly (`python feed.py`): modules/ is not on the p
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import feedutils
 
+# USOM's services moved to siberguvenlik.gov.tr (T.C. Siber Güvenlik Başkanlığı)
+# and its RSS feeds went with the old site: www.usom.gov.tr/rss/tehdit.rss now
+# redirects to the documentation of an API. The security notifications are the
+# API's "incident" list: {"models": [{"title": "TR-26-1744 (...)", "slug": "tr-26-1744", ...}]},
+# newest first.
+_SLUG_RX = re.compile(r'[a-z0-9][a-z0-9-]{0,80}')
+
+
+def _title(text):
+    """A notification's title as the text of a Markdown link."""
+    return re.sub(r'\s+', ' ', str(text)).replace('[', '(').replace(']', ')').strip()
+
+
 def query(settings=None):
-    if settings:
-        try:
-            from types import SimpleNamespace
-            settings = SimpleNamespace(**settings)
-        except:
-            pass
-    else:
-        import defaults as settings
-        try:
-            import settings as _override
-            settings.__dict__.update({k: v for k, v in vars(_override).items() if not k.startswith('__')})
-        except ImportError:
-            pass
+    settings = feedutils.load_settings(settings)
     items = []
-    # for URL in settings.URLS:
-    feed = feedutils.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
+    with requests.get(settings.URL, headers={'User-Agent': 'MatterBot RSS Automation 1.0', 'Accept': 'application/json'},
+                      timeout=(10, 30)) as response:
+        if response.status_code != 200:
+            raise feedutils.FeedFetchError(f'HTTP {response.status_code}')
+        try:
+            models = response.json().get('models')
+        except (ValueError, AttributeError):
+            models = None
+    if not isinstance(models, list):
+        raise feedutils.FeedFetchError('response is not the list of notifications')
     from_lan = "tr"
     to_lan = "en"
     if settings.TRANSLATION:
@@ -49,19 +60,18 @@ def query(settings=None):
             package.update_package_index()
             packageSelection = next(filter(lambda x: x.from_code == from_lan and x.to_code == to_lan, package.get_available_packages()))
             package.install_from_path(packageSelection.download())
-    count = 0
-    while count < settings.ENTRIES:
-        try:
-            title = feed.entries[count].title
-            if settings.TRANSLATION:
-                title = translate.translate(title, from_lan, to_lan)
-            link = feed.entries[count].link
-            content = settings.NAME + ': [' + title + '](' + link + ')'
-            for channel in settings.CHANNELS:
-                items.append([channel, content])
-            count+=1
-        except IndexError:
-            return items # No more items
+    for model in models[:settings.ENTRIES]:
+        if not isinstance(model, dict):
+            continue
+        slug, title = str(model.get('slug') or ''), model.get('title')
+        # The slug becomes part of a link: only what a slug is made of.
+        if not title or not _SLUG_RX.fullmatch(slug):
+            continue
+        if settings.TRANSLATION:
+            title = translate.translate(str(title), from_lan, to_lan)
+        content = settings.NAME + ': [' + _title(title) + '](' + settings.DETAILURL + slug + ')'
+        for channel in settings.CHANNELS:
+            items.append([channel, content])
     return items
 
 if __name__ == "__main__":
