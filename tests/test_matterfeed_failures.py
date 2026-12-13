@@ -281,6 +281,20 @@ class CollectResultTests(MatterfeedTestCase):
         self.assertIs(False, self.manager.collectResult("mod", FakeFuture(raises=RuntimeError("boom"))))
 
 
+class SummaryTests(MatterfeedTestCase):
+    def test_a_clean_run_names_no_modules(self):
+        self.assertEqual(
+            "Finished : 3/3 modules ran successfully, sleeping 60 seconds ...",
+            matterfeed.run_summary(3, [], 60),
+        )
+
+    def test_failed_modules_are_named(self):
+        self.assertEqual(
+            "Finished : 14/16 modules ran successfully, failed: certeu, fortinet, sleeping 60 seconds ...",
+            matterfeed.run_summary(14, ["fortinet", "certeu"], 60),
+        )
+
+
 class FailureNoticeTests(unittest.TestCase):
     def setUp(self):
         self.streaks, self.alerted = {}, set()
@@ -371,20 +385,6 @@ class ReportFailuresTests(MatterfeedTestCase):
         self.manager.createPost = refuse
         self.manager.reportFailures([], ["a"])
         self.assertEqual(["Alerts   : could not report failing modules: ConnectionError: down"], self.logged(logging.ERROR))
-
-
-class SummaryTests(MatterfeedTestCase):
-    def test_a_clean_run_names_no_modules(self):
-        self.assertEqual(
-            "Finished : 3/3 modules ran successfully, sleeping 60 seconds ...",
-            matterfeed.run_summary(3, [], 60),
-        )
-
-    def test_failed_modules_are_named(self):
-        self.assertEqual(
-            "Finished : 14/16 modules ran successfully, failed: certeu, fortinet, sleeping 60 seconds ...",
-            matterfeed.run_summary(14, ["fortinet", "certeu"], 60),
-        )
 
 
 if __name__ == "__main__":

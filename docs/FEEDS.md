@@ -225,32 +225,6 @@ The currently supported sources are listed below:
 New Matterfeed modules can be created. A boilerplate example can be found in the `modules` directory.
 Every module is categorized in one or more topic(s). Users can subscribe or unsubscribe to specific newsfeeds or to a whole topic.
 
-## Failing feeds
-
-A module that fails says so in the log, and the line that closes a cycle names
-it. To hear about it without reading the log, name a channel in `config.yaml`:
-
-```yaml
-Modules:
-  alerts:
-    channel: "matterbot-admin"
-    after: 6          # optional: cycles in a row; with timer: 600 that is an hour
-```
-
-A module is named once, when it has failed `after` cycles in a row, and once
-more when it works again:
-
-```
-Feed modules that failed 6 cycles in a row: `netscaler`, `validin`. The matterfeed log says why.
-Feed modules that work again: `certeu`.
-```
-
-The bot has to be in the channel. The counts are kept in memory: after a
-restart a module is counted from zero. Without the block nothing is posted.
-
-A feed that answers but has stopped publishing is not a failure here; that is
-what `feed_health.py` finds.
-
 ## Relevance scorer
 
 A channel that subscribes to a feed module gets everything the module emits.
@@ -320,3 +294,28 @@ would not send the feed itself to.
 Not in the hook: holding a post back for a digest instead of dropping it, and
 recognising the same advisory from two sources.
 
+## Failing feeds
+
+A module that fails says so in the log, and the line that closes a cycle names
+it. To hear about it without reading the log, name a channel in `config.yaml`:
+
+```yaml
+Modules:
+  alerts:
+    channel: "matterbot-admin"
+    after: 6          # optional: cycles in a row; with timer: 600 that is an hour
+```
+
+A module is named once, when it has failed `after` cycles in a row, and once
+more when it works again:
+
+```
+Feed modules that failed 6 cycles in a row: `netscaler`, `validin`. The matterfeed log says why.
+Feed modules that work again: `certeu`.
+```
+
+The bot has to be in the channel. The counts are kept in memory: after a
+restart a module is counted from zero. Without the block nothing is posted.
+
+A feed that answers but has stopped publishing is not a failure here; that is
+what `feed_health.py` finds.

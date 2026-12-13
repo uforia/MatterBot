@@ -611,6 +611,14 @@ class MattermostManager(object):
                     self.log.info(f"Unloaded : {module_name} ({spec.name}) module ...")
 
 
+def run_summary(success, failures, timer):
+    """The line that closes a cycle. Names the modules that failed, so a feed
+    that has gone dark is visible without reading back through the whole log."""
+    total = success + len(failures)
+    named = f", failed: {', '.join(sorted(failures))}" if failures else ""
+    return f"Finished : {success}/{total} modules ran successfully{named}, sleeping {timer} seconds ..."
+
+
 DEFAULT_ALERT_AFTER = 6
 
 
@@ -646,14 +654,6 @@ def failure_notice(streaks, alerted, succeeded, failed, after=DEFAULT_ALERT_AFTE
         names = ', '.join(f'`{name}`' for name in sorted(recovered))
         lines.append(f"Feed modules that work again: {names}.")
     return '\n'.join(lines)
-
-
-def run_summary(success, failures, timer):
-    """The line that closes a cycle. Names the modules that failed, so a feed
-    that has gone dark is visible without reading back through the whole log."""
-    total = success + len(failures)
-    named = f", failed: {', '.join(sorted(failures))}" if failures else ""
-    return f"Finished : {success}/{total} modules ran successfully{named}, sleeping {timer} seconds ..."
 
 
 def main(log):
