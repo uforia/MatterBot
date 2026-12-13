@@ -45,6 +45,12 @@ def process(command, channel, username, params, files, conn):
         'User-Agent': 'MatterBot integration for ENISA EUVD v1.0',
     }
     querytypes = ('cve', 'search')
+    # The placeholders from defaults.py are not an instance or an account: the
+    # request went to the host `<your-OpenCVE-instance>`.
+    unset = [name for name in ('url', 'username', 'password')
+             if not settings.APIURL['opencve'].get(name) or '<' in str(settings.APIURL['opencve'][name])]
+    if unset:
+        return {'messages': [{'text': 'OpenCVE is not configured. Set `%s` in `settings.py`.' % '`, `'.join(unset)}]}
     try:
         if len(params) == 0:
             messages.append({'text': 'OpenCVE: you need to specify one of `%s`!' % ('`, `'.join(querytypes),)})

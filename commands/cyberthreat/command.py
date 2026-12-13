@@ -59,6 +59,10 @@ log = logging.getLogger('MatterBot')
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
+    # The placeholder from defaults.py is not a key: say so and send nothing.
+    key = settings.APIURL['cyberthreat'].get('apikey')
+    if not key or str(key).startswith('<'):
+        return {'messages': [{'text': 'cyberthreat.nl is not configured. Set `apikey` in `settings.py` (https://cyberthreat.nl/).'}]}
     filters = '&'.join(settings.APIURL['cyberthreat']['filters'])
 
 

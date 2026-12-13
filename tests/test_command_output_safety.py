@@ -317,6 +317,10 @@ def _set_keys(settings):
                 # A module that picks one of several keys (leakix) keeps them in a list.
                 d[k] = [SENTINEL]
                 count += 1
+            elif isinstance(v, str) and re.search(r'<[^<>]+>', v):
+                # Any other placeholder from defaults.py (an instance's host, a user
+                # name) is filled in, so a module that checks for one makes its request.
+                d[k] = re.sub(r'<[^<>]+>', 'probe.example', v)
     for name, value in list(vars(settings).items()):
         if isinstance(value, dict):
             walk(value)
