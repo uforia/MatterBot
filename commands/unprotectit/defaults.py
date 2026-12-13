@@ -3,7 +3,9 @@
 BINDS = ['@upi', '@ttp']
 CHANS = ['debug']
 APIURL = {
-    'unprotectit':   {'url': 'https://unprotect.it/api'},
+    'unprotectit':   {'url': 'https://unprotect.it/api', # The site: only used for the links to its technique pages.
+                      # The project's data, as one archive of its public repository. The cache is built from it.
+                      'archive': 'https://codeload.github.com/Unprotect-Project/ContributeV2/tar.gz/refs/heads/main'},
     'attackmatrix':  {'url': 'http://149.210.137.179:8008/api/explore'},
 }
 CONTENTTYPE = 'application/json'
@@ -74,12 +76,12 @@ YAML 	yaml, yml
 HELP = {
     'DEFAULT': {
         'args': None,
-        'desc': 'Search unprotect.it for information and return any matching techniques, code snippets and YARA rules available. '
-                'On its first run, the module will build a cache of the unprotect.it website, so the very first query will be '
-                'slow.',
+        'desc': 'Search the Unprotect project (unprotect.it) and return any matching techniques, code snippets and detection rules '
+                '(YARA, CAPA, Sigma). On its first run, the module builds a cache from the project\'s public repository, so the '
+                'very first query will be slow.',
     },
     'rebuildcache': {
         'args': None,
-        'desc': 'Force a rebuild of the cache. Please use this sparingly and do not overload the Unprotect.it website.',
+        'desc': 'Force a rebuild of the cache: one download of the project\'s repository. Please use this sparingly.',
     },
 }
