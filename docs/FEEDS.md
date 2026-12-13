@@ -235,6 +235,30 @@ is what it would have found out by reading the whole feed.
 New Matterfeed modules can be created. A boilerplate example can be found in the `modules` directory.
 Every module is categorized in one or more topic(s). Users can subscribe or unsubscribe to specific newsfeeds or to a whole topic.
 
+## Adding a feed
+
+A module that only posts the newest entries of an RSS or Atom feed needs no
+code of its own. Its `feed.py` is the same few lines as that of
+`modules/bleepingcomputer`, which hand the work to `feedutils.rss_query()`, and
+its `defaults.py` says what to read:
+
+```python
+NAME = "Example Blog"
+URL = "https://blog.example/feed/"     # or URLS = ("https://...", "https://...")
+CHANNELS = ("newsfeed",)
+TOPICS = ("CTI",)
+ADMIN_ONLY = False
+ENTRIES = 10                           # how many entries of the feed to look at
+```
+
+A post is `<NAME>: [<title>](<link>)`, followed by the start of the entry's
+description as a quote. The title and the link are a feed's own text, so they
+are made safe for a Markdown link: a bracket in a title is escaped, and an
+entry whose link is not an http(s) address is left out.
+
+With `URLS`, a feed that cannot be fetched is logged and the other feeds are
+still posted. A module that needs more than this (a key, an API, a filter)
+writes its own `query()`.
 ## Checking that the feeds still answer
 
 Sites move and drop their feeds, and `matterfeed` cannot tell most of that
