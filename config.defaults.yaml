@@ -62,6 +62,9 @@ Modules:
   # has changed since (see docs/FEEDS.md, "Edited entries"): "repost" posts it
   # again, as matterfeed always has; "ignore" does not.
   edited_posts: "repost"
+  timer: 600
+  timeout: 60
+  threads: 8
   # A channel per topic (see docs/FEEDS.md, "A channel per topic"). A source
   # with a topic named here posts to that topic's channel(s) and no longer to
   # its own default channel. The bot has to be in those channels. Empty: every
@@ -71,9 +74,6 @@ Modules:
   #   Vulnerabilities: "feed-vulnerabilities"
   #   Advisories: ["feed-advisories", "soc"]
   topic_channels: {}
-  timer: 600
-  timeout: 60
-  threads: 8
   # matterfeed asks a feed only for what changed since it last read it, when the
   # feed's server supports that (see docs/FEEDS.md, "Unchanged feeds"). Set to
   # False to download every feed in full on every cycle, as it used to.
