@@ -300,6 +300,10 @@ def load_settings(settings=None, defaults_module='defaults', overrides_module='s
 _MODULE_DEFAULTS = {}
 
 
+def _defaults_path(module):
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), module, 'defaults.py')
+
+
 def module_default(module, name):
     """A value from another feed module's defaults.py, e.g. opencve's ADVISORYTHRESHOLD.
 
@@ -309,7 +313,7 @@ def module_default(module, name):
     among them.
     """
     if module not in _MODULE_DEFAULTS:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), module, 'defaults.py')
+        path = _defaults_path(module)
         spec = importlib.util.spec_from_file_location(f'_feed_defaults_{module}', path)
         if not spec or spec.loader is None:
             raise ImportError(f'Could not load {path}')
@@ -317,6 +321,29 @@ def module_default(module, name):
         spec.loader.exec_module(defaults)
         _MODULE_DEFAULTS[module] = defaults
     return getattr(_MODULE_DEFAULTS[module], name)
+
+
+# The CVSS score an advisory must reach before the advisory feeds (fortinet,
+# siemens, sonicwall, sploitus, veeam, zerodayinitiative) post it, for when
+# modules/opencve, which sets it, is not there. Keep it equal to opencve's
+# shipped ADVISORYTHRESHOLD.
+ADVISORYTHRESHOLD = 7.0
+
+
+def advisory_threshold():
+    """opencve's ADVISORYTHRESHOLD; ADVISORYTHRESHOLD above when modules/opencve has no defaults.py.
+
+    The README's way to switch a feed off is to move its directory away, and
+    OpenCVE needs an instance of your own, so modules/opencve is often gone.
+    That must not take the advisory feeds down with it: they failed with
+    "No such file or directory: .../modules/opencve/defaults.py".
+
+    Only a missing file falls back. A defaults.py that is there but cannot be
+    read, or no longer sets the value, still raises.
+    """
+    if not os.path.exists(_defaults_path('opencve')):
+        return ADVISORYTHRESHOLD
+    return module_default('opencve', 'ADVISORYTHRESHOLD')
 
 
 AGENT = 'MatterBot RSS Automation 1.0'

@@ -70,8 +70,8 @@ def entry_post(name, title, link, cves, score):
 
 
 def importScore():
-    # The threshold score from the opencve module.
-    return feedutils.module_default('opencve', 'ADVISORYTHRESHOLD')
+    # opencve's threshold score, or feedutils' own when modules/opencve is not installed.
+    return feedutils.advisory_threshold()
 
 def checkPage(link):
     try:
