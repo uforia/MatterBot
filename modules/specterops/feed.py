@@ -11,8 +11,10 @@
 #
 # <channel>: basically the destination channel in Mattermost, e.g. 'Newsfeed', 'Incident', etc.
 # <content>: the content of the message, MD format possible
+#
+# This module posts the newest entries of the feed(s) in its settings, which is
+# what feedutils.rss_query() does. A module that needs more writes its own query().
 
-import bs4
 try:
     import feedutils
 except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
@@ -20,51 +22,11 @@ except ImportError:  # run directly (`python feed.py`): modules/ is not on the p
     import sys
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import feedutils
-import re
-
 
 
 def query(settings=None):
-    if settings:
-        try:
-            from types import SimpleNamespace
-            settings = SimpleNamespace(**settings)
-        except:
-            pass
-    else:
-        import defaults as settings
-        try:
-            import settings as _override
-            settings.__dict__.update({k: v for k, v in vars(_override).items() if not k.startswith('__')})
-        except ImportError:
-            pass
-    items = []
-    errors = []
-    for URL in settings.URLS:
-        try:
-            feed = feedutils.parse(URL, agent='MatterBot RSS Automation 1.0')
-            count = 0
-            stripchars = '`\\[\\]\'\"'
-            regex = re.compile('[%s]' % stripchars)
-            while count < settings.ENTRIES:
-                try:
-                    title = feed.entries[count].title
-                    link = feed.entries[count].link
-                    content = settings.NAME + ': [' + title + '](' + link + ')'
-                    if len(feed.entries[count].get('description', '')):
-                        description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
-                        if len(description)>400:
-                            description = description[:396]+' ...'
-                        content += '\n>'+description+'\n'
-                    for channel in settings.CHANNELS:
-                        items.append([channel, content])
-                    count+=1
-                except IndexError:
-                    break # No more items
-        except Exception as e:
-            errors.append((URL, str(e)))
-            continue
-    return feedutils.result(items, errors)
+    return feedutils.rss_query(feedutils.load_settings(settings))
+
 
 if __name__ == "__main__":
     print(query())

@@ -4,6 +4,7 @@ import importlib
 import importlib.util
 import os
 import re
+import urllib.parse
 from collections import namedtuple
 from types import SimpleNamespace
 
@@ -180,6 +181,78 @@ def module_default(module, name):
         spec.loader.exec_module(defaults)
         _MODULE_DEFAULTS[module] = defaults
     return getattr(_MODULE_DEFAULTS[module], name)
+
+
+AGENT = 'MatterBot RSS Automation 1.0'
+
+
+def link_text(title):
+    """A feed's title as the text of a Markdown link: on one line, its brackets not ending the link.
+
+    Nothing else is touched, so a title without a line break or a bracket is
+    posted as it always was and is not taken for a new post.
+    """
+    return re.sub(r'([\\\[\]])', r'\\\1', re.sub(r'[\r\n\t]+', ' ', str(title)))
+
+
+def link_target(link, base=''):
+    """A feed's link as the target of a Markdown link, or '' when it is not an http(s) address.
+
+    A link without a host (`/posts/one/`) is read against `base`, the feed's own address.
+    """
+    link = str(link).strip()
+    if not link:
+        return ''
+    if base:
+        link = urllib.parse.urljoin(base, link)
+    if not link.lower().startswith(('http://', 'https://')):
+        return ''
+    return link.replace(' ', '%20').replace('(', '%28').replace(')', '%29').replace('<', '%3C').replace('>', '%3E')
+
+
+def rss_post(name, entry, describe=True, base=''):
+    """The post for one entry of a feed, or None for an entry without a link.
+
+    `<NAME>: [<title>](<link>)`, and the start of the description as a quote.
+    """
+    target = link_target(entry.get('link', ''), base)
+    if not target:
+        return None
+    content = f"{name}: [{link_text(entry.get('title') or target)}]({target})"
+    if describe and len(entry.get('description', '')):
+        content += '\n>' + clean_description(entry.description) + '\n'
+    return content
+
+
+def rss_query(settings):
+    """query() for a module that posts the newest entries of one or more RSS or Atom feeds.
+
+    Most feed modules are this and nothing else, so it lives here once. Read
+    from the module's settings: NAME, CHANNELS, ENTRIES (how many entries of a
+    feed to look at), and URL or URLS.
+
+    With URL, a feed that cannot be fetched raises and the main loop counts
+    the module as failed. With URLS, each feed that fails is reported next to
+    the posts of the feeds that worked (see FeedResult).
+    """
+    def posts(url):
+        feed = parse(url, agent=AGENT)
+        found = []
+        for entry in feed.entries[:settings.ENTRIES]:
+            content = rss_post(settings.NAME, entry, base=url)
+            if content is not None:
+                found.extend([channel, content] for channel in settings.CHANNELS)
+        return found
+
+    if not hasattr(settings, 'URLS'):
+        return posts(settings.URL)
+    items, errors = [], []
+    for url in settings.URLS:
+        try:
+            items.extend(posts(url))
+        except Exception as e:
+            errors.append((url, str(e)))
+    return result(items, errors)
 
 
 def clean_description(description, max_length=400):
