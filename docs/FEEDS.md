@@ -217,6 +217,38 @@ The currently supported sources are listed below:
 | Zero Day Initiative Upcoming Advisories                                                          | RSS            | No               | No                |
 | Zetier Threat Intelligence                                                                       | RSS            | No               | No                |
 
+## Batches
+
+A source that publishes several entries at once fills the channel with as many
+posts. With `batch_posts` on, the new entries of one source for one channel go
+out as one post: the source's name once, then a line for each entry.
+
+```yaml
+Modules:
+  batch_posts: True    # default: False. A number: from that many new entries.
+```
+
+```
+**Sploitus Exploits**: 3 new
+- [CVE-2026-150724](https://sploitus.com/exploit?id=...) - CVSS `9.4`
+- [Exploit for PHP Remote File Inclusion in Canto](https://sploitus.com/exploit?id=...) - `CVE-2023-3452`, CVSS `9.8`
+- [Exploit for CVE-2026-99490](https://sploitus.com/exploit?id=...)
+```
+
+- **A batch has no descriptions.** A line is the entry's first line without the
+  source's name: its title and link, and whatever the module puts next to them.
+  One new entry is posted as it always was, with its description.
+- A post that is not a title with a description under it (a table, a post of
+  several paragraphs, one with a file) is not put in a batch and stays a post
+  of its own.
+- Each entry is recorded on its own, as before, so nothing is posted twice and
+  the setting can be turned on and off at any time. A batch that Mattermost did
+  not take is not recorded, and the next cycle sends it again.
+- The relevance scorer still judges every entry by itself, before the batch is
+  made.
+- What changes for readers: a reaction or a thread is on the batch, not on one
+  entry of it.
+
 ## A feed module's settings
 
 A feed module is called with the settings in its folder: `settings.py` if there
