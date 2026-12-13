@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "CERT République Française"
-URL = "https://www.cert.ssi.gouv.fr/feed/"
+URL = "https://cert.cyber.gouv.fr/feed/"
 CHANNELS = (
     "newsfeed",
 )
