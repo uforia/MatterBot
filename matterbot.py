@@ -1206,7 +1206,9 @@ class MattermostManager(object):
                             async def _run_module(module):
                                 try:
                                     async with asyncio.timeout(self._runner.timeout):
-                                        await self.call_module(module, command, channame, rootid, username, params, files, self.mmDriver)
+                                        # A module that declares its types gets the value classify() cleaned.
+                                        await self.call_module(module, command, channame, rootid, username,
+                                                               cmdutils.params_for(self.commands[module], params), files, self.mmDriver)
                                 except asyncio.TimeoutError:
                                     self._runner.recycle()
                                     log.warning(
