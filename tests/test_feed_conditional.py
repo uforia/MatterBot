@@ -21,6 +21,10 @@ class FakeServer:
     def __init__(self):
         self.etag, self.modified, self.entries, self.status = '"v1"', 'Sun, 13 Dec 2026 08:00:00 GMT', ['one'], 200
         self.asked = []
+        # A feed behind a redirect: feedparser reports the redirect's status on every
+        # answer, the unchanged one too, as it did for http://krebsonsecurity.com/feed/
+        # on 2026-12-13 (301, no entries, no version, and its note).
+        self.redirect, self.note = None, True
 
     def parse(self, source, **kwargs):
         self.asked.append(kwargs)
@@ -28,8 +32,12 @@ class FakeServer:
             return {'entries': [], 'status': self.status, 'version': ''}
         same = (self.etag and kwargs.get('etag') == self.etag) or (self.modified and kwargs.get('modified') == self.modified)
         if same:
-            return {'entries': [], 'status': 304, 'version': ''}
-        answer = {'entries': list(self.entries), 'status': 200, 'version': 'rss20'}
+            answer = {'entries': [], 'status': self.redirect or 304, 'version': '', 'bozo': False}
+            if self.note:
+                answer['debug_message'] = ('The feed has not changed since you last checked, so the server sent no data.  '
+                                           'This is a feature, not a bug!')
+            return answer
+        answer = {'entries': list(self.entries), 'status': self.redirect or 200, 'version': 'rss20'}
         if self.etag:
             answer['etag'] = self.etag
         if self.modified:
@@ -140,6 +148,57 @@ class SwitchedOffTests(Case):
     def test_304_alone_is_not_a_failed_fetch(self):
         self.assertIsNone(feedutils.fetch_failure({'entries': [], 'status': 304, 'version': ''}))
         self.assertEqual(feedutils.fetch_failure({'entries': [], 'status': 200, 'version': ''}), 'response is not a feed')
+
+
+class RedirectTests(Case):
+    """An unchanged feed behind a redirect is unchanged, not "response is not a feed"."""
+
+    def test_an_unchanged_feed_behind_a_redirect_is_nothing_new(self):
+        for status in (301, 302, 307, 308):
+            with self.subTest(status=status):
+                self.file.unlink(missing_ok=True)
+                self.server.redirect = status
+                self.assertEqual(self.entries(), ['one'])
+                self.assertEqual(self.entries(), [])
+                self.assertEqual(self.entries(), [])        # and its values are kept for the next ask
+                self.assertEqual(self.server.asked[-1]['etag'], '"v1"')
+
+    def test_without_feedparsers_note_too(self):
+        self.server.redirect, self.server.note = 301, False
+        self.entries()
+        self.assertEqual(self.entries(), [])
+        self.assertEqual(self.entries(), [])
+        self.assertEqual(self.server.asked[-1]['etag'], '"v1"')
+
+    def test_it_does_not_put_off_the_full_read(self):
+        self.server.redirect = 301
+        self.entries()
+        self.now += feedutils.FULL_FETCH_EVERY - 60
+        self.assertEqual(self.entries(), [])
+        self.now += 120
+        self.assertEqual(self.entries(), ['one'])
+        self.assertNotIn('etag', self.server.asked[-1])
+
+    def test_a_redirect_to_something_that_is_no_feed_still_raises(self):
+        # No conditional request was sent, so an empty answer cannot mean "unchanged".
+        sys.modules['feedparser'] = types.SimpleNamespace(
+            parse=lambda source, **kwargs: {'entries': [], 'status': 301, 'version': '', 'bozo': False})
+        with self.assertRaises(feedutils.FeedFetchError) as raised:
+            feedutils.parse(URL)
+        self.assertEqual(str(raised.exception), 'response is not a feed')
+
+    def test_a_page_that_is_no_feed_in_answer_to_a_conditional_request_still_raises(self):
+        self.entries()
+        sys.modules['feedparser'] = types.SimpleNamespace(
+            parse=lambda source, **kwargs: {'entries': [], 'status': 200, 'version': '', 'bozo': True,
+                                            'bozo_exception': ValueError('text/html is not an XML media type')})
+        with self.assertRaises(feedutils.FeedFetchError):
+            feedutils.parse(URL)
+
+    def test_fetch_failure_reads_the_note(self):
+        note = 'The feed has not changed since you last checked, so the server sent no data.  This is a feature, not a bug!'
+        self.assertIsNone(feedutils.fetch_failure({'entries': [], 'status': 301, 'version': '', 'debug_message': note}))
+        self.assertEqual(feedutils.fetch_failure({'entries': [], 'status': 301, 'version': ''}), 'response is not a feed')
 
 
 if __name__ == '__main__':
