@@ -12,6 +12,7 @@
 # <channel>: basically the destination channel in Mattermost, e.g. 'Newsfeed', 'Incident', etc.
 # <content>: the content of the message, MD format possible
 
+import re
 import os
 import sys
 
@@ -30,6 +31,24 @@ except ImportError:
     from feedutils import clean_description, load_settings
 
 
+_PREFIX_RX = re.compile(r'^\s*Cyber Security (Advisory|Notification)\s*-\s*', re.I)
+
+
+def entry_title(title):
+    """An ABB title without "Cyber Security ... - " in front: "Advisory - <what it is about>".
+
+    This was `title[27:]`. The feed writes that prefix in four lengths
+    ("Cyber Security Advisory - " with and without extra spaces, "Cyber
+    Security Notification - "), so most titles lost a first letter or kept a
+    stray " - " in front.
+    """
+    title = ' '.join((title or '').split())
+    match = _PREFIX_RX.match(title)
+    if not match:
+        return title
+    return f'{match.group(1).capitalize()} - {title[match.end():]}'
+
+
 def query(settings=None):
     settings = load_settings(settings)
     items = []
@@ -39,7 +58,7 @@ def query(settings=None):
         try:
             title = feed.entries[count].title
             link = feed.entries[count].link
-            content = settings.NAME + ': [' + title[27:] + '](' + link + ')'
+            content = settings.NAME + ': [' + entry_title(title) + '](' + link + ')'
             if len(feed.entries[count].get('description', '')):
                 content += '\n>' + clean_description(feed.entries[count].description) + '\n'
             for channel in settings.CHANNELS:

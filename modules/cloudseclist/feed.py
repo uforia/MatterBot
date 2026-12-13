@@ -24,6 +24,19 @@ import re
 
 
 
+_PREFIX_RX = re.compile(r'^\W*The CloudSecList\W*', re.I)
+
+
+def entry_title(title):
+    """A CloudSecList title without "[The CloudSecList] " and the emoji in front of it.
+
+    This was `title[21:]`, which holds only as long as that prefix is exactly
+    21 characters. A title without the prefix is kept whole.
+    """
+    title = ' '.join((title or '').split())
+    return _PREFIX_RX.sub('', title, count=1) or title
+
+
 def query(settings=None):
     if settings:
         try:
@@ -47,7 +60,7 @@ def query(settings=None):
         try:
             title = feed.entries[count].title
             link = feed.entries[count].link
-            content = settings.NAME + ': [Cloudseclist ' + title[21:] + '](' + link + ')'
+            content = settings.NAME + ': [Cloudseclist ' + entry_title(title) + '](' + link + ')'
             if len(feed.entries[count].get('description', '')):
                 description = regex.sub('',bs4.BeautifulSoup(feed.entries[count].description,'lxml').get_text("\n")).strip().replace('\n','. ')
                 if len(description)>400:
