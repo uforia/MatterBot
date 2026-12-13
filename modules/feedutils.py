@@ -142,6 +142,24 @@ class FeedFetchError(Exception):
 _MAX_REASON = 200
 
 
+_UNCHANGED_NOTE = 'The feed has not changed since you last checked'
+
+
+def unchanged(feed):
+    """Whether a feedparser result is the answer "not changed since you last asked".
+
+    The status alone does not say it. For a feed behind a redirect, feedparser
+    reports the status of the redirect (301, 302) and not the 304 that came
+    after it: http://krebsonsecurity.com/feed/ answers 301, then 304, and the
+    result says 301. feedparser does leave a note on every such result, in
+    `debug_message`, so that is read too.
+    """
+    if feed.get('status') == 304:
+        return True
+    note = feed.get('debug_message')
+    return isinstance(note, str) and note.startswith(_UNCHANGED_NOTE)
+
+
 def fetch_failure(feed):
     """Return a short reason if a feedparser result is a failed fetch, else None.
 
@@ -159,7 +177,7 @@ def fetch_failure(feed):
     if feed.get('entries'):
         return None
     status = feed.get('status')
-    if status == 304:
+    if unchanged(feed):
         # "Not changed since you last asked": the answer to a conditional
         # request, and it has no body to recognise as a feed.
         return None
@@ -245,9 +263,16 @@ def parse(source, **kwargs):
     else:
         feed = feedparser.parse(source, **kwargs)
     reason = fetch_failure(feed)
+    status = feed.get('status')
+    if (reason == "response is not a feed" and conditional and not feed.get('bozo')
+            and isinstance(status, int) and 300 <= status < 400):
+        # Asked "only if changed", answered through a redirect with nothing at
+        # all: unchanged, even where feedparser's note is missing or reworded.
+        reason = None
+        feed['debug_message'] = _UNCHANGED_NOTE
     if reason:
         raise FeedFetchError(reason)
-    if remembering and feed.get('status') != 304:
+    if remembering and not unchanged(feed):
         etag, modified = feed.get('etag'), feed.get('modified')
         if isinstance(etag, str) or isinstance(modified, str):
             known[source] = {'etag': etag if isinstance(etag, str) else None,

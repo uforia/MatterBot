@@ -203,11 +203,11 @@ class FailureTests(unittest.TestCase):
         self.assertEqual(text, 'The Urlscan lookup failed; see the bot log for details.')
 
     def test_nothing_to_look_up_queries_nothing(self):
-        for params in ([], ['hello'], ['8.8.8.8']):
+        for params in ([], ['hello'], ['192.0.2.0/24'], ['d41d8cd98f00b204e9800998ecf8427e']):
             with self.subTest(params=params):
                 text, sent, _ = _run(params)
                 self.assertEqual(sent, [])
-                self.assertIn('You must specify a domain, hostname or URL', text)
+                self.assertIn('You must specify an IP address, a domain, a hostname, a URL or a SHA-256!', text)
 
 
 if __name__ == '__main__':

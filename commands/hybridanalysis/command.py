@@ -33,6 +33,30 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _refusal(name, response):
+    """What to say when the API did not answer 200, or None when it did.
+
+    The API's own message is passed on: it is what tells an operator what to do
+    ("Your API key is incompatible with API v2. Please regenerate it ...").
+    """
+    status = response.status_code
+    if status == 200:
+        return None
+    try:
+        body = response.json()
+    except Exception:
+        body = None
+    if isinstance(body, dict):
+        body = body.get('message') or body.get('error')
+    said = re.sub(r'[`\r\n|]', ' ', body).strip()[:200] if isinstance(body, str) else ''
+    said = f": `{said}`" if said else '.'
+    if status in (401, 403):
+        return f"{name} refused the API key (HTTP {status}){said}"
+    if status == 429:
+        return f"{name} is rate-limiting this key (HTTP 429){said}"
+    return f"{name} did not answer the lookup (HTTP {status}){said}"
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -98,6 +122,10 @@ def process(command, channel, username, params, files, conn):
                     'vx_family': 'search/terms',
                 }
                 querytype = 'family'
+            key = settings.APIURL['hybridanalysis']['key']
+            if not key or str(key).startswith('<'):
+                messages.append({'text': 'Hybrid-Analysis is not configured. Set `key` in `settings.py` (https://www.hybrid-analysis.com/).'})
+                endpoints = None
             if endpoints:
                 headers = {
                     'User-Agent': 'VxApi CLI Connector',
@@ -108,11 +136,16 @@ def process(command, channel, username, params, files, conn):
                     APIENDPOINT = settings.APIURL['hybridanalysis']['url']+endpoints[endpoint]
                     with requests.post(APIENDPOINT, data=data, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
                         message = ''
+                        refusal = _refusal('Hybrid-Analysis', response)
+                        if refusal:
+                            # Every search that follows would be refused the same way.
+                            messages.append({'text': refusal})
+                            break
                         json_response = response.json()
                         if len(json_response):
                             count = 0
                             # Deal with /search/hash output
-                            if endpoints[endpoint] == 'search/hash':
+                            if endpoints[endpoint] == 'search/hash' and isinstance(json_response, list):
                                 for entry in json_response:
                                     count += 1
                                     message = '| Hybrid-Analysis `%s` Result %s | `%s` |' % (endpoint, count,query)
@@ -165,7 +198,7 @@ def process(command, channel, username, params, files, conn):
                                     message += '\n\n'
                                     messages.append({'text': message})
                             # Deal with /search/terms output
-                            if endpoints[endpoint] == 'search/terms':
+                            if endpoints[endpoint] == 'search/terms' and isinstance(json_response, dict):
                                 if 'result' in json_response:
                                     for entry in json_response['result']:
                                         count += 1

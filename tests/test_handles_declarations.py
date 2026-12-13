@@ -26,7 +26,7 @@ DECLARED_HERE = {
     'maltiverse': {'ip', 'ipv6', 'domain', 'url', 'sha256'},
     'metadefender': {'ip', 'ipv6', 'domain', 'url', 'md5', 'sha1', 'sha256'},
     'onionlookup': {'domain', 'url'},
-    'urlscan': {'domain', 'url'},
+    'urlscan': {'ip', 'ipv6', 'domain', 'url', 'sha256'},
     'virustotal': {'ip', 'domain', 'url', 'md5', 'sha1', 'sha256'},
     'yaraify': {'md5', 'sha1', 'sha256'},
 }

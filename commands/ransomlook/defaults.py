@@ -12,7 +12,7 @@ LIMIT = 10
 CONTENTTYPE = 'application/json'
 HELP = {
     'DEFAULT': {
-        'args': '<group|groups|market|markets|posts|tgchannels|tgmessages>',
+        'args': '<group|groups|market|markets|posts>',
         'desc': 'Query Ransomlook for information. For subcommand usage, see the specific subcommand '
                 'help information.',
     },
@@ -38,14 +38,5 @@ HELP = {
         'args': '[string] [#]',
         'desc': 'If [string] (optional) is specified, only show recent posts (default: `%s` posts) ' % (LIMIT,) +
                 'that contain [string].',
-    },
-    'tgchannels': {
-        'args': None,
-        'desc': 'List all available Telegram channels that are being tracked.',
-    },
-    'tgmessages': {
-        'args': '<channel name> [string]',
-        'desc': 'Search the Telegram channel <channel name> for messages containing [string] (optional). '
-                'If [string] is omitted, show the last 10 posts in that channel.'
     },
 }
