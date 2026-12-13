@@ -13,6 +13,7 @@ import traceback
 import configargparse
 from mattermostdriver import Driver
 
+import matterbot_admin
 import matterbot_core
 import matterbot_keys
 
@@ -670,39 +671,52 @@ class MattermostManager(object):
                 if not len(chans):
                     text = '@' + username + ", I don't know about any commands here.\n"
                 text += "*Remember that not every command works everywhere: this depends on the configuration. Modules may offer additional help if you add the subcommand.*"
+                if self.isadmin(userid):
+                    text += "\n" + matterbot_admin.ADMIN_HINT
                 messages.append(text)
         else:
+            # The logic is in matterbot_admin.py, where it can be tested.
             if not self.isadmin(userid):
                 logging.warning(f"User {username} ({userid}) attempted to use a bind command without proper authorization.")
-                text = "@" + username + ", you do not have permission to bind commands."
+                messages.append("@" + username + ", you do not have permission to bind commands.")
+            elif command in ('!map', '@map'):
+                if params[0].lower() != 'status':
+                    messages.append(f"`{command}` lists the modules. `{command} status` shows which are not ready to use.")
+                elif chaninfo['type'] != 'D':
+                    # The overview names every channel a module is bound to.
+                    messages.append("@" + username + ", the module status is shown in a direct message to me, not in a channel.")
+                else:
+                    messages.append(self._module_status(params[1:]))
             else:
                 all_channel_types = [self.chanid_to_channame(_['id']) for _ in self.mmDriver.channels.get_channels_for_user(self.my_id,self.my_team_id) if self.is_in_channel(_['id'])]
                 my_channels = [_ for _ in all_channel_types if self.my_id not in _]
                 if channame not in my_channels:
-                    text = "@" + username + ", you cannot bind commands to direct message windows."
+                    messages.append("@" + username + ", you cannot bind commands to direct message windows.")
                 else:
-                    if params[0] == '*':
-                        params = self.commands.keys() # Attempt to enable/disable all modules
-                    for modulename in params:
-                        if modulename not in self.commands:
-                            text = "@" + username + ", there is no `%s` module loaded. Use one of the help commands (`%s`) to see a list of available modules." % (modulename,"`, `".join(options.Matterbot['helpcmds']))
-                        elif command in ('!bind', '@bind'):
-                            if channame in self.commands[modulename]['chans']:
-                                text = "The `%s` module is already available in the `%s` channel." % (modulename,self.channame_to_chandisplayname(channame))
-                            else:
-                                self.commands[modulename]['chans'].append(channame)
-                                text = "The `%s` module is now available in the `%s` channel." % (modulename,self.channame_to_chandisplayname(channame))
-                        elif command in ('!unbind', '@unbind'):
-                            if channame not in self.commands[modulename]['chans']:
-                                text = "The `%s` module is not loaded in the `%s` channel." % (modulename,self.channame_to_chandisplayname(channame))
-                            else:
-                                self.commands[modulename]['chans'].remove(channame)
-                                text = "The `%s` module has been removed from the `%s` channel." % (modulename,self.channame_to_chandisplayname(channame))
-                        messages.append(text)
-                await self.update_bindmap()
+                    # A module by name, or a group: `all` (or `*`), `free`, `paid`.
+                    enable = command in ('!bind', '@bind')
+                    outcome = matterbot_admin.rebind(self.commands, channame, params, enable,
+                                                     paid=options.MCP.get('paid_modules'))
+                    messages.append(matterbot_admin.rebind_text(outcome, enable, self.channame_to_chandisplayname(channame)))
+                    if outcome['changed']:
+                        await self.update_bindmap()
         if len(messages):
             for message in messages:
                 await self.send_message(chanid, message, rootid)
+
+    def _module_status(self, names):
+        """`!map status ...`: which modules are not ready to use, for a bot admin."""
+        commanddir = options.Modules['commanddir']
+        try:
+            joined = {channel['name'] for channel in
+                      self.mmDriver.channels.get_channels_for_user(self.my_id, self.my_team_id)}
+        except Exception:
+            log.exception("Module status: could not ask Mattermost which channels I am in")
+            joined = None
+        rows = matterbot_admin.module_status(
+            self.commands, lambda module: matterbot_core.command_settings(commanddir, module),
+            joined=joined, paid=options.MCP.get('paid_modules'))
+        return matterbot_admin.status_text(rows, names)
 
     def _mcp_store(self):
         return matterbot_keys.KeyStore(self._runner.quota.path)
