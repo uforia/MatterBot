@@ -3,9 +3,9 @@
 import importlib
 import importlib.util
 import json
+import time
 import os
 import re
-import time
 from collections import namedtuple
 from types import SimpleNamespace
 
