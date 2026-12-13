@@ -23,6 +23,29 @@ import yaml
 from bs4 import BeautifulSoup
 from pathlib import Path
 
+_TITLE_STRIP_RX = re.compile(r'[`\'\"\|]')
+_TITLE_MARKUP_RX = re.compile(r'([\\\[\]<>])')
+TITLE_MAX = 120
+
+
+def page_title(text, limit=TITLE_MAX):
+    """The <title> of a victim's page as one cell of the table that is posted.
+
+    Whoever serves that page chooses this text, and it is fetched without
+    checking the certificate. So it may not add markup of its own: a `[`, `]`,
+    `<` or `>` is escaped, which keeps `[text](address)` and `![](address)`
+    from becoming a link or an image in the channel, and it is cut at `limit`
+    characters. An `@` is made harmless by matterfeed, for every post of every
+    feed, before it is sent.
+    """
+    text = _TITLE_STRIP_RX.sub('', str(text or ''))
+    text = text.replace('\\n', '').replace('\\r', '')
+    text = ' '.join(text.split())
+    if len(text) > limit:
+        text = text[:limit].rstrip() + ' ...'
+    return _TITLE_MARKUP_RX.sub(r'\\\1', text)
+
+
 def query(settings=None):
     if settings:
         try:
@@ -107,6 +130,11 @@ def query(settings=None):
                                             session = requests.Session()
                                             session.max_redirects = 3
                                             session.headers = headers
+                                            # Deliberate (see the closing note of #164): this asks the
+                                            # victim's own site for its title, and such sites often have a
+                                            # self-signed, expired or otherwise broken certificate. With
+                                            # checking on, those names are not resolved. What is read here
+                                            # is therefore not trusted: page_title() cleans it.
                                             session.verify = False
                                             with session.get(url,allow_redirects=False,timeout=10) as response:
                                                 session.cookies.update(session.cookies)
@@ -114,8 +142,7 @@ def query(settings=None):
                                                 if response.status_code in (200, 301, 302, 303, 307, 308):
                                                     content = session.get(url, timeout=(10, 30)).text
                                                     html = bs4.BeautifulSoup(content,"lxml")
-                                                    value = regex.sub('',html.title.text)
-                                                    value = value.replace('\\n','').replace('\\r','').strip()
+                                                    value = page_title(html.title.text)
                                                 else:
                                                     value = '*Error '+str(response.status_code)+'*'
                                         except requests.exceptions.TooManyRedirects:
