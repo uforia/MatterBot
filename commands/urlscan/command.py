@@ -2,8 +2,10 @@
 
 from commands import cmdutils
 import concurrent.futures
+import ipaddress
 import re
 import requests
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
@@ -37,6 +39,8 @@ settings = SimpleNamespace(**_settings_dict)
 
 # Written by this module, so rendered as Markdown; everything else is the API's.
 _MARKDOWN = 'x-mb:markdown'
+_USAGE = 'You must specify an IP address, a domain, a hostname, a URL or a SHA-256!'
+_SHA256_RE = re.compile(r'^[A-Fa-f0-9]{64}$')
 _HOSTNAME_RE = re.compile(r"\b(?:[a-zA-Z0-9-]+\.)+(?:[a-zA-Z]{2,}|xn--[a-zA-Z0-9-]+)\b")
 # The paths urlscan answers with: /api/v1/result/<uuid>/ and /screenshots/<uuid>.png.
 _RESULT_PATH_RE = re.compile(r'^/api/v1/result/[0-9a-f-]{36}/$')
@@ -120,14 +124,58 @@ def _record(result, document):
     ]}
 
 
-def _search(hostname, params, headers):
-    """One section for `hostname`: its scans, or a line saying what failed.
+def _address(value):
+    try:
+        return str(ipaddress.ip_address(value.strip('[]')))
+    except ValueError:
+        return None
+
+
+def _targets(params):
+    """What to search for, as (search term, what to call it, whether every hit is kept).
+
+    - a URL or a host name: `domain:<its host>`, which urlscan also answers for
+      a host that is an IP address (`http://192.0.2.1/a`). Only the scans OF
+      what was typed are kept.
+    - a bare IP address: `page.ip:"<address>"`, the pages served from it.
+    - a SHA-256: `hash:<sha256>`, the scans that loaded that file.
+    """
+    targets = []
+    for param in params:
+        if _SHA256_RE.match(param):
+            targets.append((f"hash:{param.lower()}", param.lower(), True))
+            continue
+        address = _address(param)
+        if address:
+            targets.append((f'page.ip:"{address}"', address, True))
+            continue
+        if '://' in param:
+            try:
+                host = urllib.parse.urlsplit(param).hostname
+            except ValueError:
+                host = None
+            if host and _address(host):
+                targets.append((f"domain:{_address(host)}", _address(host), False))
+                continue
+        for hostname in _HOSTNAME_RE.findall(param):
+            targets.append((f"domain:{hostname}", hostname, False))
+    seen, unique = set(), []
+    for target in targets:
+        if target[0] not in seen:
+            seen.add(target[0])
+            unique.append(target)
+    return unique
+
+
+def _search(target, params, headers):
+    """One section for a target: its scans, or a line saying what failed.
 
     None when the search worked and found no scan of it: the module shares the
     @ioc bind with many others, and stays silent when it has nothing to add.
     """
+    term, hostname, every_hit = target
     query = {
-        "q": f"domain:{hostname}",
+        "q": term,
         "size": settings.ENTRIES,
         "datasource": "scans",
     }
@@ -148,7 +196,7 @@ def _search(hostname, params, headers):
         result for result in answer['results']
         if isinstance(result, dict) and isinstance(result.get('task'), dict)
         and isinstance(result['task'].get('url'), str)
-        and any(param in result['task']['url'] for param in params)
+        and (every_hit or any(param in result['task']['url'] for param in params))
     ]
     if not scans:
         return None
@@ -160,21 +208,22 @@ def _search(hostname, params, headers):
     }
 
 
-@cmdutils.handles(cmdutils.DOMAIN, cmdutils.URL)
+@cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if not params:
-        return _text('You must specify a domain, hostname or URL!')
-    params = [_.replace('[', '').replace(']', '').replace('hxxp', 'http') for _ in params]
-    hostnames = _HOSTNAME_RE.findall(" ".join(params))
-    if not hostnames:
-        return _text('You must specify a domain, hostname or URL!')
+        return _text(_USAGE)
+    # `[.]` and `hxxp` are undone; the brackets of an IPv6 host stay.
+    params = [_.replace('[.]', '.').replace('[:]', ':').replace('[://]', '://').replace('hxxp', 'http') for _ in params]
+    targets = _targets(params)
+    if not targets:
+        return _text(_USAGE)
     headers = {
         'Content-Type': settings.CONTENTTYPE,
         'api-key': settings.APIURL['urlscan']['key'],
     }
     try:
-        sections = [_search(hostname, params, headers) for hostname in hostnames]
+        sections = [_search(target, params, headers) for target in targets]
         sections = [section for section in sections if section]
         if not sections:
             return {'messages': []}
