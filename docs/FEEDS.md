@@ -56,7 +56,6 @@ The currently supported sources are listed below:
 | CISecurity                                                                                       | RSS            | No               | No                |
 | Claroty Vulnerability Disclosures                                                                | RSS            | No               | No                |
 | Cloudseclist Newsletter                                                                          | RSS            | No               | No                |
-| Cqure Blog                                                                                       | RSS            | No               | No                |
 | CSHub (configurable list of CSHub feeds)                                                         | RSS            | No               | No                |
 | Cybereason Threat Intelligence                                                                   | RSS            | No               | No                |
 | Cyble Threat Intelligence                                                                        | RSS            | No               | No                |
@@ -100,7 +99,6 @@ The currently supported sources are listed below:
 | Imperva Security Blog                                                                            | RSS            | No               | No                |
 | Jamf Apple Security Research                                                                     | RSS            | No               | No                |
 | JPCERT/CC Warnings & Emergency Bulletins                                                         | RSS            | No               | No                |
-| Juniper Network Blogs                                                                            | RSS            | No               | No                |
 | Kaspersky SecureList News                                                                        | RSS            | No               | No                |
 | Kevin Beaumont@Medium (DoublePulsar)                                                             | RSS            | No               | No                |
 | Kela Cyber Threat Intelligence                                                                   | RSS            | No               | No                |
@@ -133,7 +131,6 @@ The currently supported sources are listed below:
 | OpenCVE feed of CVEs                                                                             | RSS            | Yes              | No                |
 | Opensource Malware Threat Intelligence                                                           | RSS            | Yes              | No                |
 | Orange Cyberdefense SensePost                                                                    | RSS            | No               | No                |
-| Osint10x Blog / News                                                                             | RSS            | No               | No                |
 | Outpost24 Threat Intelligence                                                                    | RSS            | No               | No                |
 | OX Security Blog                                                                                 | RSS            | No               | No                |
 | Palo Alto/Unit 42 Advisories                                                                     | RSS            | No               | No                |
