@@ -91,6 +91,47 @@ def split_result(value):
     return list(value), []
 
 
+# --- Mentions -------------------------------------------------------------
+#
+# A post's text is mostly somebody else's: a feed's titles and descriptions.
+# Mattermost notifies people for `@channel`, `@all`, `@here` and `@<username>`
+# wherever they stand in a post, so a feed entry titled "@channel ..." pinged
+# everyone in the channel. The main loop passes every post through
+# render_mentions(), which takes that meaning away from every `@` in it.
+#
+# A module that does want to notify says so with mention(): the marker it
+# returns is the only thing render_mentions() turns into a working mention.
+# The marker holds a value made up when this file is loaded, so text from a
+# feed cannot contain one.
+_MENTION_KEY = os.urandom(8).hex()
+_MENTION_OPEN, _MENTION_CLOSE = '\ue000', '\ue001'
+_MARKER_RX = re.compile('%s%s:([A-Za-z0-9._-]{1,64})%s' % (_MENTION_OPEN, _MENTION_KEY, _MENTION_CLOSE))
+# An `@` that starts a mention: not inside a word (an e-mail address) and not
+# after a slash (https://medium.com/@name), followed by a name.
+_AT_RX = re.compile(r'(?<![\w/])@(?=\w)')
+_ZERO_WIDTH_SPACE = '\u200b'
+
+
+def mention(name):
+    """A mention the module itself wants in its post: mention('all') notifies the channel.
+
+    Put the result in the post's text where `@all` would stand. Never build it
+    from text a feed supplied.
+    """
+    name = str(name).lstrip('@')
+    if not re.fullmatch(r'[A-Za-z0-9._-]{1,64}', name):
+        raise ValueError(f'not a name that can be mentioned: {name!r}')
+    return f'{_MENTION_OPEN}{_MENTION_KEY}:{name}{_MENTION_CLOSE}'
+
+
+def render_mentions(text):
+    """`text` as it is posted: every `@` of the feed made harmless, every mention() made real."""
+    text = _AT_RX.sub('@' + _ZERO_WIDTH_SPACE, str(text))
+    text = _MARKER_RX.sub(lambda match: '@' + match.group(1), text)
+    # What is left of these two characters did not come from mention().
+    return text.replace(_MENTION_OPEN, '').replace(_MENTION_CLOSE, '')
+
+
 class FeedFetchError(Exception):
     """A feed could not be fetched, or what came back was not a feed."""
 
