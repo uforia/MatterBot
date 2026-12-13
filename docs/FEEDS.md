@@ -225,6 +225,33 @@ The currently supported sources are listed below:
 New Matterfeed modules can be created. A boilerplate example can be found in the `modules` directory.
 Every module is categorized in one or more topic(s). Users can subscribe or unsubscribe to specific newsfeeds or to a whole topic.
 
+## Checking that the feeds still answer
+
+Sites move and drop their feeds, and `matterfeed` cannot tell most of that
+from a quiet feed: an address that answers with entries from four years ago is
+a successful run. `feed_health.py` fetches every `URL` and `URLS` in the
+modules' `defaults.py` once and lists what needs a look:
+
+```
+python3 feed_health.py
+python3 feed_health.py --only certeu,sophos --all
+```
+
+| State | Meaning |
+|---|---|
+| `dark` | No answer, an error status, or an answer that is not a feed (a web page where the feed was). |
+| `refused` | HTTP 401, 403 or 429. The site turned this client away; it may still answer the bot's own host. |
+| `empty` | A feed with no entries. |
+| `stale` | The newest entry is older than `--stale-days` (default 180). Some sources publish that rarely. |
+| `moved` | A good feed, reached through a redirect to another host. It works until the redirect is removed. |
+
+`--check` exits 1 when an address is dark, for a scheduled job. `--json FILE`
+writes every row.
+
+It makes about 240 requests to third parties, so it is not part of the test
+run. It reads `defaults.py` as text: no module is run, and a `settings.py` of
+your own is not looked at.
+
 ## Relevance scorer
 
 A channel that subscribes to a feed module gets everything the module emits.
