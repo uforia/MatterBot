@@ -34,6 +34,43 @@ log = logging.getLogger('MatterBot')
 
 # --- Loading the command modules ---------------------------------------------
 
+DEFAULT_WORKING_REACTION = 'eyes'
+_REACTION_RX = re.compile(r'[a-z0-9_+-]{1,64}')
+
+
+def working_reaction(setting=DEFAULT_WORKING_REACTION):
+    """Matterbot.working_reaction as the name of an emoji, or '' for no reaction.
+
+    `:eyes:` and `eyes` are the same. False, None, '' and anything that is not
+    the name of an emoji switch it off.
+    """
+    if setting is True:
+        return DEFAULT_WORKING_REACTION
+    if not isinstance(setting, str):
+        return ''
+    name = setting.strip().strip(':').lower()
+    return name if _REACTION_RX.fullmatch(name) else ''
+
+
+def acknowledge(driver, user_id, post_id, setting=DEFAULT_WORKING_REACTION, logger=None):
+    """Put the working reaction on the message that asked. True when it was put.
+
+    It tells whoever asked that the bot has the question and is working on it:
+    a lookup can take a while, and the AI analyst longer. Whatever goes wrong
+    here is logged and nothing more; the answer does not depend on it.
+    """
+    name = working_reaction(setting)
+    if not name or not post_id:
+        return False
+    try:
+        driver.reactions.create_reaction(options={'user_id': user_id, 'post_id': post_id, 'emoji_name': name})
+        return True
+    except Exception as error:
+        reason = ''.join(c if c.isprintable() else ' ' for c in f'{type(error).__name__}: {error}')[:200]
+        (logger or logging.getLogger('MatterBot')).warning('Could not react to %s with :%s: (%s)', post_id, name, reason)
+        return False
+
+
 def prepare_import_path(commanddir):
     """Make the command modules importable. Returns (directory, package prefix).
 

@@ -43,6 +43,10 @@ Matterbot:
   welcome_file: "welcome.msg" # Optionally, add this message to the generic welcome
   recursion: False # Is the bot allowed to respond to its own messages? Default False to prevent feedback loops.
   msglength: 16383 # Change to '4000' if you are using Mattermost <=5.x (seriously, you should upgrade!)
+  # The emoji the bot puts on a message when it starts on a command or a
+  # question for the AI analyst, so whoever asked sees it is being worked on.
+  # "" switches it off.
+  working_reaction: "eyes"
   cards: True # Show the result of a module that returns structured data as a card (a message attachment).
               # Set to False for the Markdown table. See docs/structured-output.md.
   logcmd: True

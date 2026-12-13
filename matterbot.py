@@ -1056,6 +1056,15 @@ class MattermostManager(object):
             text = "An error occurred during the %s module call: `%s`" % (str(module), str(e))
             await self.send_message(chanid, text, rootid)
 
+    async def acknowledge(self, post):
+        """React to the message that asked, so its writer sees the bot is working on it."""
+        setting = options.Matterbot.get('working_reaction', matterbot_core.DEFAULT_WORKING_REACTION)
+        if not matterbot_core.working_reaction(setting):
+            return
+        loop = asyncio.get_running_loop()
+        # Not awaited: the driver blocks, and the answer must not wait for the reaction.
+        loop.run_in_executor(None, matterbot_core.acknowledge, self.mmDriver, self.my_id, post.get('id'), setting, log)
+
     async def handle_post(self, data: dict):
         if 'sender_name' in data:
             username = data['sender_name']
@@ -1147,6 +1156,7 @@ class MattermostManager(object):
                     # The AI reads the thread itself; params are not enough (it needs
                     # the analyst's prose, not a word list). Bounded by the per-user
                     # semaphore like any other command.
+                    await self.acknowledge(post)
                     async with self._semaphore_for(userid):
                         if self._ai_mcp:
                             # No-op unless the tool list is due for a fresh look.
@@ -1222,6 +1232,7 @@ class MattermostManager(object):
                             # invocation, not per subscribed module — otherwise an
                             # @ioc-style fanout to N modules would serialize behind
                             # user_concurrency=2 and lose most of the gather win.
+                            await self.acknowledge(post)
                             async with self._semaphore_for(userid):
                                 await asyncio.gather(*(_run_module(m) for m in modules_to_run))
 

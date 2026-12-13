@@ -164,6 +164,7 @@ A bot admin can send `@map status` in a direct message to MatterBot. It lists th
 MatterBot keeps a small SQLite file, `matterbot-state.db` (`Modules.statefile` in `config.yaml`), next to `bindmap.json`. It holds two things:
 
 - **Call counts per module.** Nothing is limited until you say what an API allows, with a `RATELIMIT` in that module's `settings.py`. From then on a call over the limit is not made, and whoever asked is told when to try again.
+- **A reaction while it works.** When the bot starts on a command or a question for the AI analyst it puts :eyes: on the message, so whoever asked sees it is being worked on before the answer is there. `Matterbot.working_reaction` in `config.yaml` names another emoji, or `""` to switch it off.
 - **Recent lookup results.** The AI analyst and MCP clients get a repeated lookup of the same indicator from this cache for 15 minutes (`Modules.cache_seconds`). A command you type in a channel always runs.
 
 Set `statefile: ""` to switch both off, or `cache_seconds: 0` for the cache alone.
