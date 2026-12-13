@@ -484,6 +484,10 @@ class MattermostManager(object):
                 # "ignore": an entry that was posted is not posted again when its
                 # text changes. Anything else: it is, as it always was.
                 ignore_edits = (getattr(options, 'Modules', None) or {}).get('edited_posts') == 'ignore'
+                # Modules.batch_posts: several new entries of this source for one
+                # channel go out as one post (see batch_text()). Off by default.
+                batch_from = batch_minimum((getattr(options, 'Modules', None) or {}).get('batch_posts'))
+                waiting = {}
                 for post in posts:
                     channel, content, uploads = post
                     came_from = moved.get((channel, str(content)))
@@ -527,6 +531,10 @@ class MattermostManager(object):
                                 # A post the scorer withholds is still recorded below,
                                 # like one that was sent, so it is judged once.
                                 if not self.withheld(module_name, channel, content, logcontent):
+                                    if batch_from and not options.debug and not uploads and batch_line('', content) is not None:
+                                        # Sent, and recorded, after the loop: alone or with the others.
+                                        waiting.setdefault(channel, []).append((post, identity))
+                                        continue
                                     try:
                                         if not options.debug:
                                             self.log.info(f"Posting  : {module_name} => {channel} => {logcontent} ...")
@@ -555,6 +563,10 @@ class MattermostManager(object):
                                     break
                             else:
                                 self.log.info(f"DbgCache : {module_name} => {channel} => {logcontent} ...")
+                if waiting and not aborted:
+                    sent, missed, aborted = self.sendWaiting(module_name, waiting, batch_from, history, cache)
+                    seeded += sent
+                    unsent += missed
             # A first run only counts once the feed was actually recorded. A
             # fetch that failed (callModule returns None) or returned nothing,
             # or an aborted seed,
@@ -585,6 +597,41 @@ class MattermostManager(object):
             if history is not None:
                 history.close()
         return not failed
+
+    def sendWaiting(self, module_name, waiting, batch_from, history, cache):
+        """Send the new posts runModule() held back, per channel. Returns (recorded, not sent, aborted).
+
+        `batch_from` or more of them for one channel are one post; fewer are
+        sent one by one, as they always were. A post is recorded only when
+        Mattermost took the post it is in, so the next cycle tries the rest again.
+        """
+        recorded, missed = 0, 0
+        name = (self.feedmap.get('MODULES', {}).get(module_name) or {}).get('NAME') or module_name
+        for channel, entries in waiting.items():
+            if len(entries) >= batch_from:
+                groups = [(batch_text(name, [post[1] for post, _ in entries]), entries)]
+            else:
+                groups = [(post[1], [(post, identity)]) for post, identity in entries]
+            for text, group in groups:
+                logcontent = text.replace('\n', '. ')[:40]
+                self.log.info(f"Posting  : {module_name} => {channel} => {logcontent} ...")
+                try:
+                    delivered = self.handleMsg(channel, module_name, text, []) is not False
+                except Exception as e:
+                    self.log.error(f"Error   : {module_name}: {type(e).__name__}: {e}")
+                    delivered = False
+                if not delivered:
+                    missed += len(group)
+                    continue
+                for post, identity in group:
+                    try:
+                        history.record(post, identity=identity)
+                        recorded += 1
+                    except Exception as e:
+                        self.log.error(f"Error    : {module_name} could not record a post in {cache}: {type(e).__name__}: {e}; "
+                                       f"it was already posted and will be posted again each cycle until the store is writable; stopping this run ...")
+                        return recorded, missed, True
+        return recorded, missed, False
 
     def callModule(self, module_name, *args, **kwargs):
         spec = None
@@ -711,6 +758,48 @@ def topic_posts(posts, own_channels, topics, mapping):
             if [to, content, uploads] not in result:
                 result.append([to, content, uploads])
     return result, moved
+
+
+DEFAULT_BATCH_FROM = 2
+
+
+def batch_minimum(setting):
+    """Modules.batch_posts as the number of new entries from which they are one post; 0 is off.
+
+    True is DEFAULT_BATCH_FROM. A number is that number, and never less than 2:
+    one entry is not a batch.
+    """
+    if setting is True:
+        return DEFAULT_BATCH_FROM
+    if isinstance(setting, bool) or not isinstance(setting, int):
+        return 0
+    return max(2, setting) if setting > 0 else 0
+
+
+def batch_line(name, content):
+    """One entry as a line of a batch, or None for a post that cannot be one.
+
+    A post that can is a first line, and under it nothing but a quoted
+    description: what feedutils.rss_post() makes. The line is that first line
+    without the source's name in front; the description is left out. Anything
+    else (a table, several paragraphs) is a post of its own.
+    """
+    lines = str(content).strip('\n').split('\n')
+    first = lines[0].strip()
+    if not first or first.startswith(('|', '>', '#', '-', '*')):
+        return None
+    if any(line.strip() and not line.lstrip().startswith('>') for line in lines[1:]):
+        return None
+    prefix = f'{name}: '
+    if name and first.startswith(prefix):
+        first = first[len(prefix):]
+    return first
+
+
+def batch_text(name, contents):
+    """Several new entries of one source as one post: the source once, then a line for each."""
+    lines = [batch_line(name, content) for content in contents]
+    return f'**{name}**: {len(lines)} new\n' + '\n'.join(f'- {line}' for line in lines)
 
 
 def split_message(text, limit):

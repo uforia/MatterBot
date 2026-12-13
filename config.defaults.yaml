@@ -62,6 +62,11 @@ Modules:
   # has changed since (see docs/FEEDS.md, "Edited entries"): "repost" posts it
   # again, as matterfeed always has; "ignore" does not.
   edited_posts: "repost"
+  # Several new entries of one source in one cycle as one post: the source's
+  # name once, then a line for each entry, without the descriptions (see
+  # docs/FEEDS.md, "Batches"). False: every entry is its own post, as it always
+  # was. True: from two new entries. A number: from that many.
+  batch_posts: False
   timer: 600
   timeout: 60
   threads: 8

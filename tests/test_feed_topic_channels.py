@@ -109,6 +109,17 @@ class RunModuleTests(MatterfeedTestCase):
         self.assertEqual(self.serve(['one', 'two']), [('newsfeed', 'one'), ('newsfeed', 'two')])
         self.assertEqual(self.serve(['one', 'two']), [])
 
+    def test_with_batches_on_the_batch_goes_to_the_topics_channel(self):
+        entries = ['Sploit: [%d](https://x.example/%d)' % (n, n) for n in range(4)]
+        self.manager.feedmap['MODULES'][self.name]['NAME'] = 'Sploit'
+        self.configure()
+        self.serve(entries[:1])
+        self.serve(entries[:2])                                      # entry 1 was posted in newsfeed
+        self.configure(topic_channels={'Exploits': 'feed-exploits'}, batch_posts=True)
+        self.assertEqual(self.serve(entries), [
+            ('feed-exploits', '**Sploit**: 2 new\n- [2](https://x.example/2)\n- [3](https://x.example/3)')])
+        self.assertEqual(self.serve(entries), [])
+
 
 if __name__ == '__main__':
     unittest.main()
