@@ -438,10 +438,16 @@ class MattermostManager(object):
                         for newschannel in self.feedmap['MODULES'][module_name]['CHANNELS']:
                             if [newschannel, content, uploads] not in posts:
                                 posts.append([newschannel, content, uploads])
+                feedutils = load_feedutils()
                 for post in posts:
                     channel, content, uploads = post
                     # Make sure we're not triggering self-calls
                     if not content.startswith('@') and not content.startswith('!'):
+                        # An `@` from the feed must not notify anyone; a module's own
+                        # feedutils.mention() does. Done before the post is looked up
+                        # in the history, so that it is known by the text that is posted.
+                        content = feedutils.render_mentions(content)
+                        post = [channel, content, uploads]
                         logcontent = content.replace('\n', '. ')[:40]
                         try:
                             seen = history.seen(post, refresh=not options.debug)
