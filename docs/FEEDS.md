@@ -217,6 +217,25 @@ The currently supported sources are listed below:
 | Zero Day Initiative Upcoming Advisories                                                          | RSS            | No               | No                |
 | Zetier Threat Intelligence                                                                       | RSS            | No               | No                |
 
+## A feed module's settings
+
+A feed module is called with the settings in its folder: `settings.py` if there
+is one, otherwise `defaults.py`. `matterfeed` reads them at every start and
+keeps a copy in `feedmap.json`, next to the channels a feed is posted to.
+
+That copy used to be made once, the first time a module was seen. A changed
+address in `defaults.py`, or a `settings.py` written later, then did nothing for
+an install that already knew the module. Now a start that finds a difference
+takes the file's values and says which settings changed:
+
+```
+Fixing   : Module 'wallarm' settings follow defaults.py again: URL ...
+```
+
+A value changed by hand in `feedmap.json` under `SETTINGS` is therefore
+replaced at the next start; put it in the module's `settings.py`. The channels
+and topics in `feedmap.json` are not touched by this.
+
 ## Unchanged feeds
 
 Most feeds change a few times a day and are asked every ten minutes. When a

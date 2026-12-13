@@ -190,6 +190,73 @@ class ImportPathTests(MatterfeedTestCase):
         self.assertNotIn("feedutils", sys.modules)
 
 
+class SettingsFollowDiskTests(MatterfeedTestCase):
+    """A module is called with the settings that are on disk, not with those of the day it was first seen."""
+
+    def setUp(self):
+        super().setUp()
+        self.feedmap_file = self.tmp / "feedmap.json"
+        self._patch("options", types.SimpleNamespace(debug=False, Modules={"feedmap": str(self.feedmap_file)}))
+        self.name = self.add_module("blog", HEALTHY)
+        self.folder = self.modules_dir / self.name
+        (self.folder / "defaults.py").write_text(
+            'NAME = "Blog"\nCHANNELS = ("news",)\nTOPICS = ("CTI",)\nURL = "https://blog.example/feed/"\nENTRIES = 10\n')
+        self.manager.feedmap = {
+            "MODULES": {"blog": {"NAME": "Blog", "CHANNELS": ["news", "soc"], "TOPICS": ["CTI"], "ADMIN_ONLY": False,
+                                 "SETTINGS": {"NAME": "Blog", "CHANNELS": ["news"], "TOPICS": ["CTI"],
+                                              "URL": "https://old.example/rss.xml", "ENTRIES": 10}}},
+            "TOPICS": {"CTI": ["blog"]}}
+
+    def stored(self):
+        return self.manager.feedmap["MODULES"]["blog"]["SETTINGS"]
+
+    def test_an_address_changed_in_defaults_reaches_an_install_that_knew_the_module(self):
+        self.manager.findModules()
+        self.assertEqual(self.stored()["URL"], "https://blog.example/feed/")
+        self.assertIn("Fixing   : Module 'blog' settings follow defaults.py again: URL ...", self.logged(logging.INFO))
+
+    def test_the_log_names_the_setting_and_not_its_value(self):
+        self.manager.findModules()
+        self.assertNotIn("old.example", " ".join(self.logged(logging.INFO)))
+        self.assertNotIn("blog.example", " ".join(self.logged(logging.INFO)))
+
+    def test_a_settings_file_written_later_is_followed(self):
+        (self.folder / "settings.py").write_text(
+            'NAME = "Blog"\nCHANNELS = ("news",)\nTOPICS = ("CTI",)\nURL = "https://mirror.example/feed/"\nENTRIES = 3\n')
+        self.manager.findModules()
+        self.assertEqual((self.stored()["URL"], self.stored()["ENTRIES"]), ("https://mirror.example/feed/", 3))
+        self.assertIn("Fixing   : Module 'blog' settings follow settings.py again: ENTRIES, URL ...", self.logged(logging.INFO))
+
+    def test_a_new_setting_is_added_and_one_that_is_gone_is_dropped(self):
+        self.stored()["OLD"] = 1
+        (self.folder / "defaults.py").write_text(
+            'NAME = "Blog"\nCHANNELS = ("news",)\nTOPICS = ("CTI",)\nURL = "https://old.example/rss.xml"\nENTRIES = 10\nDETAILURL = "https://blog.example/"\n')
+        self.manager.findModules()
+        self.assertEqual(self.stored()["DETAILURL"], "https://blog.example/")
+        self.assertNotIn("OLD", self.stored())
+
+    def test_settings_that_are_the_same_say_nothing(self):
+        self.stored()["URL"] = "https://blog.example/feed/"
+        self.manager.findModules()
+        self.assertEqual([line for line in self.logged(logging.INFO) if "settings follow" in line], [])
+
+    def test_the_channels_people_subscribed_stay(self):
+        self.manager.findModules()
+        self.assertEqual(self.manager.feedmap["MODULES"]["blog"]["CHANNELS"], ["news", "soc"])
+        self.assertFalse(self.manager.feedmap["MODULES"]["blog"]["ADMIN_ONLY"])
+
+    def test_the_module_is_called_with_the_address_on_disk(self):
+        import json
+        self.manager.findModules()
+        self.assertEqual(json.loads(self.feedmap_file.read_text())["MODULES"]["blog"]["SETTINGS"]["URL"],
+                         "https://blog.example/feed/")
+
+    def test_what_differs(self):
+        changes = matterfeed.settings_changes
+        self.assertEqual(changes({"A": 1, "B": [1, 2], "C": "x"}, {"A": 1, "B": (1, 2), "C": "x"}), [])
+        self.assertEqual(changes({"A": 1, "GONE": 2}, {"A": 2, "NEW": 3}), ["A", "GONE", "NEW"])
+
+
 class RetiredModuleTests(MatterfeedTestCase):
     """A module that was removed from disk must not stay in the feedmap as a feed to subscribe to."""
 

@@ -249,9 +249,20 @@ class MattermostManager(object):
                         self.feedmap['TOPICS'] = {}
                     if 'CHANNELS' not in self.feedmap['MODULES'][module_name]:
                         self.feedmap['MODULES'][module_name]['CHANNELS'] = []
-                    if 'SETTINGS' not in self.feedmap['MODULES'][module_name]:
-                        settings_dict = {k: v for k, v in vars(settings).items() if not k.startswith('__')}
-                        self.feedmap['MODULES'][module_name]['SETTINGS'] = settings_dict
+                    # The settings a module is called with are the ones on disk: its
+                    # settings.py, or else its defaults.py. They were copied here the
+                    # day the module was first seen and never again, so a changed
+                    # address in defaults.py, or a settings.py written later, did
+                    # nothing for an install that already knew the module.
+                    settings_dict = {k: v for k, v in vars(settings).items() if not k.startswith('__')}
+                    stored = self.feedmap['MODULES'][module_name].get('SETTINGS')
+                    if isinstance(stored, dict):
+                        changed = settings_changes(stored, settings_dict)
+                        if changed:
+                            # The names only: a value can be an address with a token in it.
+                            self.log.info(f"Fixing   : Module '{module_name}' settings follow {os.path.basename(settings_file)} "
+                                          f"again: {', '.join(changed)} ...")
+                    self.feedmap['MODULES'][module_name]['SETTINGS'] = settings_dict
                     if 'TOPICS' not in self.feedmap['MODULES'][module_name]:
                         self.feedmap['MODULES'][module_name]['TOPICS'] = []
                     # Set the default values from the config in the modules if non-existent
@@ -632,6 +643,22 @@ class MattermostManager(object):
                 del sys.modules[spec.name]
                 if options.debug:
                     self.log.info(f"Unloaded : {module_name} ({spec.name}) module ...")
+
+
+def settings_changes(stored, current):
+    """The names of the settings that differ between what the feedmap holds and what is on disk.
+
+    The feedmap is JSON, so what it holds went through JSON once (a tuple came
+    back as a list); the settings on disk are compared the same way.
+    """
+    def as_stored(value):
+        try:
+            return json.loads(json.dumps(value, default=str))
+        except (TypeError, ValueError):
+            return str(value)
+    names = set(stored) | set(current)
+    return sorted(name for name in names
+                  if name not in stored or name not in current or as_stored(current[name]) != stored[name])
 
 
 def split_message(text, limit):
