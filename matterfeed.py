@@ -475,12 +475,18 @@ class MattermostManager(object):
                         for newschannel in self.feedmap['MODULES'][module_name]['CHANNELS']:
                             if [newschannel, content, uploads] not in posts:
                                 posts.append([newschannel, content, uploads])
+                # Modules.topic_channels: a source goes to the channel(s) of its topics
+                # instead of its own default channel (see topic_posts()).
+                entry = self.feedmap['MODULES'].get(module_name) or {}
+                posts, moved = topic_posts(posts, (entry.get('SETTINGS') or {}).get('CHANNELS'), entry.get('TOPICS'),
+                                           (getattr(options, 'Modules', None) or {}).get('topic_channels'))
                 feedutils = load_feedutils()
                 # "ignore": an entry that was posted is not posted again when its
                 # text changes. Anything else: it is, as it always was.
                 ignore_edits = (getattr(options, 'Modules', None) or {}).get('edited_posts') == 'ignore'
                 for post in posts:
                     channel, content, uploads = post
+                    came_from = moved.get((channel, str(content)))
                     # Make sure we're not triggering self-calls
                     if not content.startswith('@') and not content.startswith('!'):
                         # An `@` from the feed must not notify anyone; a module's own
@@ -506,7 +512,17 @@ class MattermostManager(object):
                             aborted = True
                             break
                         delivered = True
-                        if not first_run:
+                        # An entry that was posted in the source's default channel before
+                        # its topic got a channel of its own is not news there: it is
+                        # recorded for the new channel without being posted again.
+                        moved_here = False
+                        if not seen and came_from and not first_run:
+                            try:
+                                moved_here = any(history.seen([old, content, uploads], refresh=False, identity=identity,
+                                                              by_identity=ignore_edits) for old in came_from)
+                            except Exception:
+                                moved_here = False
+                        if not first_run and not moved_here:
                             if not seen:
                                 # A post the scorer withholds is still recorded below,
                                 # like one that was sent, so it is judged once.
@@ -659,6 +675,42 @@ def settings_changes(stored, current):
     names = set(stored) | set(current)
     return sorted(name for name in names
                   if name not in stored or name not in current or as_stored(current[name]) != stored[name])
+
+
+def topic_posts(posts, own_channels, topics, mapping):
+    """(posts, moved): `posts` with a source's own channel replaced by the channels of its topics.
+
+    `mapping` is Modules.topic_channels: a topic's name to a channel or a list
+    of channels. A source that has a topic in it no longer posts to its own
+    default channels (`own_channels`, the CHANNELS of its settings) but to the
+    channels of its topics that are in the mapping. A channel it was subscribed
+    to otherwise is not touched, and neither is a source without a mapped topic.
+
+    `moved` says for a (channel, text) that was put somewhere else which
+    channels it came from.
+    """
+    if not isinstance(mapping, dict) or not mapping:
+        return posts, {}
+    wanted = {str(name).lower(): value for name, value in mapping.items()}
+    targets = []
+    for topic in topics or []:
+        value = wanted.get(str(topic).lower())
+        for channel in ([value] if isinstance(value, str) else value or []):
+            if isinstance(channel, str) and channel and channel not in targets:
+                targets.append(channel)
+    own = set(own_channels or [])
+    if not targets or not own:
+        return posts, {}
+    result, moved = [], {}
+    for channel, content, uploads in posts:
+        for to in (targets if channel in own else [channel]):
+            if channel in own and to != channel:
+                origin = moved.setdefault((to, str(content)), [])
+                if channel not in origin:
+                    origin.append(channel)
+            if [to, content, uploads] not in result:
+                result.append([to, content, uploads])
+    return result, moved
 
 
 def split_message(text, limit):
