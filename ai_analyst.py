@@ -58,6 +58,9 @@ PROP_TOOL_CALLS = 'ai_tool_calls'
 # put it back together as ONE assistant turn (and count its budget once).
 PROP_MSG_ID = 'ai_message_id'
 PROP_PART = 'ai_part'
+# The text of an answer's card as the model wrote it. The card shows that text
+# laid out in fields, so the text itself is kept here for reading the thread back.
+PROP_CARD_TEXT = 'ai_card_text'
 
 # Characters to peel off a token before classifying it. Analysts write prose:
 # indicators arrive in backticks, in parentheses, at the end of a sentence.
@@ -1188,11 +1191,124 @@ CARD_HEAD_MAX = 2000
 CARD_TEXT_MAX = 8000
 
 
+_BULLET_RE = re.compile(r'^\s{0,3}[-*\u2022]\s+')
+# "- AbuseIPDB: 40% confidence ...": a bullet that opens with the name of what it is about.
+_NAMED_BULLET_RE = re.compile(r"^(?:\*\*)?([A-Za-z0-9][\w .&/'+-]{0,38}?)(?:\*\*)?:(?:\*\*)?\s+(\S.*)$", re.S)
+_ITALIC_LINE_RE = re.compile(r'^_(.+)_$', re.S)
+_QUERIED_GROUP_RE = re.compile(r'`([^`]*)`: ([^`]*?)(?:; (?=`)|$)')
+_GO_DEEPER = '**Go deeper**'
+# A field with a value this short sits next to another one, two to a row.
+CARD_SHORT_VALUE = 40
+
+
+def _bullets(block):
+    """The bullets of a paragraph that is a list, or None when it is not one."""
+    bullets = []
+    for line in block.split('\n'):
+        if _BULLET_RE.match(line):
+            bullets.append(_BULLET_RE.sub('', line, count=1).strip())
+        elif bullets and line.strip():
+            bullets[-1] += ' ' + line.strip()      # a bullet that runs on over a line break
+        elif line.strip():
+            return None
+    return bullets or None
+
+
+def _queried(inner):
+    """The `Queried` line, tidied: the sources that answered as one list, the others with what happened.
+
+    `inner` is "`<indicator>`: abuseipdb -> ok, threatbook -> error; `<indicator>`: ...",
+    as _post_answer() writes it. Anything that does not read back as that is shown as it is.
+    """
+    groups = _QUERIED_GROUP_RE.findall(inner)
+    if not groups or '; '.join(f'`{query}`: {results}' for query, results in groups) != inner:
+        return inner
+    lines = []
+    for query, results in groups:
+        pairs = [result.rpartition(' \u2192 ') for result in results.split(', ')]
+        if not all(name and status for name, _, status in pairs):
+            return inner
+        answered = [name for name, _, status in pairs if status == 'ok']
+        others = [f'{name} ({status})' for name, _, status in pairs if status != 'ok']
+        parts = []
+        if answered:
+            parts.append(', '.join(answered))
+        if others:
+            parts.append('**no answer:** ' + ', '.join(others))
+        line = ' \u00b7 '.join(parts)
+        lines.append(f'`{query}`: {line}' if len(groups) > 1 else line)
+    return '\n'.join(lines)
+
+
+def card_fields(text):
+    """An answer's text as the fields of a card, or None when it has no list of evidence.
+
+    The model writes a short reply: bullets with the evidence, a line on what to
+    do, and the bot adds its own lines under it. In one block of text that reads
+    as a wall. Here every part gets a heading of its own:
+
+    - a bullet that opens with a name ("AbuseIPDB: ...") is a field under that name;
+      bullets that do not are one field, "Evidence";
+    - prose before the evidence is "Summary", prose after it "What to do next";
+    - "Go deeper", the hunt offer, `Queried` and `Incomplete` are a field each.
+
+    Nothing is left out and nothing is reworded, except the `Queried` line, which
+    is tidied (see _queried()).
+    """
+    fields, prose, evidence = [], [], False
+
+    def add(title, value):
+        value = value.strip()
+        if value:
+            fields.append({'title': title, 'value': value, 'short': len(value) <= CARD_SHORT_VALUE})
+
+    def flush():
+        if prose:
+            add('What to do next' if evidence else 'Summary', '\n\n'.join(prose))
+            prose.clear()
+
+    for block in re.split(r'\n[ \t]*\n', text.strip('\n')):
+        block = block.strip('\n')
+        if not block.strip():
+            continue
+        bullets = _bullets(block)
+        italic = _ITALIC_LINE_RE.match(block.strip()) if '\n' not in block.strip() else None
+        if block.startswith(_GO_DEEPER):
+            flush()
+            first, _, rest = block.partition('\n')
+            add('Go deeper', (first[len(_GO_DEEPER):].strip(' :') + '\n' + rest).strip())
+        elif italic and italic.group(1).startswith('Queried '):
+            flush()
+            add('Sources queried', _queried(italic.group(1)[len('Queried '):]))
+        elif italic and italic.group(1).startswith('Incomplete: '):
+            flush()
+            add('Incomplete', italic.group(1)[len('Incomplete: '):])
+        elif italic and ' hunt ' in italic.group(1):
+            flush()
+            add('Hunt query', italic.group(1))
+        elif bullets:
+            flush()
+            named = [_NAMED_BULLET_RE.match(bullet) for bullet in bullets]
+            if all(named):
+                for match in named:
+                    add(match.group(1).strip(), match.group(2))
+            else:
+                add('Evidence', '\n'.join(f'- {bullet}' for bullet in bullets))
+            evidence = True
+        else:
+            prose.append(block)
+    flush()
+    return fields if evidence else None
+
+
 def answer_card(body):
     """(message, attachments) for an answer; attachments is None when it is no card.
 
     A card needs a first paragraph made of verdict lines only, and something
-    after it. message + a blank line + the attachment's text is `body` again.
+    after it. An answer with a list of evidence is laid out in fields (see
+    card_fields()); any other keeps its text as the card's text, and then
+    message + a blank line + the attachment's text is `body` again. For a card
+    with fields, that text is what card_text() returns.
     """
     head, sep, rest = (body or '').partition(_CARD_SEP)
     lines = [line for line in head.split('\n') if line.strip()]
@@ -1200,15 +1316,29 @@ def answer_card(body):
             or len(rest) > CARD_TEXT_MAX or not all(extract_verdicts(line) for line in lines)):
         return body, None
     labels = [label for _, label in extract_verdicts(body)]
-    attachment = {'fallback': ' '.join(head.replace('*', '').replace('`', '').split()), 'text': rest}
+    attachment = {'fallback': ' '.join(head.replace('*', '').replace('`', '').split())}
+    fields = card_fields(rest)
+    if fields:
+        attachment['fields'] = fields
+    else:
+        attachment['text'] = rest
     colour = CARD_COLOURS.get(min(labels, key=_CARD_SEVERITY.index))
     if colour:
         attachment['color'] = colour
     return head, [attachment]
 
 
+def card_text(body, message):
+    """The part of `body` that answer_card() put in the card, given the message it returned."""
+    return body[len(message) + len(_CARD_SEP):]
+
+
 def reply_text(message, props):
     """What the analyst wrote in one of its reply posts: the message and its card."""
+    kept = (props or {}).get(PROP_CARD_TEXT)
+    if isinstance(kept, str):
+        # A card laid out in fields: its text was kept as written.
+        return _CARD_SEP.join([message or '', kept])
     parts = [message or '']
     for attachment in (props or {}).get('attachments') or ():
         if isinstance(attachment, dict) and isinstance(attachment.get('text'), str):
@@ -2404,7 +2534,7 @@ class AIAnalyst(object):
         await self.post(ctx['chanid'], f'Checking {named}…', ctx['rootid'],
                         {PROP_KEY: PROP_PROGRESS})
 
-    async def _post_text(self, ctx, text, calls_this_turn, attachments=None):
+    async def _post_text(self, ctx, text, calls_this_turn, attachments=None, card=None):
         props = {
             PROP_KEY: PROP_REPLY,
             PROP_TOOL_CALLS: calls_this_turn,
@@ -2412,6 +2542,8 @@ class AIAnalyst(object):
         }
         if attachments:
             props['attachments'] = attachments
+            if card is not None:
+                props[PROP_CARD_TEXT] = card
         await self.post(ctx['chanid'], text, ctx['rootid'], props)
 
     async def _post_answer(self, ctx, text, sources, evidence, state, calls_this_turn):
@@ -2451,7 +2583,11 @@ class AIAnalyst(object):
             body = (f'{body}\n\n_Incomplete: {missing}. This read rests on fewer sources '
                     f'than usual._')
         message, attachments = answer_card(body) if self.cards else (body, None)
-        await self._post_text(ctx, message, calls_this_turn, attachments)
+        # A card laid out in fields no longer holds the answer's text as written,
+        # and the thread is read back from the posts: keep that text with the post.
+        laid_out = bool(attachments) and 'fields' in attachments[0]
+        await self._post_text(ctx, message, calls_this_turn, attachments,
+                              card=card_text(body, message) if laid_out else None)
         if state.mode != 'full':
             return
         for name, query, result in evidence:

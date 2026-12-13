@@ -57,7 +57,96 @@ class AnswerCardTests(unittest.TestCase):
         self.assertEqual(ai_analyst.reply_text(None, {}), '')
 
 
+EVIDENCE = ("- AbuseIPDB: 40% confidence, last report 2026-12-11; hostname `64.176.59.221.vultrusercontent.com`.\n"
+            "- VirusTotal: 1.09% \"possibly malicious\".\n"
+            "- Shodan: only SSH exposed.")
+ADVICE = 'Treat it as a low-tier attacker host: block at the edge.'
+HUNT = '_For an example search for this in your own environment, reply `@ai hunt kql` (or name another query language)._'
+QUERIED = '_Queried `64.176.59.221`: abuseipdb \u2192 ok, virustotal \u2192 ok, threatbook \u2192 error, shodan \u2192 ok_'
+SUSPICIOUS = '**Verdict for `64.176.59.221`: SUSPICIOUS** -- seven AbuseIPDB reports.'
+LAID_OUT = '\n\n'.join([SUSPICIOUS, EVIDENCE, ADVICE, HUNT, QUERIED])
+
+
+def _fields(body):
+    return [(f['title'], f['value']) for f in ai_analyst.answer_card(body)[1][0]['fields']]
+
+
+class LayoutTests(unittest.TestCase):
+    """An answer with a list of evidence is laid out: a heading for each part."""
+
+    def test_every_part_of_the_answer_has_its_own_heading(self):
+        message, attachments = ai_analyst.answer_card(LAID_OUT)
+        self.assertEqual(message, SUSPICIOUS)
+        self.assertNotIn('text', attachments[0])
+        self.assertEqual(attachments[0]['color'], '#E8A317')
+        self.assertEqual(_fields(LAID_OUT), [
+            ('AbuseIPDB', '40% confidence, last report 2026-12-11; hostname `64.176.59.221.vultrusercontent.com`.'),
+            ('VirusTotal', '1.09% "possibly malicious".'),
+            ('Shodan', 'only SSH exposed.'),
+            ('What to do next', ADVICE),
+            ('Hunt query', HUNT[1:-1]),
+            ('Sources queried', 'abuseipdb, virustotal, shodan \u00b7 **no answer:** threatbook (error)'),
+        ])
+
+    def test_a_short_value_sits_next_to_another(self):
+        short = {f['title']: f['short'] for f in ai_analyst.answer_card(LAID_OUT)[1][0]['fields']}
+        self.assertTrue(short['Shodan'])
+        self.assertFalse(short['AbuseIPDB'])
+
+    def test_bullets_without_a_name_are_one_evidence_field(self):
+        body = f'{SUSPICIOUS}\n\nA word first.\n\n- Seven abuse reports this week.\n- AbuseIPDB: 40%.\n\n{ADVICE}'
+        self.assertEqual(_fields(body), [
+            ('Summary', 'A word first.'),
+            ('Evidence', '- Seven abuse reports this week.\n- AbuseIPDB: 40%.'),
+            ('What to do next', ADVICE)])
+
+    def test_a_bullet_that_runs_over_a_line_break_stays_one(self):
+        body = f'{SUSPICIOUS}\n\n- AbuseIPDB: 40% confidence,\n  last report yesterday.\n* **Shodan:** only SSH.'
+        self.assertEqual(_fields(body), [('AbuseIPDB', '40% confidence, last report yesterday.'), ('Shodan', 'only SSH.')])
+
+    def test_go_deeper_and_incomplete_are_fields(self):
+        deeper = '**Go deeper** (lookups you can run yourself):\n- `@shodan 64.176.59.221`: open ports'
+        incomplete = '_Incomplete: `64.176.59.221`: threatbook (error). This read rests on fewer sources than usual._'
+        body = '\n\n'.join([SUSPICIOUS, EVIDENCE, deeper, QUERIED, incomplete])
+        fields = dict(_fields(body))
+        self.assertEqual(fields['Go deeper'], '(lookups you can run yourself)\n- `@shodan 64.176.59.221`: open ports')
+        self.assertEqual(fields['Incomplete'], '`64.176.59.221`: threatbook (error). This read rests on fewer sources than usual.')
+
+    def test_sources_of_several_indicators_keep_their_indicator(self):
+        queried = '_Queried `a.example.com`: threatfox \u2192 ok, urlhaus \u2192 ok; `b.example.com`: threatfox \u2192 timeout_'
+        fields = dict(_fields('\n\n'.join([SUSPICIOUS, EVIDENCE, queried])))
+        self.assertEqual(fields['Sources queried'],
+                         '`a.example.com`: threatfox, urlhaus\n`b.example.com`: **no answer:** threatfox (timeout)')
+
+    def test_a_queried_line_it_cannot_read_is_shown_as_it_is(self):
+        fields = dict(_fields('\n\n'.join([SUSPICIOUS, EVIDENCE, '_Queried something else entirely_'])))
+        self.assertEqual(fields['Sources queried'], 'something else entirely')
+
+    def test_an_answer_without_a_list_keeps_its_text(self):
+        attachment = ai_analyst.answer_card(BODY)[1][0]
+        self.assertEqual(attachment['text'], PROSE)
+        self.assertNotIn('fields', attachment)
+
+    def test_nothing_of_the_answer_is_left_out(self):
+        shown = ' '.join(value for _, value in _fields(LAID_OUT))
+        for piece in ('40% confidence', 'possibly malicious', 'only SSH exposed', 'low-tier attacker host', '@ai hunt kql'):
+            self.assertIn(piece, shown)
+
+    def test_the_answer_reads_back_as_it_was_written(self):
+        message, attachments = ai_analyst.answer_card(LAID_OUT)
+        props = {'attachments': attachments, ai_analyst.PROP_CARD_TEXT: ai_analyst.card_text(LAID_OUT, message)}
+        self.assertEqual(ai_analyst.reply_text(message, props), LAID_OUT)
+
+
 class ReconstructTests(unittest.TestCase):
+    def test_a_laid_out_card_comes_back_as_the_whole_answer(self):
+        message, attachments = ai_analyst.answer_card(LAID_OUT)
+        post = _reply(message)
+        post['props']['attachments'] = attachments
+        post['props'][ai_analyst.PROP_CARD_TEXT] = ai_analyst.card_text(LAID_OUT, message)
+        state = ai_analyst.reconstruct([_user('@ai check 64.176.59.221'), post], BOT, 'compact', 20, '@ai')
+        self.assertEqual(state.history[-1], {'role': 'assistant', 'content': LAID_OUT})
+
     def test_a_card_reply_comes_back_as_the_whole_answer(self):
         message, attachments = ai_analyst.answer_card(BODY)
         post = _reply(message)
@@ -90,6 +179,24 @@ class PostTests(unittest.IsolatedAsyncioTestCase):
         # The offer of a hunt query is part of the answer, so it is in the card.
         self.assertIn('hunt kql', attachment['text'])
         self.assertEqual(post['props'][ai_analyst.PROP_KEY], ai_analyst.PROP_REPLY)
+
+    async def test_an_answer_with_evidence_is_posted_laid_out_and_keeps_its_text(self):
+        answer = ('**Verdict for evil.example.com: MALICIOUS** -- ThreatFox lists it as LockBit C2.\n\n'
+                  '- ThreatFox: LockBit C2, seen 2026-12-01.\n- URLhaus: no record.\n\nBlock it.')
+        post = await self._post(answer)
+        (attachment,) = post['props']['attachments']
+        self.assertNotIn('text', attachment)
+        titles = [field['title'] for field in attachment['fields']]
+        self.assertEqual(titles[:3], ['ThreatFox', 'URLhaus', 'What to do next'])
+        self.assertIn('Hunt query', titles)
+        # What a later turn reads back is the answer as it was written, not the fields.
+        kept = post['props'][ai_analyst.PROP_CARD_TEXT]
+        self.assertIn('- ThreatFox: LockBit C2, seen 2026-12-01.\n- URLhaus: no record.\n\nBlock it.', kept)
+        self.assertEqual(ai_analyst.reply_text(post['message'], post['props']), post['message'] + '\n\n' + kept)
+
+    async def test_a_card_without_fields_keeps_no_second_copy_of_its_text(self):
+        post = await self._post(BODY)
+        self.assertNotIn(ai_analyst.PROP_CARD_TEXT, post['props'])
 
     async def test_an_answer_without_a_verdict_is_posted_as_text(self):
         post = await self._post('Just prose, no verdict.')
