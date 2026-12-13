@@ -31,7 +31,7 @@ def _load(entries=ENTRIES, threshold=7.0, page_scores=None):
         'feedutils': types.SimpleNamespace(
             parse=lambda url, agent=None: types.SimpleNamespace(
                 entries=[_Entry(title=t, link=LINK, description=d) for t, d in entries]),
-            module_default=lambda module, name: threshold),
+            advisory_threshold=lambda: threshold),
     }
     kept = {name: sys.modules.get(name) for name in fake}
     sys.modules.update(fake)

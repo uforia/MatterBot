@@ -30,8 +30,8 @@ PAGE_WORKERS = 5
 
 
 def importScore():
-    # The threshold score from the opencve module.
-    return feedutils.module_default('opencve', 'ADVISORYTHRESHOLD')
+    # opencve's threshold score, or feedutils' own when modules/opencve is not installed.
+    return feedutils.advisory_threshold()
 
 def checkPage(link):
     """The CVSS scores on an advisory page, as the page writes them; [] when it has none.
