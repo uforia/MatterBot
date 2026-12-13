@@ -11,6 +11,7 @@ runner, so they are stubbed before the import.
 """
 
 import logging
+import os
 import sys
 import tempfile
 import textwrap
@@ -261,6 +262,137 @@ class RunModuleTests(MatterfeedTestCase):
         del self.manager.feedmap["MODULES"][name]["CHANNELS"]  # KeyError inside the post loop
         self.assertIs(False, self.manager.runModule(name))
         self.assertTrue(self.logged(logging.ERROR))
+
+
+FEED = """
+    def query(settings=None):
+        return %r
+"""
+
+
+class UnsentPostTests(MatterfeedTestCase):
+    """A post Mattermost did not take is tried again; it used to be recorded as sent and lost."""
+
+    def setUp(self):
+        super().setUp()
+        self.name = self.add_module("mod", FEED % [["news", "seed"]])
+        self.assertIs(True, self.manager.runModule(self.name))  # the first run posts nothing
+        self.runs = 0
+        self.down = set()   # the posts Mattermost refuses
+        self.manager.handleMsg = self.send
+
+    def send(self, channel, module_name, content, uploads=None):
+        if content in self.down:
+            return False
+        self.posted.append(content)
+        return True
+
+    def serve(self, *posts):
+        feed = self.modules_dir / self.name / "feed.py"
+        feed.write_text(textwrap.dedent(FEED % [["news", p] for p in posts]))
+        # Python reuses the compiled feed.py when its size and time are unchanged.
+        self.runs += 1
+        os.utime(feed, (self.runs, self.runs))
+        return self.manager.runModule(self.name)
+
+    def test_a_post_that_was_not_sent_is_sent_on_the_next_run(self):
+        self.down = {"one"}
+        self.assertIs(False, self.serve("one"))
+        self.assertEqual([], self.posted)
+        self.down = set()
+        self.assertIs(True, self.serve("one"))
+        self.assertEqual(["one"], self.posted)
+
+    def test_the_posts_that_were_sent_are_not_sent_again(self):
+        self.down = {"two"}
+        self.assertIs(False, self.serve("one", "two", "three"))
+        self.assertEqual(["one", "three"], self.posted)
+        self.down = set()
+        self.assertIs(True, self.serve("one", "two", "three"))
+        self.assertEqual(["one", "three", "two"], self.posted)
+
+    def test_the_log_says_how_many_were_not_sent(self):
+        self.down = {"one", "two"}
+        self.serve("one", "two")
+        self.assertEqual(["Error    : mod could not send 2 post(s); not recorded, so the next cycle tries again ..."],
+                         self.logged(logging.ERROR))
+
+    def test_a_sender_that_returns_nothing_counts_as_sent(self):
+        # What handleMsg returned before it reported failure.
+        self.manager.handleMsg = lambda channel, module_name, content, uploads=None: self.posted.append(content)
+        self.assertIs(True, self.serve("one"))
+        self.assertIs(True, self.serve("one"))
+        self.assertEqual(["one"], self.posted)
+
+
+class FakeDriver:
+    def __init__(self, fail=None):
+        self.sent, self.fail = [], fail
+        self.posts = self
+
+    def create_post(self, options):
+        if self.fail is not None:
+            raise self.fail
+        self.sent.append((options["channel_id"], options["message"]))
+
+
+class HandleMsgTests(MatterfeedTestCase):
+    def setUp(self):
+        super().setUp()
+        del self.manager.handleMsg     # the real one
+        self._patch("options", types.SimpleNamespace(debug=False, Matterbot={"msglength": 40}))
+        self.manager.channels = {"news": "id-news"}
+
+    def test_a_post_is_sent_to_the_channels_id(self):
+        self.manager.mmDriver = FakeDriver()
+        self.assertIs(True, self.manager.handleMsg("news", "mod", "hello"))
+        self.assertEqual([("id-news", "hello")], self.manager.mmDriver.sent)
+
+    def test_a_post_mattermost_refuses_is_reported_and_logged_on_one_line(self):
+        self.manager.mmDriver = FakeDriver(fail=ConnectionError("refused\r\nPosting  : forged"))
+        self.assertIs(False, self.manager.handleMsg("news", "mod", "hello"))
+        self.assertEqual(["Error   : Cannot post mod message to news: ConnectionError: refused  Posting  : forged"],
+                         self.logged(logging.ERROR))
+
+    def test_a_channel_the_bot_is_not_in_is_logged_and_not_tried_again(self):
+        self.manager.mmDriver = FakeDriver()
+        self.assertIs(True, self.manager.handleMsg("elsewhere", "mod", "hello"))
+        self.assertEqual([], self.manager.mmDriver.sent)
+        self.assertEqual(["Error   : Cannot handle mod message: the bot is not in the 'elsewhere' channel"],
+                         self.logged(logging.ERROR))
+
+    def test_a_long_post_is_sent_whole_in_several_posts(self):
+        self.manager.mmDriver = FakeDriver()
+        lines = [f"line {i} of the post" for i in range(6)]
+        self.assertIs(True, self.manager.handleMsg("news", "mod", "\n".join(lines)))
+        sent = [message for _, message in self.manager.mmDriver.sent]
+        self.assertEqual(lines, "\n".join(sent).split("\n"))
+        self.assertTrue(all(len(message) <= 40 for message in sent))
+
+
+class SplitMessageTests(unittest.TestCase):
+    def test_a_post_within_the_limit_is_left_alone(self):
+        self.assertEqual(["a\n\nb"], matterfeed.split_message("a\n\nb", 10))
+
+    def test_no_line_is_lost(self):
+        # The loop this replaced dropped the line that did not fit at every cut: 10 lines in, 8 out.
+        lines = [f"line {i:02d} " + "x" * 30 for i in range(10)]
+        blocks = matterfeed.split_message("\n".join(lines), 120)
+        self.assertEqual(lines, "\n".join(blocks).split("\n"))
+        self.assertEqual([3, 3, 3, 1], [len(block.split("\n")) for block in blocks])
+        self.assertTrue(all(len(block) <= 120 for block in blocks))
+
+    def test_a_line_longer_than_the_limit_is_cut_and_kept(self):
+        blocks = matterfeed.split_message("head\n" + "y" * 250 + "\ntail", 100)
+        self.assertEqual(["head", "y" * 100, "y" * 100, "y" * 50 + "\ntail"], blocks)
+
+    def test_a_block_is_never_empty(self):
+        for text in ("a" * 10 + "\n\n\n\n\n\n" + "b" * 10, "\n" * 30):
+            for block in matterfeed.split_message(text, 12):
+                self.assertTrue(block.strip())
+
+    def test_a_line_of_exactly_the_limit_fits_one_post(self):
+        self.assertEqual(["a" * 10, "b" * 10], matterfeed.split_message("a" * 10 + "\n" + "b" * 10, 10))
 
 
 class CollectResultTests(MatterfeedTestCase):
