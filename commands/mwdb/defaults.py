@@ -12,18 +12,18 @@ CONTENTTYPE = 'application/json'
 HELP = {
     'DEFAULT': {
         'args': '<blob|hash|multi>',
-        'desc': 'Query MWDB for a blob, hash or multi-lookup (logical AND on e.g. multiple hashes, configs, texts) and display the results.',
+        'desc': 'Query MWDB for a hash, or for the text blobs that hold one or more words, and display the results.',
     },
     'blob': {
         'args': '<text>',
-        'desc': 'Query MWDB for text blobs containing <text> (same as \'text\' mode).',
+        'desc': 'Query MWDB for text blobs containing <text>.',
     },
     'hash': {
-        'args': '<MD5|SHA1|SHA256|SSDEEP|...>',
-        'desc': 'Query MWDB for objects matching the given hash. If available/relevant, a ZIP of the malware and config analysis will also be returned.',
+        'args': '<MD5|SHA1|SHA256|SHA512>',
+        'desc': 'Query MWDB for the file, config or text blob with the given hash. For a file, a ZIP of the sample is attached if the API key may download it.',
     },
     'multi': {
-        'args': '[<MD5>] [<SHA1>] [tag:<..>] [string] ...',
-        'desc': 'Query MWDB for objects matching the given combination of parameters (\'multi-search\' mode).',
+        'args': '<word> [<word>] ...',
+        'desc': 'Query MWDB for the text blobs that hold any of the given words (its \'multi\' search). This is what several words, or one word that is not a hash, do without a subcommand.',
     },
 }

@@ -1,0 +1,143 @@
+{
+  "query": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+  "answer": {
+    "alt_names": [
+      "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+      "VirusShare-44d88612fea8a8f36de82e1278abb02f",
+      "EICAR-Test-File-275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+      "test_double_click_pls_.bat",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "1.bat",
+      "44d88612fea8a8f36de82e1278abb02f",
+      "eicar.com"
+    ],
+    "attributes": [
+      {
+        "id": 3183769,
+        "key": "malwarebazaar",
+        "value": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+      }
+    ],
+    "children": [
+      {
+        "id": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+        "tags": [
+          {
+            "tag": "feed:malwarebazaar"
+          },
+          {
+            "tag": "yara:malw_eicar"
+          },
+          {
+            "tag": "yara:susp_just_eicar"
+          },
+          {
+            "tag": "yara:multi_eicar_ac8f42d6"
+          },
+          {
+            "tag": "feed:vx"
+          },
+          {
+            "tag": "script:win32:bat"
+          },
+          {
+            "tag": "mwdb-cli-selftest"
+          }
+        ],
+        "type": "file",
+        "upload_time": "2013-12-18T12:41:03.115959+00:00"
+      }
+    ],
+    "crc32": "6851CF3C",
+    "favorite": false,
+    "file_name": "/tmp/malware.JSkck/malware",
+    "file_size": 68,
+    "file_type": "ASCII text, with no line terminators",
+    "id": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+    "latest_config": null,
+    "md5": "44d88612fea8a8f36de82e1278abb02f",
+    "parents": [
+      {
+        "id": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+        "tags": [
+          {
+            "tag": "feed:malwarebazaar"
+          },
+          {
+            "tag": "yara:malw_eicar"
+          },
+          {
+            "tag": "yara:susp_just_eicar"
+          },
+          {
+            "tag": "yara:multi_eicar_ac8f42d6"
+          },
+          {
+            "tag": "feed:vx"
+          },
+          {
+            "tag": "script:win32:bat"
+          },
+          {
+            "tag": "mwdb-cli-selftest"
+          }
+        ],
+        "type": "file",
+        "upload_time": "2013-12-18T12:41:03.115959+00:00"
+      },
+      {
+        "id": "993e5d69dca80684a0d5dfae6da79d29b637ce68a4c79795afc7f72546acadf3",
+        "tags": [
+          {
+            "tag": "archive:rar"
+          }
+        ],
+        "type": "file",
+        "upload_time": "2024-09-01T14:25:16.450484+00:00"
+      },
+      {
+        "id": "40d171d3f270a89f19b2f5a8413d285c2746d0590c6a2b2e4773b33b1f50e318",
+        "tags": [
+          {
+            "tag": "feed:vx"
+          },
+          {
+            "tag": "archive:rar"
+          }
+        ],
+        "type": "file",
+        "upload_time": "2024-03-19T02:24:55.387639+00:00"
+      }
+    ],
+    "sha1": "3395856ce81f2b7382dee72602f798b642f14140",
+    "sha256": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+    "sha512": "cc805d5fab1fd71a4ab352a9c533e65fb2d5b885518f4e565e68847223b8e6b85cb48f3afad842726d99239c9e36505c64b0dc9a061d9e507d833277ada336ab",
+    "share_3rd_party": true,
+    "ssdeep": null,
+    "tags": [
+      {
+        "tag": "feed:malwarebazaar"
+      },
+      {
+        "tag": "yara:malw_eicar"
+      },
+      {
+        "tag": "yara:susp_just_eicar"
+      },
+      {
+        "tag": "yara:multi_eicar_ac8f42d6"
+      },
+      {
+        "tag": "feed:vx"
+      },
+      {
+        "tag": "script:win32:bat"
+      },
+      {
+        "tag": "mwdb-cli-selftest"
+      }
+    ],
+    "type": "file",
+    "upload_time": "2013-12-18T12:41:03.115959+00:00"
+  }
+}
