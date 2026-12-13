@@ -313,6 +313,10 @@ def _set_keys(settings):
             elif isinstance(k, str) and KEY_NAME.match(k) and (v is None or isinstance(v, str)):
                 d[k] = SENTINEL
                 count += 1
+            elif isinstance(k, str) and KEY_NAME.match(k) and isinstance(v, list) and all(isinstance(i, str) for i in v):
+                # A module that picks one of several keys (leakix) keeps them in a list.
+                d[k] = [SENTINEL]
+                count += 1
     for name, value in list(vars(settings).items()):
         if isinstance(value, dict):
             walk(value)

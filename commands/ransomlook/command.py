@@ -34,6 +34,28 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+class _Unanswered(Exception):
+    """RansomLook answered with something other than 200."""
+
+
+def _answer(endpoint, headers):
+    """The API's answer, or _Unanswered: an error page is HTML and has no JSON to read."""
+    response = requests.get(url=endpoint, headers=headers, timeout=(10, 30))
+    if response.status_code != 200:
+        raise _Unanswered(response.status_code)
+    return response
+
+
+def _matches(query, names):
+    """The names that contain the query; the one that equals it, if there is one."""
+    if not isinstance(names, list):
+        return []
+    wanted = query.lower()
+    found = [name for name in names if isinstance(name, str) and wanted in name.lower()]
+    exact = [name for name in found if name.lower() == wanted]
+    return exact or found
+
+
 def process(command, channel, username, params, files, conn):
     stripchars = r'\|\`\r\n\'\"'
     regex = re.compile('[%s]' % stripchars)
@@ -56,8 +78,6 @@ def process(command, channel, username, params, files, conn):
                 'market',
                 'markets',
                 'posts',
-                'tgchannels',
-                'tgmessages',
             )
             querytype = params[0].lower()
             if querytype not in querytypes:
@@ -77,19 +97,17 @@ def process(command, channel, username, params, files, conn):
             if querytype == 'group':
                 if query:
                     endpoint = settings.APIURL['ransomlook']['url']+'groups'
-                    with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
+                    with _answer(endpoint, headers) as response:
                         json_response = response.json()
-                        if len(json_response):
-                            candidates = []
-                            for group in json_response:
-                                if query.lower() in group.lower():
-                                    candidates.append(group)
-                        if len(candidates)>1:
+                        candidates = _matches(query, json_response)
+                        if not candidates:
+                            messages.append({'text': f"No group matches `{query}`. `@ransomlook groups` lists them all."})
+                        elif len(candidates)>1:
                             message = 'Please be more specific, as multiple groups match your query: `%s`' % '`, `'.join(candidates)
                             messages.append({'text': message})
                         else:
                             endpoint = settings.APIURL['ransomlook']['url']+f"group/{candidates[0]}"
-                            with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
+                            with _answer(endpoint, headers) as response:
                                 groupinfo = response.json()[0]
                                 if len(response.json())>1:
                                     posts = response.json()[1]
@@ -131,8 +149,9 @@ def process(command, channel, username, params, files, conn):
                                                     message += f"| {value} "
                                             message += '|\n'
                                             if len(uploads)<10:
-                                                if 'screen' in location:
-                                                    filename = group+'-'+location['fqdn']+'-'+location['lastscrape'].split(' ')[0]+'.png'
+                                                if location.get('screen'):
+                                                    # Named after the group that was looked up; it was the last name in the list.
+                                                    filename = candidates[0]+'-'+str(location.get('fqdn'))+'-'+str(location.get('lastscrape')).split(' ')[0]+'.png'
                                                     png = base64.b64decode(location['screen'])
                                                     uploads.append({'filename': filename, 'bytes': png})
                                         message += "\n\n"
@@ -174,7 +193,7 @@ def process(command, channel, username, params, files, conn):
                     messages.append({'text': message})
             if querytype == 'groups':
                 endpoint = settings.APIURL['ransomlook']['url']+'groups'
-                with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
+                with _answer(endpoint, headers) as response:
                     json_response = response.json()
                     if len(json_response):
                         count = 1
@@ -191,19 +210,17 @@ def process(command, channel, username, params, files, conn):
             if querytype == 'market':
                 if query:
                     endpoint = settings.APIURL['ransomlook']['url']+'markets'
-                    with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
+                    with _answer(endpoint, headers) as response:
                         json_response = response.json()
-                        if len(json_response):
-                            candidates = []
-                            for market in json_response:
-                                if query.lower() in market.lower():
-                                    candidates.append(market)
-                        if len(candidates)>1:
+                        candidates = _matches(query, json_response)
+                        if not candidates:
+                            messages.append({'text': f"No market matches `{query}`. `@ransomlook markets` lists them all."})
+                        elif len(candidates)>1:
                             message = 'Please be more specific, as multiple markets match your query: `%s`' % '`, `'.join(candidates)
                             messages.append({'text': message})
                         else:
                             endpoint = settings.APIURL['ransomlook']['url']+f"market/{candidates[0]}"
-                            with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
+                            with _answer(endpoint, headers) as response:
                                 marketinfo = response.json()[0]
                                 if len(response.json())>1:
                                     posts = response.json()[1]
@@ -245,8 +262,9 @@ def process(command, channel, username, params, files, conn):
                                                     message += f"| {value} "
                                             message += '|\n'
                                             if len(uploads)<10:
-                                                if 'screen' in location:
-                                                    filename = market+'-'+location['fqdn']+'-'+location['lastscrape'].split(' ')[0]+'.png'
+                                                if location.get('screen'):
+                                                    # Named after the market that was looked up; it was the last name in the list.
+                                                    filename = candidates[0]+'-'+str(location.get('fqdn'))+'-'+str(location.get('lastscrape')).split(' ')[0]+'.png'
                                                     png = base64.b64decode(location['screen'])
                                                     uploads.append({'filename': filename, 'bytes': png})
                                         message += "\n\n"
@@ -288,7 +306,7 @@ def process(command, channel, username, params, files, conn):
                     messages.append({'text': message})
             if querytype == 'markets':
                 endpoint = settings.APIURL['ransomlook']['url']+'markets'
-                with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
+                with _answer(endpoint, headers) as response:
                     json_response = response.json()
                     if len(json_response):
                         count = 1
@@ -307,7 +325,7 @@ def process(command, channel, username, params, files, conn):
                 filter = None
                 if query:
                     filter = query
-                with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
+                with _answer(endpoint, headers) as response:
                     json_response = response.json()
                     if len(json_response):
                         count = 1
@@ -364,109 +382,10 @@ def process(command, channel, username, params, files, conn):
                         message += '\n\n'
                         if content:
                             messages.append({'text': message})
-            if querytype == 'tgchannels':
-                endpoint = settings.APIURL['ransomlook']['url']+'telegram/channels'
-                with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
-                    json_response = response.json()
-                    if len(json_response):
-                        count = 1
-                        message = '**Ransomlook Telegram Channels List**\n\n'
-                        message += '| Channel ' * settings.WIDTH + '|\n'
-                        message += '| :- ' * settings.WIDTH + '|\n'
-                        for tgchannel in sorted(json_response):
-                            message += f"| `{tgchannel}` "
-                            if not count % settings.WIDTH:
-                                message += '|\n'
-                            count += 1
-                        message += '\n\n'
-                        messages.append({'text': message})
-            if querytype == 'tgmessages':
-                if query:
-                    endpoint = settings.APIURL['ransomlook']['url']+'telegram/channels'
-                    content = False
-                    filter = None
-                    candidates = []
-                    searches = [query]
-                    query = query.split(' ')
-                    if len(query)>1:
-                        filter = query[-1]
-                        searches.append(' '.join(query[:-1]))
-                    else:
-                        filter = None
-                    with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
-                        json_response = response.json()
-                        if len(json_response):
-                            for tgchannel in json_response:
-                                for search in searches:
-                                    if search.lower() in tgchannel.lower():
-                                        candidates.append(tgchannel)
-                        if len(candidates)>1:
-                            message = 'Please be more specific, as multiple Telegram channels match your query: `%s`' % '`, `'.join(candidates)
-                            messages.append({'text': message})
-                        if len(candidates):
-                            endpoint = settings.APIURL['ransomlook']['url']+f"telegram/channel/{candidates[0]}"
-                            with requests.get(url=endpoint, headers=headers, timeout=(10, 30)) as response:
-                                json_response = response.json()
-                                if len(json_response):
-                                    tgchannelinfo = json_response[0]
-                                    if len(response.json())>1:
-                                        tgmessages = json_response[1]
-                                    if len(tgchannelinfo):
-                                        if filter:
-                                            message = f"**Ransomlook Telegram `{candidates[0]}` Channel Messages matching `{filter}` (Last `{limit}` entries)**\n"
-                                        else:
-                                            message = f"**Ransomlook Telegram `{candidates[0]}` Channel Messages (Last `{limit}` entries)**\n"
-                                        meta = tgchannelinfo['meta'] if tgchannelinfo['meta'] else 'N/A'
-                                        link = tgchannelinfo['link'] if tgchannelinfo['link'] else 'N/A'
-                                        message += f"**Description:** `{meta}`\n**Link:** `{link}`\n\n"
-                                        if len(tgmessages):
-                                            count = 1
-                                            message += "| Timestamp | Message | Image |\n"
-                                            message += "| :- | :- | :- |\n"
-                                            for tgmessage in sorted(tgmessages, reverse=True):
-                                                if count > limit:
-                                                    break
-                                                timestamp = tgmessage
-                                                if 'message' not in tgmessages[tgmessage]:
-                                                    break
-                                                msg = tgmessages[tgmessage]['message'] if tgmessages[tgmessage]['message'] else None
-                                                if msg:
-                                                    msg = regex.sub(' ', msg)
-                                                images = tgmessages[tgmessage]['image'] if len(tgmessages[tgmessage]['image']) else []
-                                                if filter:
-                                                    if msg:
-                                                        if filter.lower() not in msg.lower():
-                                                            continue
-                                                    else:
-                                                        continue
-                                                if msg or len(images):
-                                                    if not len(images):
-                                                        imagelist = '-'
-                                                    else:
-                                                        imagelist = '`, `'.join(images)
-                                                    message += f"| {timestamp} | `{msg}` | `{imagelist}` |\n"
-                                                    content = True
-                                                    for image in images:
-                                                        imageurl = settings.APIURL['ransomlook']['url']+f"telegram/channel/{candidates[0]}/image/%s" % (urllib.parse.quote_plus(image,))
-                                                        with requests.get(url=imageurl, headers=headers, timeout=(10, 30)) as image:
-                                                            for header in image.headers:
-                                                                if header.lower() == 'content-disposition':
-                                                                    filename = urllib.parse.unquote_plus(re.findall('filename=(.+)', image.headers[header], re.IGNORECASE)[0]).replace('?','-').replace('"','')
-                                                                    bytes = image.content
-                                                                    if len(uploads)<10:
-                                                                        uploads.append({'filename': filename, 'bytes': bytes})
-                                                count += 1
-                                            message += '\n\n'
-                                    if content:
-                                        if len(uploads):
-                                            messages.append({'text': message, 'uploads': uploads})
-                                        else:
-                                            messages.append({'text': message})
-                else:
-                    message = 'Please specify a (partial) group name to query!'
-                    messages.append({'text': message})
         else:
             messages.append({'text': f"RansomLook module does not understand type/query: {querytype}/{query}"})
+    except _Unanswered as e:
+        messages.append({'text': f"RansomLook did not answer the lookup (HTTP {e.args[0]})."})
     except Exception:
         log.exception("ransomlook module error")
         messages.append({'text': 'The RansomLook lookup failed; see the bot log for details.'})

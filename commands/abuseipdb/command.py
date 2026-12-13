@@ -133,14 +133,15 @@ def process(command, channel, username, params, files, conn):
                                     if field in data:
                                         value = data[field]
                                         if field == 'countryCode':
-                                            value = ':flag-'+value.lower()+':'
+                                            # AbuseIPDB has no country for an address that is not public (10.0.0.1, ::1).
+                                            value = ':flag-'+value.lower()+':' if isinstance(value, str) and value else '-'
                                         elif field == 'isTor':
                                             if value:
                                                 value = ':onion:'
                                             else:
                                                 value = '-'
                                         elif field == 'hostnames':
-                                            if len(value)>0:
+                                            if value and len(value)>0:
                                                 value = '`'+'`, `'.join(value)+'`'
                                             else:
                                                 value = '-'
@@ -153,12 +154,12 @@ def process(command, channel, username, params, files, conn):
                                                 value = ':waving_black_flag:'
                                         elif field == 'reports':
                                             uniquecats = set()
-                                            for report in data[field]:
+                                            for report in data[field] or []:
                                                 if report:
                                                     if 'categories' in report:
                                                         categories = report['categories']
                                                         for category in categories:
-                                                            uniquecats.add(reportCategories[str(category)])
+                                                            uniquecats.add(reportCategories.get(str(category), str(category)))
                                             if len(uniquecats):
                                                 value = '`'+'`, `'.join(uniquecats)+'`'
                                             else:
