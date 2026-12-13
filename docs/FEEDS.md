@@ -290,6 +290,12 @@ Modules:
   gets its posts.
 - The bot has to be a member of every channel named. A post for a channel it is
   not in is logged as an error and not sent.
+- With `topic_channels_create: True` the bot sees to that itself. At every
+  start it joins the channels named that it is not in, and creates the ones
+  that do not exist: public channels in its own team, named as written. Its
+  account needs Mattermost's permission to create public channels. A channel it
+  could neither join nor create is named in the log, and nothing else stops.
+  It invites nobody: a channel it made has only the bot in it until people join.
 - Topic names are matched without regard to case.
 
 Turning it on does not post anything twice: an entry that was already posted in

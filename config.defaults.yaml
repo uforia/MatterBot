@@ -79,6 +79,11 @@ Modules:
   #   Vulnerabilities: "feed-vulnerabilities"
   #   Advisories: ["feed-advisories", "soc"]
   topic_channels: {}
+  # True: at every start, join the channels named above that the bot is not in,
+  # and create the ones that do not exist (public, in the bot's team). The bot's
+  # account needs the permission to do that. False: an operator makes the
+  # channels and adds the bot.
+  topic_channels_create: False
   # matterfeed asks a feed only for what changed since it last read it, when the
   # feed's server supports that (see docs/FEEDS.md, "Unchanged feeds"). Set to
   # False to download every feed in full on every cycle, as it used to.

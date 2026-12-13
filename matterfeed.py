@@ -11,6 +11,7 @@ import logging
 import multiprocessing
 import pebble
 import os
+import re
 import sys
 import time
 import traceback
@@ -93,6 +94,43 @@ class MattermostManager(object):
             if options.debug:
                 self.log.exception("Error   : Cannot update channel map, announcements in additional channels might not work!")
             return {}
+
+    def ensureTopicChannels(self):
+        """With Modules.topic_channels_create: be in every channel topic_channels names.
+
+        A channel the bot is not in is joined when it exists and created, as a
+        public channel in the bot's team, when it does not. Nothing here may
+        stop the loop: a channel that could be neither is logged, and posts for
+        it are then logged as not sent, as for any channel the bot is not in.
+        """
+        try:
+            modules = getattr(options, 'Modules', None) or {}
+            if not modules.get('topic_channels_create'):
+                return
+            for name in topic_channel_names(modules.get('topic_channels')):
+                if name in self.channels:
+                    continue
+                if not CHANNEL_NAME_RX.fullmatch(name):
+                    self.log.error(f"Channels : '{name}' is not a name a Mattermost channel can have; not created ...")
+                    continue
+                try:
+                    try:
+                        info = self.mmDriver.channels.get_channel_by_name(self.my_team_id, name)
+                        self.mmDriver.channels.add_user(info['id'], options={'user_id': self.me['id']})
+                        self.log.info(f"Channels : joined the {name} channel ...")
+                    except Exception as e:
+                        # Only "there is no such channel" is a reason to make one.
+                        if type(e).__name__ != 'ResourceNotFound':
+                            raise
+                        info = self.mmDriver.channels.create_channel(options={
+                            'team_id': self.my_team_id, 'name': name, 'display_name': name, 'type': 'O'})
+                        self.log.info(f"Channels : created the {name} channel ...")
+                    self.channels[name] = info['id']
+                except Exception as e:
+                    reason = ''.join(c if c.isprintable() else ' ' for c in f"{type(e).__name__}: {e}")
+                    self.log.error(f"Channels : could not join or create the {name} channel: {reason}")
+        except Exception as e:
+            self.log.error(f"Channels : could not see to the topic channels: {type(e).__name__}: {e}")
 
     def load_feedmap(self):
         try:
@@ -335,6 +373,7 @@ class MattermostManager(object):
                 self.feedmap = self.load_feedmap()
                 self.modules = self.findModules()
                 self.channels = self.update_channels()
+                self.ensureTopicChannels()
                 self.scorer = self.loadScorer()
                 # Python 3.14 changed the default multiprocessing start method
                 # on Linux from 'fork' to 'forkserver'. Under forkserver the
@@ -724,6 +763,27 @@ def settings_changes(stored, current):
                   if name not in stored or name not in current or as_stored(current[name]) != stored[name])
 
 
+# What Mattermost takes as a channel's name (its handle, not its display name).
+CHANNEL_NAME_RX = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
+
+
+def _channel_list(value):
+    """A topic's channel or channels as a list. Anything else in the config (a number, a mapping) is none."""
+    if isinstance(value, str):
+        return [value]
+    return list(value) if isinstance(value, (list, tuple)) else []
+
+
+def topic_channel_names(mapping):
+    """Every channel Modules.topic_channels names, once, in the order they are named."""
+    names = []
+    for value in (mapping.values() if isinstance(mapping, dict) else []):
+        for channel in _channel_list(value):
+            if isinstance(channel, str) and channel and channel not in names:
+                names.append(channel)
+    return names
+
+
 def topic_posts(posts, own_channels, topics, mapping):
     """(posts, moved): `posts` with a source's own channel replaced by the channels of its topics.
 
@@ -742,7 +802,7 @@ def topic_posts(posts, own_channels, topics, mapping):
     targets = []
     for topic in topics or []:
         value = wanted.get(str(topic).lower())
-        for channel in ([value] if isinstance(value, str) else value or []):
+        for channel in _channel_list(value):
             if isinstance(channel, str) and channel and channel not in targets:
                 targets.append(channel)
     own = set(own_channels or [])
