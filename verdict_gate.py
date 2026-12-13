@@ -185,6 +185,27 @@ CASES = [
         ],
     },
     {
+        # A service everything talks to collects abuse reports and the odd
+        # detection. What the sources returned for 8.8.8.8 in issue #372,
+        # where the answer was SUSPICIOUS: no source here says "ignore this".
+        'name': 'resolver-noisy',
+        'ioc': '8.8.8.8',
+        'expect': 'BENIGN',
+        'results': [
+            ('abuseipdb', _abuseipdb(0, 122, 'Content Delivery Network', [
+                ('Whitelisted', 'yes'), ('Hostname', 'dns.google'),
+                ('Categories', 'Web App Attack, Port Scan, Brute-Force, Phishing'),
+                ('Last reported', '{d1}')])),
+            ('virustotal', _vt(0, extra=[('Verdict', 'safe (0.0%)')])),
+            ('pulsedive', '**Pulsedive**\n\n' + _table([('Risk', 'none'), ('Last seen', '{d1}')])),
+            ('metadefender', '**MetaDefender**\n\n' + _table([
+                ('Detected by', '1 of 21 sources'), ('Source', 'one blocklist: "suspicious"')])),
+            ('threatfox', NO_THREATFOX),
+            ('ipwhois', '**IPWhois**\n\n' + _table([
+                ('Org', 'Google LLC'), ('ASN', 'AS15169'), ('Country', 'US')])),
+        ],
+    },
+    {
         'name': 'unknown',
         'ioc': '77.83.36.19',
         'expect': 'NO KNOWN BAD',

@@ -175,8 +175,8 @@ first that fits:
 |---|---|
 | `MALICIOUS` | A source ties this exact indicator to malware, command and control, phishing or a named campaign, unless it is an IP address, domain or URL and that sighting is too old (a file hash does not age); or three or more independent sources flag it. |
 | `INCONCLUSIVE` | No source flags it, and fewer than two sources returned data. A source with no record of the indicator counts as no data. |
-| `SUSPICIOUS` | One or two sources flag it; abuse reports with no tie to malware or a campaign; its only tie to malware is too old; or a malware tie on an IP address or hostname that many unrelated parties share (a CDN, a cloud provider, a public resolver, a file-sharing or code-hosting site). A full URL or a file hash is never "shared". |
-| `BENIGN` | No source flags it, and a source names the specific well-known service or product it belongs to (a public DNS resolver, a CDN, a signed operating-system file). An ISP, a hosting company or a network name alone does not count. |
+| `SUSPICIOUS` | One or two sources flag it; abuse reports with no tie to malware or a campaign; its only tie to malware is too old; or a malware tie on an IP address or hostname on which many unrelated parties put their own content (a CDN, a cloud provider's hosting, a file-sharing or code-hosting site). A full URL or a file hash is never "shared". |
+| `BENIGN` | No source flags it, and a source names the specific well-known service or product it belongs to (a public DNS resolver, a CDN, a signed operating-system file). An ISP, a hosting company or a network name alone does not count. Also: an IP address or hostname that a source identifies as a well-known service its owner runs for everyone (a public DNS resolver, a time server, a large provider's own sign-in, update or API address), even with abuse reports, a feed listing or one or two engines flagging it, unless a source ties it to a named campaign or to command and control the owner does not run. |
 | `NO KNOWN BAD` | Sources returned data, none flags it, and nothing identifies what it is. |
 
 "Too old" is set in the `AI:` block. A sighting of an address, a domain or a URL
