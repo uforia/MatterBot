@@ -190,6 +190,37 @@ class ImportPathTests(MatterfeedTestCase):
         self.assertNotIn("feedutils", sys.modules)
 
 
+class RetiredModuleTests(MatterfeedTestCase):
+    """A module that was removed from disk must not stay in the feedmap as a feed to subscribe to."""
+
+    def setUp(self):
+        super().setUp()
+        self.feedmap_file = self.tmp / "feedmap.json"
+        self._patch("options", types.SimpleNamespace(debug=False, Modules={"feedmap": str(self.feedmap_file)}))
+        name = self.add_module("kept", HEALTHY)
+        (self.modules_dir / name / "defaults.py").write_text('NAME = "Kept"\nCHANNELS = ("news",)\nTOPICS = ("CTI",)\n')
+        self.manager.feedmap = {
+            "MODULES": {"kept": {"NAME": "Kept", "CHANNELS": ["news"], "TOPICS": ["CTI"], "SETTINGS": {}},
+                        "gone": {"NAME": "Gone", "CHANNELS": ["news", "soc"], "TOPICS": ["CTI"], "SETTINGS": {}}},
+            "TOPICS": {"CTI": ["gone", "kept"]}}
+
+    def test_it_leaves_the_modules_and_the_topics(self):
+        self.assertEqual(["kept"], sorted(self.manager.findModules()))
+        self.assertEqual(["kept"], sorted(self.manager.feedmap["MODULES"]))
+        self.assertEqual({"CTI": ["kept"]}, self.manager.feedmap["TOPICS"])
+        self.assertIn("Fixing   : Module 'gone' no longer exists, removing it from the feedmap ...", self.logged(logging.INFO))
+
+    def test_the_file_is_written_without_it(self):
+        import json
+        self.manager.findModules()
+        self.assertEqual(["kept"], sorted(json.loads(self.feedmap_file.read_text())["MODULES"]))
+
+    def test_a_module_that_exists_keeps_its_channels(self):
+        self.manager.feedmap["MODULES"]["kept"]["CHANNELS"] = ["news", "soc"]
+        self.manager.findModules()
+        self.assertEqual(["news", "soc"], self.manager.feedmap["MODULES"]["kept"]["CHANNELS"])
+
+
 class CallModuleTests(MatterfeedTestCase):
     def call(self, source):
         return self.manager.callModule(self.add_module("mod", source), {})

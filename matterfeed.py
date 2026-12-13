@@ -287,6 +287,12 @@ class MattermostManager(object):
                 if len(difference):
                     self.log.info(f"Fixing   : Now missing module '{module_name}' removed from {topic} list ...")
                 self.feedmap['TOPICS'][topic] = sorted(list(newtopicmodulelist))
+            # A module that is gone from disk leaves the feedmap too. It used to
+            # stay under MODULES, with its channels, and was listed as a feed
+            # one can subscribe to for as long as the file lived.
+            for module_name in sorted(set(self.feedmap['MODULES']) - set(modules)):
+                self.log.info(f"Fixing   : Module '{module_name}' no longer exists, removing it from the feedmap ...")
+                del self.feedmap['MODULES'][module_name]
             # Save the feedmap and summarize the results
             self.log.info(f"Saving   : New feedmap {options.Modules['feedmap']} ...")
             self.update_feedmap()

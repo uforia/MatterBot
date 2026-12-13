@@ -22,7 +22,6 @@ The currently supported sources are listed below:
 | Australian Cyber Security Centre                                                                 | RSS            | No               | No                |
 | Bad Sector Labs Newsletter                                                                       | RSS            | No               | No                |
 | Barracuda Threat Intelligence                                                                    | RSS            | No               | No                |
-| Binary Defense                                                                                   | RSS            | No               | No                |
 | Bishop Fox Offensive Security                                                                    | RSS            | No               | No                |
 | Bleepingcomputer News                                                                            | RSS            | No               | No                |
 | Bluesky Social Network                                                                           | RSS            | No               | No                |
@@ -55,7 +54,6 @@ The currently supported sources are listed below:
 | Cisco Security Advisories                                                                        | RSS            | No               | No                |
 | CiscoTalos Threat Intelligence                                                                   | RSS            | No               | No                |
 | CISecurity                                                                                       | RSS            | No               | No                |
-| Citrix Netscaler Blog                                                                            | RSS            | No               | No                |
 | Claroty Vulnerability Disclosures                                                                | RSS            | No               | No                |
 | Cloudseclist Newsletter                                                                          | RSS            | No               | No                |
 | Cqure Blog                                                                                       | RSS            | No               | No                |
@@ -90,7 +88,6 @@ The currently supported sources are listed below:
 | GreyNoise Threat Intelligence                                                                    | RSS            | No               | No                |
 | Group-IB Blog                                                                                    | RSS            | No               | No                |
 | Hacktron AI Threat Research                                                                      | RSS            | No               | No                |
-| Hadrian Security Blog                                                                            | RSS            | No               | No                |
 | Harfanglab Threat Intelligence                                                                   | RSS            | No               | No                |
 | Helpnet Security                                                                                 | RSS            | No               | No                |
 | Horizon3 Threat Research                                                                         | RSS            | No               | No                |
@@ -113,7 +110,6 @@ The currently supported sources are listed below:
 | KrebsOnSecurity Blog                                                                             | RSS            | No               | No                |
 | Kyberturvallisuuskeskuksen Suomi (NCSC-FI)                                                       | RSS            | No               | No                |
 | Lab52 Threat Intelligence                                                                        | RSS            | No               | No                |
-| Lumen Black Lotus Labs                                                                           | RSS            | No               | No                |
 | MajorLeagueHacking News                                                                          | RSS            | No               | No                |
 | Mastodon Social Network                                                                          | RSS            | No               | No                |
 | MatterBot Github                                                                                 | RSS            | No               | No                |
@@ -204,7 +200,6 @@ The currently supported sources are listed below:
 | Trustwave SpiderLabs                                                                             | RSS            | No               | No                |
 | Tweakers.net Nieuws                                                                              | RSS            | No               | No                |
 | US-CERT National Cyber Awareness System (Advisories, Alerts, Analysis Reports, Current Activity) | RSS            | No               | No                |
-| Validin Threat Intelligence                                                                      | RSS            | No               | No                |
 | VARIoT IoT Vulnerabilities                                                                       | JSON           | Yes              | No                |
 | Varonis Threat Research                                                                          | RSS            | No               | No                |
 | Veeam Advisories                                                                                 | RSS            | No               | No                |
