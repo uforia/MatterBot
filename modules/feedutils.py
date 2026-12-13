@@ -2,6 +2,8 @@
 
 import importlib
 import importlib.util
+import json
+import time
 import os
 import re
 from collections import namedtuple
@@ -156,6 +158,10 @@ def fetch_failure(feed):
     if feed.get('entries'):
         return None
     status = feed.get('status')
+    if status == 304:
+        # "Not changed since you last asked": the answer to a conditional
+        # request, and it has no body to recognise as a feed.
+        return None
     if isinstance(status, int) and status >= 400:
         return f"HTTP {status}"
     if feed.get('version'):
@@ -168,6 +174,52 @@ def fetch_failure(feed):
     return one_line(f"{type(cause).__name__}: {cause}")[:_MAX_REASON]
 
 
+# --- Conditional requests ---------------------------------------------------
+#
+# Most feeds change a few times a day and are asked every ten minutes. A server
+# that sends an ETag or a Last-Modified header answers "304 Not Modified",
+# without the feed, when it is given that value back. parse() does so when the
+# main loop has named a file to keep the values in (remember_fetches_in);
+# without one, every request is a plain one, as before.
+#
+# An unchanged feed comes back with no entries, which a module reads as
+# "nothing new". Two things depend on a feed being read in full now and then:
+# the post history forgets a post it has not seen in a feed for 90 days, and a
+# module's first run records what the feed serves. So a feed is asked in full
+# again when the last full answer is FULL_FETCH_EVERY seconds old.
+FULL_FETCH_EVERY = 6 * 3600
+_FORGET_AFTER = 30 * 86400
+_fetch_file = None
+
+
+def remember_fetches_in(path):
+    """Keep each feed's ETag and Last-Modified in `path` (JSON) and ask conditionally. None switches it off."""
+    global _fetch_file
+    _fetch_file = path
+
+
+def _fetches():
+    try:
+        with open(_fetch_file, encoding='utf-8') as f:
+            known = json.load(f)
+        return known if isinstance(known, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember(known, now):
+    """Written whole, or not at all. A file that cannot be written costs the saving, nothing else."""
+    try:
+        known = {url: entry for url, entry in known.items()
+                 if isinstance(entry, dict) and now - entry.get('full', 0) < _FORGET_AFTER}
+        temporary = f'{_fetch_file}.{os.getpid()}.new'
+        with open(temporary, 'w', encoding='utf-8') as f:
+            json.dump(known, f)
+        os.replace(temporary, _fetch_file)
+    except OSError:
+        pass
+
+
 def parse(source, **kwargs):
     """feedparser.parse(), except that a failed fetch raises FeedFetchError.
 
@@ -178,12 +230,30 @@ def parse(source, **kwargs):
 
     The reason never repeats the URL: the caller already knows which source it
     asked for, and a feed URL can carry a token.
+
+    A feed that has not changed since it was last read comes back with no
+    entries (see "Conditional requests" above).
     """
     import feedparser  # imported lazily so feedutils stays importable without it (stdlib-only test runner)
-    feed = feedparser.parse(source, **kwargs)
+    remembering = bool(_fetch_file) and isinstance(source, str) and source.startswith(('http://', 'https://'))
+    known, now = (_fetches() if remembering else {}), time.time()
+    last = known.get(source) if isinstance(known.get(source), dict) else {}
+    conditional = bool(last.get('etag') or last.get('modified')) and 0 <= now - last.get('full', 0) < FULL_FETCH_EVERY
+    if conditional and 'etag' not in kwargs and 'modified' not in kwargs:
+        feed = feedparser.parse(source, etag=last.get('etag'), modified=last.get('modified'), **kwargs)
+    else:
+        feed = feedparser.parse(source, **kwargs)
     reason = fetch_failure(feed)
     if reason:
         raise FeedFetchError(reason)
+    if remembering and feed.get('status') != 304:
+        etag, modified = feed.get('etag'), feed.get('modified')
+        if isinstance(etag, str) or isinstance(modified, str):
+            known[source] = {'etag': etag if isinstance(etag, str) else None,
+                             'modified': modified if isinstance(modified, str) else None, 'full': now}
+        else:
+            known.pop(source, None)
+        _remember(known, now)
     return feed
 
 

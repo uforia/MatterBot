@@ -222,6 +222,21 @@ The currently supported sources are listed below:
 | Zero Day Initiative Upcoming Advisories                                                          | RSS            | No               | No                |
 | Zetier Threat Intelligence                                                                       | RSS            | No               | No                |
 
+## Unchanged feeds
+
+Most feeds change a few times a day and are asked every ten minutes. When a
+feed's server sends an `ETag` or a `Last-Modified` header, `matterfeed` gives
+that value back on the next request, and the server answers "304 Not Modified"
+without sending the feed again. A module then has nothing new to post, which
+is what it would have found out by reading the whole feed.
+
+- Every feed is still read in full at least once every six hours.
+- The values are kept per module, in `modules/<name>/<name>.fetches.json`.
+  Delete the file and the next request is a plain one.
+- A feed whose server sends neither header is downloaded in full every time.
+- `conditional_requests: False` under `Modules:` in `config.yaml` switches it
+  off.
+
 New Matterfeed modules can be created. A boilerplate example can be found in the `modules` directory.
 Every module is categorized in one or more topic(s). Users can subscribe or unsubscribe to specific newsfeeds or to a whole topic.
 
