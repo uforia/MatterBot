@@ -268,6 +268,42 @@ A value changed by hand in `feedmap.json` under `SETTINGS` is therefore
 replaced at the next start; put it in the module's `settings.py`. The channels
 and topics in `feedmap.json` are not touched by this.
 
+## A channel per topic
+
+Every source has one or more topics, and nearly all of them post to one default
+channel. `topic_channels` gives a topic a channel of its own:
+
+```yaml
+Modules:
+  topic_channels:
+    Exploits: "feed-exploits"
+    Vulnerabilities: "feed-vulnerabilities"
+    Advisories: ["feed-advisories", "soc"]
+```
+
+- A source with a topic named there posts to that topic's channel, and **no
+  longer to its own default channel** (the `CHANNELS` of its settings).
+- A source with several topics named there posts to each of their channels.
+  Many sources have two or three topics, so a post can land in more than one.
+- A source with no topic named there posts where it always did.
+- A channel that was subscribed to a source or a topic with `@subscribe` still
+  gets its posts.
+- The bot has to be a member of every channel named. A post for a channel it is
+  not in is logged as an error and not sent.
+- With `topic_channels_create: True` the bot sees to that itself. At every
+  start it joins the channels named that it is not in, and creates the ones
+  that do not exist: public channels in its own team, named as written. Its
+  account needs Mattermost's permission to create public channels. A channel it
+  could neither join nor create is named in the log, and nothing else stops.
+  It invites nobody: a channel it made has only the bot in it until people join.
+- Topic names are matched without regard to case.
+
+Turning it on does not post anything twice: an entry that was already posted in
+the default channel is noted for the new channel without being sent there.
+**Turning it off again does**: what was posted in a topic's channel was never
+recorded for the default channel, so each source's current entries are posted
+there once.
+
 ## Unchanged feeds
 
 Most feeds change a few times a day and are asked every ten minutes. When a

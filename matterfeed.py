@@ -11,6 +11,7 @@ import logging
 import multiprocessing
 import pebble
 import os
+import re
 import sys
 import time
 import traceback
@@ -93,6 +94,43 @@ class MattermostManager(object):
             if options.debug:
                 self.log.exception("Error   : Cannot update channel map, announcements in additional channels might not work!")
             return {}
+
+    def ensureTopicChannels(self):
+        """With Modules.topic_channels_create: be in every channel topic_channels names.
+
+        A channel the bot is not in is joined when it exists and created, as a
+        public channel in the bot's team, when it does not. Nothing here may
+        stop the loop: a channel that could be neither is logged, and posts for
+        it are then logged as not sent, as for any channel the bot is not in.
+        """
+        try:
+            modules = getattr(options, 'Modules', None) or {}
+            if not modules.get('topic_channels_create'):
+                return
+            for name in topic_channel_names(modules.get('topic_channels')):
+                if name in self.channels:
+                    continue
+                if not CHANNEL_NAME_RX.fullmatch(name):
+                    self.log.error(f"Channels : '{name}' is not a name a Mattermost channel can have; not created ...")
+                    continue
+                try:
+                    try:
+                        info = self.mmDriver.channels.get_channel_by_name(self.my_team_id, name)
+                        self.mmDriver.channels.add_user(info['id'], options={'user_id': self.me['id']})
+                        self.log.info(f"Channels : joined the {name} channel ...")
+                    except Exception as e:
+                        # Only "there is no such channel" is a reason to make one.
+                        if type(e).__name__ != 'ResourceNotFound':
+                            raise
+                        info = self.mmDriver.channels.create_channel(options={
+                            'team_id': self.my_team_id, 'name': name, 'display_name': name, 'type': 'O'})
+                        self.log.info(f"Channels : created the {name} channel ...")
+                    self.channels[name] = info['id']
+                except Exception as e:
+                    reason = ''.join(c if c.isprintable() else ' ' for c in f"{type(e).__name__}: {e}")
+                    self.log.error(f"Channels : could not join or create the {name} channel: {reason}")
+        except Exception as e:
+            self.log.error(f"Channels : could not see to the topic channels: {type(e).__name__}: {e}")
 
     def load_feedmap(self):
         try:
@@ -335,6 +373,7 @@ class MattermostManager(object):
                 self.feedmap = self.load_feedmap()
                 self.modules = self.findModules()
                 self.channels = self.update_channels()
+                self.ensureTopicChannels()
                 self.scorer = self.loadScorer()
                 # Python 3.14 changed the default multiprocessing start method
                 # on Linux from 'fork' to 'forkserver'. Under forkserver the
@@ -475,6 +514,11 @@ class MattermostManager(object):
                         for newschannel in self.feedmap['MODULES'][module_name]['CHANNELS']:
                             if [newschannel, content, uploads] not in posts:
                                 posts.append([newschannel, content, uploads])
+                # Modules.topic_channels: a source goes to the channel(s) of its topics
+                # instead of its own default channel (see topic_posts()).
+                entry = self.feedmap['MODULES'].get(module_name) or {}
+                posts, moved = topic_posts(posts, (entry.get('SETTINGS') or {}).get('CHANNELS'), entry.get('TOPICS'),
+                                           (getattr(options, 'Modules', None) or {}).get('topic_channels'))
                 feedutils = load_feedutils()
                 # "ignore": an entry that was posted is not posted again when its
                 # text changes. Anything else: it is, as it always was.
@@ -485,6 +529,7 @@ class MattermostManager(object):
                 waiting = {}
                 for post in posts:
                     channel, content, uploads = post
+                    came_from = moved.get((channel, str(content)))
                     # Make sure we're not triggering self-calls
                     if not content.startswith('@') and not content.startswith('!'):
                         # An `@` from the feed must not notify anyone; a module's own
@@ -510,7 +555,17 @@ class MattermostManager(object):
                             aborted = True
                             break
                         delivered = True
-                        if not first_run:
+                        # An entry that was posted in the source's default channel before
+                        # its topic got a channel of its own is not news there: it is
+                        # recorded for the new channel without being posted again.
+                        moved_here = False
+                        if not seen and came_from and not first_run:
+                            try:
+                                moved_here = any(history.seen([old, content, uploads], refresh=False, identity=identity,
+                                                              by_identity=ignore_edits) for old in came_from)
+                            except Exception:
+                                moved_here = False
+                        if not first_run and not moved_here:
                             if not seen:
                                 # A post the scorer withholds is still recorded below,
                                 # like one that was sent, so it is judged once.
@@ -706,6 +761,63 @@ def settings_changes(stored, current):
     names = set(stored) | set(current)
     return sorted(name for name in names
                   if name not in stored or name not in current or as_stored(current[name]) != stored[name])
+
+
+# What Mattermost takes as a channel's name (its handle, not its display name).
+CHANNEL_NAME_RX = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
+
+
+def _channel_list(value):
+    """A topic's channel or channels as a list. Anything else in the config (a number, a mapping) is none."""
+    if isinstance(value, str):
+        return [value]
+    return list(value) if isinstance(value, (list, tuple)) else []
+
+
+def topic_channel_names(mapping):
+    """Every channel Modules.topic_channels names, once, in the order they are named."""
+    names = []
+    for value in (mapping.values() if isinstance(mapping, dict) else []):
+        for channel in _channel_list(value):
+            if isinstance(channel, str) and channel and channel not in names:
+                names.append(channel)
+    return names
+
+
+def topic_posts(posts, own_channels, topics, mapping):
+    """(posts, moved): `posts` with a source's own channel replaced by the channels of its topics.
+
+    `mapping` is Modules.topic_channels: a topic's name to a channel or a list
+    of channels. A source that has a topic in it no longer posts to its own
+    default channels (`own_channels`, the CHANNELS of its settings) but to the
+    channels of its topics that are in the mapping. A channel it was subscribed
+    to otherwise is not touched, and neither is a source without a mapped topic.
+
+    `moved` says for a (channel, text) that was put somewhere else which
+    channels it came from.
+    """
+    if not isinstance(mapping, dict) or not mapping:
+        return posts, {}
+    wanted = {str(name).lower(): value for name, value in mapping.items()}
+    targets = []
+    for topic in topics or []:
+        value = wanted.get(str(topic).lower())
+        for channel in _channel_list(value):
+            if isinstance(channel, str) and channel and channel not in targets:
+                targets.append(channel)
+    own = set(own_channels or [])
+    if not targets or not own:
+        return posts, {}
+    result, moved = [], {}
+    for channel, content, uploads in posts:
+        for to in (targets if channel in own else [channel]):
+            if channel in own and to != channel:
+                origin = moved.setdefault((to, str(content)), [])
+                if channel not in origin:
+                    origin.append(channel)
+            if [to, content, uploads] not in result:
+                result.append([to, content, uploads])
+    return result, moved
 
 
 DEFAULT_BATCH_FROM = 2
