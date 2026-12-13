@@ -2458,8 +2458,7 @@ class AIAnalyst(object):
                 # simply false. Deliberately the answer path only -- the per-round
                 # progress relay above stays content-only, because reasoning over
                 # an <untrusted_tool_result> quotes it verbatim and the render
-                # sanitizer for that (docs/plans/2026-07-07-command-render-
-                # sanitization-adw.md) does not exist yet.
+                # sanitizer for that (#430) does not exist yet.
                 content = (reply.get('content') or '').strip()
                 reasoning = (reply.get('reasoning') or '').strip()
                 # In prompt tool mode the system prompt itself spells out the

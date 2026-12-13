@@ -20,8 +20,7 @@ _ZWSP = chr(0x200B)
 def defang_ioc(value, stixtype=None):
     """Return a safely defanged IOC string for known semantic types.
 
-    Only the first dot is replaced to preserve readability and to match the
-    defanging convention already used in the PR27 proposal. Unknown types are
+    Only the first dot is replaced, to preserve readability. Unknown types are
     returned unchanged as strings.
     """
     if value is None:
