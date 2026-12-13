@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Sophos Threat Research"
-URL = "https://news.sophos.com/feed/"
+URL = "https://www.sophos.com/en-us/blog/feed"
 CHANNELS = (
     "newsfeed",
 )

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Red Hat Product Advisories"
-URL = "https://access.redhat.com/security/data/meta/v1/rhsa.rss"
+URL = "https://security.access.redhat.com/data/meta/v1/rhsa.rss"
 CHANNELS = (
     "newsfeed",
 )

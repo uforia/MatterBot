@@ -20,8 +20,8 @@ HELP = {
         'args': '<Windows API name>',
         'desc': (
             'Look up a Windows API on malapi.io. Returns the owning library, '
-            'a short description, MSDN link, and the malware tradecraft / '
-            'MITRE ATT&CK techniques the API is associated with. No auth '
+            'a short description, the malware techniques the API is used '
+            'for, and the links to its documentation and a sample. No auth '
             'required.'
         ),
     },

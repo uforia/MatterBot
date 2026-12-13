@@ -2,8 +2,7 @@
 
 NAME = "Aqua Security Blog"
 URLS = (
-    "http://blog.aquasec.com/rss.xml", 
-    "https://www.aquasec.com/feed/"
+    "https://www.aquasec.com/feed/",
 )
 CHANNELS = (
     "newsfeed",

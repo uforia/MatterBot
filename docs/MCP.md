@@ -289,7 +289,7 @@ The `MCP:` block in `config.yaml` (see `config.defaults.yaml`):
 |---|---|---|
 | `modules` | `[]` | Allow-list of modules. Empty means all decorated modules. |
 | `blocked_modules` | `[]` | Modules to withhold. |
-| `paid_modules` | `[]` | Modules that cost money to call. Decides what the key groups `paid` and `free` hold. |
+| `paid_modules` | `[]` | Modules that cost money to call. Decides what the key groups `paid` and `free` hold, and the same groups for `!bind` and `!unbind` in a channel. |
 | `max_result_chars` | `4000` | Cap on one module's result. |
 | `max_total_chars` | `16000` | Cap on one `ioc_lookup`, shared between its sources. |
 | `max_query_chars` | `2048` | Longest indicator accepted. |

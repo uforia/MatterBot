@@ -2,6 +2,8 @@
 
 import importlib
 import importlib.util
+import json
+import time
 import os
 import re
 import urllib.parse
@@ -92,6 +94,47 @@ def split_result(value):
     return list(value), []
 
 
+# --- Mentions -------------------------------------------------------------
+#
+# A post's text is mostly somebody else's: a feed's titles and descriptions.
+# Mattermost notifies people for `@channel`, `@all`, `@here` and `@<username>`
+# wherever they stand in a post, so a feed entry titled "@channel ..." pinged
+# everyone in the channel. The main loop passes every post through
+# render_mentions(), which takes that meaning away from every `@` in it.
+#
+# A module that does want to notify says so with mention(): the marker it
+# returns is the only thing render_mentions() turns into a working mention.
+# The marker holds a value made up when this file is loaded, so text from a
+# feed cannot contain one.
+_MENTION_KEY = os.urandom(8).hex()
+_MENTION_OPEN, _MENTION_CLOSE = '\ue000', '\ue001'
+_MARKER_RX = re.compile('%s%s:([A-Za-z0-9._-]{1,64})%s' % (_MENTION_OPEN, _MENTION_KEY, _MENTION_CLOSE))
+# An `@` that starts a mention: not inside a word (an e-mail address) and not
+# after a slash (https://medium.com/@name), followed by a name.
+_AT_RX = re.compile(r'(?<![\w/])@(?=\w)')
+_ZERO_WIDTH_SPACE = '\u200b'
+
+
+def mention(name):
+    """A mention the module itself wants in its post: mention('all') notifies the channel.
+
+    Put the result in the post's text where `@all` would stand. Never build it
+    from text a feed supplied.
+    """
+    name = str(name).lstrip('@')
+    if not re.fullmatch(r'[A-Za-z0-9._-]{1,64}', name):
+        raise ValueError(f'not a name that can be mentioned: {name!r}')
+    return f'{_MENTION_OPEN}{_MENTION_KEY}:{name}{_MENTION_CLOSE}'
+
+
+def render_mentions(text):
+    """`text` as it is posted: every `@` of the feed made harmless, every mention() made real."""
+    text = _AT_RX.sub('@' + _ZERO_WIDTH_SPACE, str(text))
+    text = _MARKER_RX.sub(lambda match: '@' + match.group(1), text)
+    # What is left of these two characters did not come from mention().
+    return text.replace(_MENTION_OPEN, '').replace(_MENTION_CLOSE, '')
+
+
 class FeedFetchError(Exception):
     """A feed could not be fetched, or what came back was not a feed."""
 
@@ -116,6 +159,10 @@ def fetch_failure(feed):
     if feed.get('entries'):
         return None
     status = feed.get('status')
+    if status == 304:
+        # "Not changed since you last asked": the answer to a conditional
+        # request, and it has no body to recognise as a feed.
+        return None
     if isinstance(status, int) and status >= 400:
         return f"HTTP {status}"
     if feed.get('version'):
@@ -128,6 +175,52 @@ def fetch_failure(feed):
     return one_line(f"{type(cause).__name__}: {cause}")[:_MAX_REASON]
 
 
+# --- Conditional requests ---------------------------------------------------
+#
+# Most feeds change a few times a day and are asked every ten minutes. A server
+# that sends an ETag or a Last-Modified header answers "304 Not Modified",
+# without the feed, when it is given that value back. parse() does so when the
+# main loop has named a file to keep the values in (remember_fetches_in);
+# without one, every request is a plain one, as before.
+#
+# An unchanged feed comes back with no entries, which a module reads as
+# "nothing new". Two things depend on a feed being read in full now and then:
+# the post history forgets a post it has not seen in a feed for 90 days, and a
+# module's first run records what the feed serves. So a feed is asked in full
+# again when the last full answer is FULL_FETCH_EVERY seconds old.
+FULL_FETCH_EVERY = 6 * 3600
+_FORGET_AFTER = 30 * 86400
+_fetch_file = None
+
+
+def remember_fetches_in(path):
+    """Keep each feed's ETag and Last-Modified in `path` (JSON) and ask conditionally. None switches it off."""
+    global _fetch_file
+    _fetch_file = path
+
+
+def _fetches():
+    try:
+        with open(_fetch_file, encoding='utf-8') as f:
+            known = json.load(f)
+        return known if isinstance(known, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember(known, now):
+    """Written whole, or not at all. A file that cannot be written costs the saving, nothing else."""
+    try:
+        known = {url: entry for url, entry in known.items()
+                 if isinstance(entry, dict) and now - entry.get('full', 0) < _FORGET_AFTER}
+        temporary = f'{_fetch_file}.{os.getpid()}.new'
+        with open(temporary, 'w', encoding='utf-8') as f:
+            json.dump(known, f)
+        os.replace(temporary, _fetch_file)
+    except OSError:
+        pass
+
+
 def parse(source, **kwargs):
     """feedparser.parse(), except that a failed fetch raises FeedFetchError.
 
@@ -138,12 +231,30 @@ def parse(source, **kwargs):
 
     The reason never repeats the URL: the caller already knows which source it
     asked for, and a feed URL can carry a token.
+
+    A feed that has not changed since it was last read comes back with no
+    entries (see "Conditional requests" above).
     """
     import feedparser  # imported lazily so feedutils stays importable without it (stdlib-only test runner)
-    feed = feedparser.parse(source, **kwargs)
+    remembering = bool(_fetch_file) and isinstance(source, str) and source.startswith(('http://', 'https://'))
+    known, now = (_fetches() if remembering else {}), time.time()
+    last = known.get(source) if isinstance(known.get(source), dict) else {}
+    conditional = bool(last.get('etag') or last.get('modified')) and 0 <= now - last.get('full', 0) < FULL_FETCH_EVERY
+    if conditional and 'etag' not in kwargs and 'modified' not in kwargs:
+        feed = feedparser.parse(source, etag=last.get('etag'), modified=last.get('modified'), **kwargs)
+    else:
+        feed = feedparser.parse(source, **kwargs)
     reason = fetch_failure(feed)
     if reason:
         raise FeedFetchError(reason)
+    if remembering and feed.get('status') != 304:
+        etag, modified = feed.get('etag'), feed.get('modified')
+        if isinstance(etag, str) or isinstance(modified, str):
+            known[source] = {'etag': etag if isinstance(etag, str) else None,
+                             'modified': modified if isinstance(modified, str) else None, 'full': now}
+        else:
+            known.pop(source, None)
+        _remember(known, now)
     return feed
 
 

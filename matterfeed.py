@@ -111,63 +111,53 @@ class MattermostManager(object):
             self.log.exception("An error occurred updating the `%s` feedmap file; config changes were not successfully saved!" % (options.Matterbot['feedmap'],))
 
     def createPost(self, channel, text, uploads = []):
-        try:
-            if len(text) > options.Matterbot['msglength']: # Mattermost message limit
-                blocks = []
-                lines = text.split('\n')
-                blocksize = 0
-                block = ''
-                for line in lines:
-                    lensize = len(line)
-                    if (blocksize + lensize) < options.Matterbot['msglength']:
-                        blocksize += lensize
-                        block += line + '\n'
-                    else:
-                        blocks.append(block.strip())
-                        blocksize = 0
-                        block = ''
-                blocks.append(block.strip())
+        # Raises when Mattermost does not take the post. It used to catch that
+        # here and say so only in debug mode, so the caller recorded the post
+        # as sent and it was never tried again.
+        for block in split_message(text, options.Matterbot['msglength']):
+            if len(uploads):
+                file_ids = []
+                for upload in uploads['uploads']:
+                    filename = upload['filename']
+                    payload = upload['bytes']
+                    if not isinstance(payload, (bytes, bytearray)):
+                        payload = payload.encode()
+                    file_id = self.mmDriver.files.upload_file(
+                        channel_id=channel,
+                        files={'files': (filename, payload)}
+                    )['file_infos'][0]['id']
+                    file_ids.append(file_id)
+                self.mmDriver.posts.create_post(options={'channel_id': channel,
+                                                        'message': block,
+                                                        'file_ids': file_ids,
+                                                        })
             else:
-                blocks = [text]
-            for block in blocks:
-                if len(uploads):
-                    file_ids = []
-                    for upload in uploads['uploads']:
-                        filename = upload['filename']
-                        payload = upload['bytes']
-                        if not isinstance(payload, (bytes, bytearray)):
-                            payload = payload.encode()
-                        file_id = self.mmDriver.files.upload_file(
-                            channel_id=channel,
-                            files={'files': (filename, payload)}
-                        )['file_infos'][0]['id']
-                        file_ids.append(file_id)
-                    self.mmDriver.posts.create_post(options={'channel_id': channel,
-                                                            'message': block,
-                                                            'file_ids': file_ids,
-                                                            })
-                else:
-                    self.mmDriver.posts.create_post(options={'channel_id': channel,
-                                                            'message': block,
-                                                            })
-        except Exception as e:
-            if options.debug:
-                self.log.error(f"Error   : Cannot post channel message: {str(e)}\nTraceback: {traceback.format_exc()}")
+                self.mmDriver.posts.create_post(options={'channel_id': channel,
+                                                        'message': block,
+                                                        })
 
     def handleMsg(self, channel, module_name, content, uploads = None):
+        """Post to a channel. False when Mattermost did not take the post, so the caller can try it again.
+
+        A channel the bot is not in is not that: no later cycle changes it, so
+        it is logged and counts as handled, as it always did.
+        """
         logcontent = content.replace('\n', '. ')[:40]
         if options.debug:
             self.log.info(f"Message  : {module_name.lower()} => {channel} => {logcontent} ...")
-        if uploads:
-            try:
-                self.createPost(self.channels[channel], content, uploads)
-            except Exception as e:
-                self.log.error(f"Error   : Cannot handle {module_name} message: {str(e)}\nTraceback: {traceback.format_exc()}")
-        else:
-            try:
-                self.createPost(self.channels[channel], content)
-            except Exception as e:
-                self.log.error(f"Error   : Cannot handle {module_name} message: {str(e)}\nTraceback: {traceback.format_exc()}")
+        if channel not in self.channels:
+            self.log.error(f"Error   : Cannot handle {module_name} message: the bot is not in the '{channel}' channel")
+            return True
+        try:
+            self.createPost(self.channels[channel], content, uploads or [])
+            return True
+        except Exception as e:
+            # The message can quote what the server answered; keep it on one line.
+            reason = ''.join(c if c.isprintable() else ' ' for c in f"{type(e).__name__}: {e}")
+            self.log.error(f"Error   : Cannot post {module_name} message to {channel}: {reason}")
+            if options.debug:
+                self.log.error(f"Traceback: {traceback.format_exc()}")
+            return False
 
     def loadScorer(self):
         """The operator's relevance scorer for this cycle, or None (see feedscorer)."""
@@ -297,6 +287,12 @@ class MattermostManager(object):
                 if len(difference):
                     self.log.info(f"Fixing   : Now missing module '{module_name}' removed from {topic} list ...")
                 self.feedmap['TOPICS'][topic] = sorted(list(newtopicmodulelist))
+            # A module that is gone from disk leaves the feedmap too. It used to
+            # stay under MODULES, with its channels, and was listed as a feed
+            # one can subscribe to for as long as the file lived.
+            for module_name in sorted(set(self.feedmap['MODULES']) - set(modules)):
+                self.log.info(f"Fixing   : Module '{module_name}' no longer exists, removing it from the feedmap ...")
+                del self.feedmap['MODULES'][module_name]
             # Save the feedmap and summarize the results
             self.log.info(f"Saving   : New feedmap {options.Modules['feedmap']} ...")
             self.update_feedmap()
@@ -321,6 +317,7 @@ class MattermostManager(object):
         while True:
             history = None
             pool = None
+            succeeded = []
             try:
                 success = 0
                 failures = []
@@ -346,6 +343,7 @@ class MattermostManager(object):
                     for module_name, future in futures:
                         if self.collectResult(module_name, future):
                             success += 1
+                            succeeded.append(module_name)
                         else:
                             failures.append(module_name)
             except Exception as e:
@@ -359,7 +357,34 @@ class MattermostManager(object):
                     pool.stop()
                     pool.join()
             self.log.info(run_summary(success, failures, options.Modules['timer']))
+            self.reportFailures(succeeded, failures)
             time.sleep(options.Modules['timer'])
+
+    def reportFailures(self, succeeded, failures):
+        """Tell the configured channel which modules keep failing, and which work again.
+
+        Off unless Modules.alerts names a channel. Nothing here may stop the
+        loop: whatever goes wrong is logged and the next cycle goes on.
+        """
+        try:
+            alerts = options.Modules.get('alerts') or {}
+            channel = alerts.get('channel')
+            if not channel:
+                return
+            if not hasattr(self, 'streaks'):
+                self.streaks, self.alerted = {}, set()
+            text = failure_notice(self.streaks, self.alerted, succeeded,
+                                  [name for name in failures if name in self.modules],
+                                  alerts.get('after', DEFAULT_ALERT_AFTER))
+            if not text:
+                return
+            if channel not in self.channels:
+                self.log.error(f"Alerts   : the bot is not in the '{channel}' channel; not said there: {text}")
+                return
+            self.createPost(self.channels[channel], text)
+            self.log.info(f"Alerts   : {channel} <= {text}")
+        except Exception as e:
+            self.log.error(f"Alerts   : could not report failing modules: {type(e).__name__}: {e}")
 
     def collectResult(self, module_name, future):
         """Wait for one module's worker; True if the module ran successfully.
@@ -420,6 +445,7 @@ class MattermostManager(object):
             if history.prune_error:
                 self.log.error(f"Error    : {module_name} retention sweep of {cache} failed, will retry: {history.prune_error}")
             seeded = 0
+            unsent = 0
             aborted = False
             items = self.callModule(module_name, self.feedmap['MODULES'][module_name]['SETTINGS'])
             if items is None:  # callModule's signal that the module failed
@@ -438,10 +464,16 @@ class MattermostManager(object):
                         for newschannel in self.feedmap['MODULES'][module_name]['CHANNELS']:
                             if [newschannel, content, uploads] not in posts:
                                 posts.append([newschannel, content, uploads])
+                feedutils = load_feedutils()
                 for post in posts:
                     channel, content, uploads = post
                     # Make sure we're not triggering self-calls
                     if not content.startswith('@') and not content.startswith('!'):
+                        # An `@` from the feed must not notify anyone; a module's own
+                        # feedutils.mention() does. Done before the post is looked up
+                        # in the history, so that it is known by the text that is posted.
+                        content = feedutils.render_mentions(content)
+                        post = [channel, content, uploads]
                         logcontent = content.replace('\n', '. ')[:40]
                         try:
                             seen = history.seen(post, refresh=not options.debug)
@@ -456,6 +488,7 @@ class MattermostManager(object):
                             self.log.error(f"Error    : {module_name} post history {cache} unreadable: {type(e).__name__}: {e}; stopping this run, nothing further posted ...")
                             aborted = True
                             break
+                        delivered = True
                         if not first_run:
                             if not seen:
                                 # A post the scorer withholds is still recorded below,
@@ -464,7 +497,11 @@ class MattermostManager(object):
                                     try:
                                         if not options.debug:
                                             self.log.info(f"Posting  : {module_name} => {channel} => {logcontent} ...")
-                                            self.handleMsg(channel, module_name, content, uploads)
+                                            # False is "Mattermost did not take it". Such a post is
+                                            # not recorded, so the next cycle sends it again.
+                                            if self.handleMsg(channel, module_name, content, uploads) is False:
+                                                delivered = False
+                                                unsent += 1
                                         else:
                                             self.log.info(f"DbgMsg   : {module_name} => {channel} => {logcontent} ...")
                                     except Exception as e:
@@ -473,7 +510,7 @@ class MattermostManager(object):
                             else:
                                 if options.debug:
                                     self.log.info(f"DbgMsg   : Already in post history for {module_name}: {channel} => {logcontent} ...")
-                        if not seen:
+                        if not seen and delivered:
                             if not options.debug:
                                 try:
                                     history.record(post)
@@ -500,6 +537,9 @@ class MattermostManager(object):
             if aborted:
                 # Stopped before every post was recorded: not a success.
                 failed = True
+            if unsent:
+                self.log.error(f"Error    : {module_name} could not send {unsent} post(s); not recorded, so the next cycle tries again ...")
+                failed = True
             if options.debug and not failed:
                 self.log.info(f"Complete : {module_name} module ...")
         except Exception as e:
@@ -521,6 +561,12 @@ class MattermostManager(object):
             # A feed module, and the FeedResult normalisation below, `import
             # feedutils`. See load_feedutils() for why that needs no sys.path.
             feedutils = load_feedutils()
+            # Ask a feed only for what changed since this module last read it
+            # (see feedutils, "Conditional requests"). Modules.conditional_requests: False
+            # switches it off.
+            conditional = (getattr(options, 'Modules', None) or {}).get('conditional_requests', True)
+            feedutils.remember_fetches_in(
+                os.path.join(module_path, module_name, f"{module_name}.fetches.json") if conditional else None)
             module_file = os.path.join(module_path, module_name, "feed.py")
             if not os.path.exists(module_file):
                 raise ImportError(f"No feed.py found for {module_name} ...")
@@ -582,12 +628,78 @@ class MattermostManager(object):
                     self.log.info(f"Unloaded : {module_name} ({spec.name}) module ...")
 
 
+def split_message(text, limit):
+    """`text` as the posts it takes to stay within Mattermost's `limit` characters a post.
+
+    Cut between lines where it can. A single line longer than the limit is cut
+    inside the line. Nothing of the text is left out: the loop this replaces
+    dropped the line that did not fit at every cut.
+    """
+    if len(text) <= limit:
+        return [text]
+    blocks, block = [], ''
+    for line in text.split('\n'):
+        while len(line) > limit:
+            if block:
+                blocks.append(block)
+                block = ''
+            blocks.append(line[:limit])
+            line = line[limit:]
+        candidate = f"{block}\n{line}" if block else line
+        if len(candidate) > limit:
+            blocks.append(block)
+            block = line
+        else:
+            block = candidate
+    if block:
+        blocks.append(block)
+    # A block of nothing but blank lines is not a post Mattermost accepts.
+    return [b for b in (b.strip('\n') for b in blocks) if b.strip()]
+
+
 def run_summary(success, failures, timer):
     """The line that closes a cycle. Names the modules that failed, so a feed
     that has gone dark is visible without reading back through the whole log."""
     total = success + len(failures)
     named = f", failed: {', '.join(sorted(failures))}" if failures else ""
     return f"Finished : {success}/{total} modules ran successfully{named}, sleeping {timer} seconds ..."
+
+
+DEFAULT_ALERT_AFTER = 6
+
+
+def failure_notice(streaks, alerted, succeeded, failed, after=DEFAULT_ALERT_AFTER):
+    """What to tell the alert channel after a cycle, or '' when there is nothing new.
+
+    `streaks` (module -> cycles failed in a row) and `alerted` (the modules the
+    channel was told about) are kept between cycles and updated here. A module
+    is named once, when it has failed `after` cycles in a row, and once more
+    when it works again. One that is neither in `succeeded` nor in `failed`
+    did not run this cycle and keeps its count.
+    """
+    try:
+        after = max(1, int(after))
+    except (TypeError, ValueError):
+        after = DEFAULT_ALERT_AFTER
+    newly, recovered = [], []
+    for name in failed:
+        streaks[name] = streaks.get(name, 0) + 1
+        if streaks[name] >= after and name not in alerted:
+            alerted.add(name)
+            newly.append(name)
+    for name in succeeded:
+        streaks.pop(name, None)
+        if name in alerted:
+            alerted.discard(name)
+            recovered.append(name)
+    lines = []
+    if newly:
+        names = ', '.join(f'`{name}`' for name in sorted(newly))
+        lines.append(f"Feed modules that failed {after} cycles in a row: {names}. The matterfeed log says why.")
+    if recovered:
+        names = ', '.join(f'`{name}`' for name in sorted(recovered))
+        lines.append(f"Feed modules that work again: {names}.")
+    return '\n'.join(lines)
 
 
 def main(log):

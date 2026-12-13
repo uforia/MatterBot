@@ -1,0 +1,339 @@
+{
+ "query": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+ "answer": {
+  "query_status": "ok",
+  "data": {
+   "metadata": {
+    "file_size": 68,
+    "file_type_mime": "text/plain",
+    "first_seen": "2022-06-29 20:19:34 UTC",
+    "last_seen": "2026-12-01 08:55:05 UTC",
+    "sightings": 283,
+    "sha256_hash": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f",
+    "md5_hash": "44d88612fea8a8f36de82e1278abb02f",
+    "sha1_hash": "3395856ce81f2b7382dee72602f798b642f14140",
+    "sha3_384": "143a2bbe00b1e0074ef409aabb83b2e4d8e1edbfd6fd3befdd1f27b2ac22aad8b073a3e3a8680c3944d29f0f31657270",
+    "imphash": "",
+    "ssdeep": "3:a+JraNvsgzsVqSwHq9:tJuOgzsko",
+    "tlsh": "T141A022003B0EEE2BA20B00200032E8B00808020E2CE00A3820A020B8C83308803EC228",
+    "telfhash": null,
+    "gimphash": null,
+    "dhash_icon": null
+   },
+   "tasks": [
+    {
+     "task_id": "e6de8695-ed64-11f1-9429-42010aa4000b",
+     "time_stamp": "2026-12-01 08:55:05 UTC",
+     "file_name": "eicar.com",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 0,
+      "share_file": 0
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [],
+     "static_results": [],
+     "unpack_results": []
+    },
+    {
+     "task_id": "fa4c136d-ed59-11f1-9429-42010aa4000b",
+     "time_stamp": "2026-12-01 07:36:53 UTC",
+     "file_name": "sample.bin",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 0,
+      "share_file": 0
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [],
+     "static_results": [],
+     "unpack_results": []
+    },
+    {
+     "task_id": "9c4a33ea-ed59-11f1-9429-42010aa4000b",
+     "time_stamp": "2026-12-01 07:34:15 UTC",
+     "file_name": "eicar.com",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 0,
+      "share_file": 0
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [],
+     "static_results": [],
+     "unpack_results": []
+    },
+    {
+     "task_id": "d268ee03-ed53-11f1-9429-42010aa4000b",
+     "time_stamp": "2026-12-01 06:52:49 UTC",
+     "file_name": "eicar.com",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 0,
+      "share_file": 0
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [],
+     "static_results": [],
+     "unpack_results": []
+    },
+    {
+     "task_id": "8ca37e51-c500-11f1-b2b6-42010aa4000b",
+     "time_stamp": "2026-10-10 23:15:57 UTC",
+     "file_name": "eicar.com.txt",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 1,
+      "share_file": 0
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [],
+     "static_results": [],
+     "unpack_results": []
+    },
+    {
+     "task_id": "7f662fc3-c500-11f1-b2b6-42010aa4000b",
+     "time_stamp": "2026-10-10 23:15:35 UTC",
+     "file_name": "eicar.com.txt",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 1,
+      "share_file": 0
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [],
+     "static_results": [],
+     "unpack_results": []
+    },
+    {
+     "task_id": "b3cc7c28-bf34-11f1-b2b6-42010aa4000b",
+     "time_stamp": "2026-10-03 14:14:10 UTC",
+     "file_name": "eicar.com",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 1,
+      "share_file": 1
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [
+      "{HEX}test.test.eicar.1040.UNOFFICIAL",
+      "{HEX}test.test.eicar.UNOFFICIAL",
+      "Eicar-Signature",
+      "Eicar-Test-Signature",
+      "SecuriteInfo.com.Eicar-Test-Signature-1.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-2.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-4.UNOFFICIAL",
+      "winnow.images.test.eicar.com.UNOFFICIAL",
+      "YARA.TRELLIX_ARC_Malw_Eicar.UNOFFICIAL"
+     ],
+     "static_results": [
+      {
+       "rule_name": "malw_eicar",
+       "author": "Marc Rivero | McAfee ATR Team",
+       "description": "Rule to detect the EICAR pattern",
+       "reference": "https://www.eicar.org/",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "Multi_EICAR_ac8f42d6",
+       "author": "Elastic Security",
+       "description": null,
+       "reference": null,
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR",
+       "author": "Florian Roth (Nextron Systems)",
+       "description": "Just an EICAR test file - this is boring but users asked for it",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR_RID2C24",
+       "author": "Florian Roth",
+       "description": "Just an EICAR test file - this is boring stuff",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      }
+     ],
+     "unpack_results": []
+    },
+    {
+     "task_id": "d75b8c46-b1a6-11f1-a0cd-42010aa4000b",
+     "time_stamp": "2026-09-16 08:15:56 UTC",
+     "file_name": "eicar-teszt.txt",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 0,
+      "share_file": 1
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [
+      "{HEX}test.test.eicar.1040.UNOFFICIAL",
+      "{HEX}test.test.eicar.UNOFFICIAL",
+      "Eicar-Signature",
+      "Eicar-Test-Signature",
+      "SecuriteInfo.com.Eicar-Test-Signature-1.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-2.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-4.UNOFFICIAL",
+      "winnow.images.test.eicar.com.UNOFFICIAL",
+      "YARA.TRELLIX_ARC_Malw_Eicar.UNOFFICIAL"
+     ],
+     "static_results": [
+      {
+       "rule_name": "malw_eicar",
+       "author": "Marc Rivero | McAfee ATR Team",
+       "description": "Rule to detect the EICAR pattern",
+       "reference": "https://www.eicar.org/",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "Multi_EICAR_ac8f42d6",
+       "author": "Elastic Security",
+       "description": null,
+       "reference": null,
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR",
+       "author": "Florian Roth (Nextron Systems)",
+       "description": "Just an EICAR test file - this is boring but users asked for it",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR_RID2C24",
+       "author": "Florian Roth",
+       "description": "Just an EICAR test file - this is boring stuff",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      }
+     ],
+     "unpack_results": []
+    },
+    {
+     "task_id": "8fb6a008-b1a6-11f1-a0cd-42010aa4000b",
+     "time_stamp": "2026-09-16 08:13:55 UTC",
+     "file_name": "eicar-teszt.txt",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 0,
+      "share_file": 1
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [
+      "{HEX}test.test.eicar.1040.UNOFFICIAL",
+      "{HEX}test.test.eicar.UNOFFICIAL",
+      "Eicar-Signature",
+      "Eicar-Test-Signature",
+      "SecuriteInfo.com.Eicar-Test-Signature-1.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-2.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-4.UNOFFICIAL",
+      "winnow.images.test.eicar.com.UNOFFICIAL",
+      "YARA.TRELLIX_ARC_Malw_Eicar.UNOFFICIAL"
+     ],
+     "static_results": [
+      {
+       "rule_name": "malw_eicar",
+       "author": "Marc Rivero | McAfee ATR Team",
+       "description": "Rule to detect the EICAR pattern",
+       "reference": "https://www.eicar.org/",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "Multi_EICAR_ac8f42d6",
+       "author": "Elastic Security",
+       "description": null,
+       "reference": null,
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR",
+       "author": "Florian Roth (Nextron Systems)",
+       "description": "Just an EICAR test file - this is boring but users asked for it",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR_RID2C24",
+       "author": "Florian Roth",
+       "description": "Just an EICAR test file - this is boring stuff",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      }
+     ],
+     "unpack_results": []
+    },
+    {
+     "task_id": "4f963c92-b1a6-11f1-a0cd-42010aa4000b",
+     "time_stamp": "2026-09-16 08:12:08 UTC",
+     "file_name": "eicar-teszt.txt",
+     "task_parameters": {
+      "clamav_scan": 1,
+      "unpack": 0,
+      "share_file": 1
+     },
+     "unpacked_files_cnt": 0,
+     "clamav_results": [
+      "{HEX}test.test.eicar.1040.UNOFFICIAL",
+      "{HEX}test.test.eicar.UNOFFICIAL",
+      "Eicar-Signature",
+      "Eicar-Test-Signature",
+      "SecuriteInfo.com.Eicar-Test-Signature-1.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-2.UNOFFICIAL",
+      "SecuriteInfo.com.Eicar-Test-Signature-4.UNOFFICIAL",
+      "winnow.images.test.eicar.com.UNOFFICIAL",
+      "YARA.TRELLIX_ARC_Malw_Eicar.UNOFFICIAL"
+     ],
+     "static_results": [
+      {
+       "rule_name": "malw_eicar",
+       "author": "Marc Rivero | McAfee ATR Team",
+       "description": "Rule to detect the EICAR pattern",
+       "reference": "https://www.eicar.org/",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "Multi_EICAR_ac8f42d6",
+       "author": "Elastic Security",
+       "description": null,
+       "reference": null,
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR",
+       "author": "Florian Roth (Nextron Systems)",
+       "description": "Just an EICAR test file - this is boring but users asked for it",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      },
+      {
+       "rule_name": "SUSP_Just_EICAR_RID2C24",
+       "author": "Florian Roth",
+       "description": "Just an EICAR test file - this is boring stuff",
+       "reference": "http://2016.eicar.org/85-0-Download.html",
+       "yarahub_uuid": null,
+       "tlp": "WHITE"
+      }
+     ],
+     "unpack_results": []
+    }
+   ]
+  }
+ }
+}

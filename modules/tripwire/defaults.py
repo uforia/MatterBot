@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Tripwire State of Security"
-URL = "https://www.tripwire.com/state-of-security/feed"
+URL = "https://www.fortra.com/blog-rss.xml"
 CHANNELS = (
     "newsfeed",
 )

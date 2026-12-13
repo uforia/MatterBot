@@ -2,6 +2,7 @@
 
 import re
 import requests
+from html.parser import HTMLParser
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -50,75 +51,136 @@ def _cell(value):
     return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 
-def _trim(value, n):
-    s = str(value or '')
-    return s if len(s) <= n else s[:n - 1].rstrip() + '…'
+class _Page(HTMLParser):
+    """What a malapi.io API page says, read from its <main>.
+
+    The site has no JSON to ask for. The page is small and regular:
+
+        <p class="dim"><a href="/apis">APIs</a> / Kernel32.dll</p>      the library
+        <h1 class="mono">CreateRemoteThread</h1>                        the name
+        <p ...><span class="tag">Injection</span></p>                   a tag per technique
+        <p>CreateRemoteThread is used to ...</p>                        the description
+        <dl class="facts"><dt>Reference</dt><dd><a href="...">...</a></dd> ...</dl>
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.name = self.library = self.description = None
+        self.techniques, self.facts = [], []
+        self._main = False
+        self._capture = None      # what the text being read is: crumb, name, para, tag, dt, dd
+        self._text = []
+        self._label = self._href = None
+        self._in_link, self._link_text = False, []
+        self._para_has_tag = False
+
+    def _begin(self, kind):
+        self._capture, self._text = kind, []
+
+    def _end(self):
+        text = ' '.join(''.join(self._text).split())
+        self._capture, self._text = None, []
+        return text
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = (attrs.get('class') or '').split()
+        if tag == 'main':
+            self._main = True
+        elif not self._main:
+            return
+        elif tag == 'h1':
+            self._begin('name')
+        elif tag == 'p' and 'dim' in classes:
+            self._begin('crumb')
+        elif tag == 'p' and not classes:
+            self._begin('para')
+            self._para_has_tag = False
+        elif tag == 'span' and 'tag' in classes:
+            self._para_has_tag = True
+            self._begin('tag')
+        elif tag == 'dt':
+            self._begin('dt')
+        elif tag == 'dd':
+            self._begin('dd')
+            self._href, self._link_text = None, []
+        elif tag == 'a' and self._capture == 'dd' and self._href is None:
+            self._href, self._in_link = attrs.get('href'), True
+
+    def handle_data(self, data):
+        if self._capture:
+            self._text.append(data)
+            if self._in_link:
+                self._link_text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'main':
+            self._main = False
+        elif tag == 'a':
+            self._in_link = False
+        elif tag == 'h1' and self._capture == 'name':
+            self.name = self._end() or None
+        elif tag == 'span' and self._capture == 'tag':
+            technique = self._end()
+            if technique:
+                self.techniques.append(technique)
+        elif tag == 'p' and self._capture == 'crumb':
+            # "APIs / Kernel32.dll"
+            self.library = self._end().rpartition('/')[2].strip() or None
+        elif tag == 'p' and self._capture == 'para':
+            text = self._end()
+            if text and not self._para_has_tag and self.description is None:
+                self.description = text
+        elif tag == 'p':
+            self._capture = None    # the paragraph of tags, after its last tag
+        elif tag == 'dt' and self._capture == 'dt':
+            self._label = self._end()
+        elif tag == 'dd' and self._capture == 'dd':
+            text = self._end()
+            if self._label:
+                # A value that is nothing but a link ("Microsoft documentation") is
+                # shown as its address; "mr.d0x @mrd0x" stays as it reads.
+                only_a_link = text == ' '.join(''.join(self._link_text).split())
+                self.facts.append((self._label, self._href if only_a_link and _is_link(self._href) else text))
+            self._label = None
 
 
-def _format(api, payload, max_techniques):
-    if not isinstance(payload, dict):
+def _is_link(value):
+    return isinstance(value, str) and value.startswith(('https://', 'http://'))
+
+
+def _format(api, html, max_techniques):
+    page = _Page()
+    try:
+        page.feed(html)
+        page.close()
+    except Exception:
+        log.exception("malapi page could not be read")
+        return None
+    if not page.name:
         return None
 
-    rows = [('API', api)]
-    library = payload.get('library') or payload.get('dll') or payload.get('module')
-    if library:
-        rows.append(('Library', library))
-
-    msdn = payload.get('msdn') or payload.get('url') or payload.get('documentation')
-    if msdn:
-        rows.append(('MSDN', msdn))
-
-    description = payload.get('description')
-    if description:
-        # Render as quoted prose under the table; not as a row.
-        pass
-
-    categories = payload.get('categories') or payload.get('category') or []
-    if isinstance(categories, str):
-        categories = [categories]
-    if isinstance(categories, list) and categories:
-        rows.append(('Categories', ', '.join(_cell(c) for c in categories[:max_techniques])))
+    rows = [('API', page.name)]
+    if page.library:
+        rows.append(('Library', page.library))
+    if page.techniques:
+        shown = page.techniques[:max_techniques]
+        more = len(page.techniques) - len(shown)
+        rows.append(('Techniques', ', '.join(shown) + (f' and {more} more' if more else '')))
+    rows.extend((label, value) for label, value in page.facts if value)
 
     lines = [f"MalAPI record for `{_cell(api)}`:"]
-    if description:
-        desc = ' '.join(str(description).split())
+    if page.description:
+        desc = page.description
         if len(desc) > 600:
             desc = desc[:599].rstrip() + '…'
-        # Wrap the blockquote line in inline-code so an attacker who
-        # controls the upstream MalAPI description can't inject @-mentions
-        # or markdown links via the blockquote text.
+        # In a code span: the page's text must not post mentions or links.
         lines.append(f"> `{_cell(desc)}`")
         lines.append('')
     lines.append('| Field | Value |')
     lines.append('| :- | :- |')
     for k, v in rows:
         lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
-
-    # Associated MITRE / tradecraft techniques as a sub-table.
-    techniques = (
-        payload.get('associatedAttacks')
-        or payload.get('attacks')
-        or payload.get('techniques')
-        or []
-    )
-    if isinstance(techniques, list) and techniques:
-        total = len(techniques)
-        shown = techniques[:max_techniques]
-        lines.append('')
-        lines.append(f"**Associated techniques ({len(shown)} of {total}):**")
-        lines.append('| Technique | ID | Notes |')
-        lines.append('| :- | :- | :- |')
-        for t in shown:
-            if isinstance(t, dict):
-                name = t.get('name') or t.get('technique') or '?'
-                tid = t.get('technique_id') or t.get('id') or ''
-                notes = t.get('description') or t.get('notes') or ''
-                lines.append(f"| `{_cell(name)}` | `{_cell(tid)}` | `{_cell(_trim(notes, 120))}` |")
-            elif isinstance(t, str):
-                lines.append(f"| `{_cell(t)}` | — | — |")
-        if total > max_techniques:
-            lines.append(f"_…{total - max_techniques} more technique(s) not shown._")
-
     return '\n'.join(lines)
 
 
@@ -142,7 +204,7 @@ def process(command, channel, username, params, files, conn):
         resp = requests.get(
             url,
             headers={
-                'Accept': settings.CONTENTTYPE,
+                'Accept': 'text/html',
                 'User-Agent': 'MatterBot MalAPI module',
             },
             allow_redirects=True,
@@ -157,15 +219,10 @@ def process(command, channel, username, params, files, conn):
     if resp.status_code != 200:
         return {'messages': [{'text': f"MalAPI returned HTTP {resp.status_code}."}]}
 
-    try:
-        payload = resp.json()
-    except ValueError:
-        log.exception("malapi returned non-JSON")
-        return {'messages': [{'text': 'MalAPI returned a non-JSON response. The URL pattern in `settings.py` may be out of date.'}]}
-
-    text = _format(api, payload, max_techniques)
+    text = _format(api, resp.text, max_techniques)
     if not text:
-        return {'messages': [{'text': f"MalAPI: unrecognised response shape for `{api}`."}]}
+        return {'messages': [{'text': f"MalAPI: the page for `{api}` is not laid out as this module expects. "
+                                      "The site may have changed."}]}
 
     if len(text) > max_chars:
         text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
