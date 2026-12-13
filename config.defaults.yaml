@@ -211,7 +211,8 @@ MCP:
   blocked_modules: []  # e.g. ["threatbook"] to withhold a paid-quota module
   # The modules whose calls cost you money. A key can then be issued for a group
   # instead of for modules named one by one: `modules=paid` is this list,
-  # `modules=free` every other exposed module, `modules=all` both.
+  # `modules=free` every other exposed module, `modules=all` both. MatterBot reads
+  # this list too: `!bind paid` and `!unbind free` in a channel use the same groups.
   paid_modules: []     # e.g. ["shodan", "virustotal"]
   max_result_chars: 4000   # Per-module cap on what one lookup returns.
   max_total_chars: 16000   # Cap on one ioc_lookup, all modules together.
