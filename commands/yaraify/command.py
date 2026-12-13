@@ -55,46 +55,62 @@ def _classify_hash(value):
     return None
 
 
-def _format_sample(sample):
-    """Format a single sample-record into a single line + indented rules block."""
-    sha256 = sample.get("sha256_hash") or "?"
-    signature = sample.get("signature") or "Unknown"
-    file_name = sample.get("file_name") or ""
-    file_type = sample.get("file_type") or ""
-    first_seen = sample.get("first_seen") or ""
-    tags = sample.get("tags") or []
-    yara_rules = sample.get("yara_rules") or []
+def _cell(value):
+    """Text from the API, made safe for a code span in a table cell."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
-    parts = [f"- **{signature}** `{sha256}`"]
-    if file_name:
-        parts.append(f"name=`{file_name}`")
-    if file_type:
-        parts.append(f"type=`{file_type}`")
-    if first_seen:
-        parts.append(f"first_seen=`{first_seen}`")
-    if tags:
-        parts.append("tags=`" + "`, `".join(tags) + "`")
-    header = " | ".join(parts)
 
-    if not yara_rules:
-        return header
+def _unique(values):
+    return list(dict.fromkeys(str(value) for value in values if value))
 
-    # yara_rules is a list of dicts with keys like rule_name, author,
-    # description. Surface just rule_name as a triage line — channel readers
-    # can pivot from there to yaraify.abuse.ch for the full match detail.
-    rule_lines = []
-    for r in yara_rules[: settings.MAX_RULES]:
-        if isinstance(r, dict):
-            name = r.get("rule_name") or r.get("name") or "?"
-        else:
-            name = str(r)
-        rule_lines.append(f"  - {name}")
-    if len(yara_rules) > settings.MAX_RULES:
-        rule_lines.append(
-            f"  _… {len(yara_rules) - settings.MAX_RULES} more rule(s); see yaraify.abuse.ch for the full set._"
-        )
 
-    return header + "\n  Matched YARA rules (" + str(len(yara_rules)) + "):\n" + "\n".join(rule_lines)
+def _spans(values, limit):
+    shown = ', '.join(f"`{_cell(value)}`" for value in values[:limit])
+    return shown + (f" and {len(values) - limit} more" if len(values) > limit else '')
+
+
+def _format_record(data):
+    """The lines for one `lookup_hash` answer, or None if it is not one.
+
+    `data` holds the file under `metadata` and one entry per scan under
+    `tasks`. A file scanned ten times matched the same rules ten times, so the
+    rule names, ClamAV signatures and file names are collected over all scans
+    and each is shown once.
+    """
+    if not isinstance(data, dict):
+        return None
+    metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    tasks = [task for task in data.get("tasks") or [] if isinstance(task, dict)]
+    if not metadata and not tasks:
+        return None
+
+    def collected(key):
+        return [item for task in tasks if isinstance(task.get(key), list) for item in task[key]]
+
+    rules = _unique(match.get("rule_name") for match in collected("static_results") + collected("unpack_results")
+                    if isinstance(match, dict))
+    clamav = _unique(item for item in collected("clamav_results") if isinstance(item, str))
+    names = _unique(task.get("file_name") for task in tasks)
+
+    rows = [(label, metadata.get(key)) for label, key in (
+        ("SHA256", "sha256_hash"), ("File type", "file_type_mime"), ("Size", "file_size"),
+        ("First seen", "first_seen"), ("Last seen", "last_seen"), ("Sightings", "sightings"))]
+    lines = ["| Field | Value |", "| :- | :- |"]
+    lines += [f"| **{label}** | `{_cell(value)}` |" for label, value in rows if value not in (None, "")]
+    lines.append(f"| **Scans** | `{len(tasks)}` |")
+    if names:
+        lines.append(f"| **File names** | {_spans(names, 5)} |")
+    if clamav:
+        lines.append(f"| **ClamAV** | {_spans(clamav, 10)} |")
+    lines.append("")
+    if rules:
+        lines.append(f"**Matched YARA rules ({len(rules)}):**")
+        lines += [f"- `{_cell(rule)}`" for rule in rules[: settings.MAX_RULES]]
+        if len(rules) > settings.MAX_RULES:
+            lines.append(f"_… {len(rules) - settings.MAX_RULES} more rule(s); see yaraify.abuse.ch for the full set._")
+    else:
+        lines.append("No YARA rule matched in any scan.")
+    return lines
 
 
 @cmdutils.handles(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
@@ -176,6 +192,12 @@ def process(command, channel, username, params, files, conn):
             ]
         }
 
+    if not isinstance(data, dict):
+        return {
+            "messages": [
+                {"text": "Yaraify returned a malformed response body."}
+            ]
+        }
     status = data.get("query_status")
     if status == "no_results":
         return {
@@ -195,21 +217,24 @@ def process(command, channel, username, params, files, conn):
         # can diagnose without reading bot logs.
         return {
             "messages": [
-                {"text": f"Yaraify query_status=`{status}` for `{raw}`."}
+                {"text": f"Yaraify query_status=`{_cell(status)}` for `{raw}`."}
             ]
         }
 
-    samples = data.get("data") or []
-    if not samples:
+    # One object for the file that was asked for; older answers held a list.
+    answer = data.get("data")
+    records = [_format_record(item) for item in (answer if isinstance(answer, list) else [answer])]
+    records = [record for record in records if record]
+    if not records:
         return {
             "messages": [
                 {"text": f"Yaraify returned status=ok but no samples for `{raw}`."}
             ]
         }
 
-    parts = [f"**Yaraify results for `{raw}` ({hash_kind}):**"]
-    for sample in samples:
-        parts.append(_format_sample(sample))
+    parts = [f"**Yaraify results for `{raw}` ({hash_kind}):**", ""]
+    for record in records:
+        parts.extend(record)
     body_text = "\n".join(parts)
 
     truncated = False
