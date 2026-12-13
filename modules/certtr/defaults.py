@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 NAME = "CERT Türkiye Cumhuriyeti (USOM)"
-URL = "https://www.usom.gov.tr/rss/tehdit.rss"      # Security Notifications feed
-# "https://www.usom.gov.tr/rss/zararli-baglanti.rss"  # Malicious links feed [Noisy, therefore not standard included]
+URL = "https://siberguvenlik.gov.tr/api/incident/index"   # Security notifications, as JSON (the RSS feeds are gone)
+DETAILURL = "https://siberguvenlik.gov.tr/guvenlik-bildirimleri/detay/"   # A notification's page: this, then its slug
 CHANNELS = (
     "newsfeed",
 )

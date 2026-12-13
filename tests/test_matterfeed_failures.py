@@ -190,6 +190,37 @@ class ImportPathTests(MatterfeedTestCase):
         self.assertNotIn("feedutils", sys.modules)
 
 
+class RetiredModuleTests(MatterfeedTestCase):
+    """A module that was removed from disk must not stay in the feedmap as a feed to subscribe to."""
+
+    def setUp(self):
+        super().setUp()
+        self.feedmap_file = self.tmp / "feedmap.json"
+        self._patch("options", types.SimpleNamespace(debug=False, Modules={"feedmap": str(self.feedmap_file)}))
+        name = self.add_module("kept", HEALTHY)
+        (self.modules_dir / name / "defaults.py").write_text('NAME = "Kept"\nCHANNELS = ("news",)\nTOPICS = ("CTI",)\n')
+        self.manager.feedmap = {
+            "MODULES": {"kept": {"NAME": "Kept", "CHANNELS": ["news"], "TOPICS": ["CTI"], "SETTINGS": {}},
+                        "gone": {"NAME": "Gone", "CHANNELS": ["news", "soc"], "TOPICS": ["CTI"], "SETTINGS": {}}},
+            "TOPICS": {"CTI": ["gone", "kept"]}}
+
+    def test_it_leaves_the_modules_and_the_topics(self):
+        self.assertEqual(["kept"], sorted(self.manager.findModules()))
+        self.assertEqual(["kept"], sorted(self.manager.feedmap["MODULES"]))
+        self.assertEqual({"CTI": ["kept"]}, self.manager.feedmap["TOPICS"])
+        self.assertIn("Fixing   : Module 'gone' no longer exists, removing it from the feedmap ...", self.logged(logging.INFO))
+
+    def test_the_file_is_written_without_it(self):
+        import json
+        self.manager.findModules()
+        self.assertEqual(["kept"], sorted(json.loads(self.feedmap_file.read_text())["MODULES"]))
+
+    def test_a_module_that_exists_keeps_its_channels(self):
+        self.manager.feedmap["MODULES"]["kept"]["CHANNELS"] = ["news", "soc"]
+        self.manager.findModules()
+        self.assertEqual(["news", "soc"], self.manager.feedmap["MODULES"]["kept"]["CHANNELS"])
+
+
 class CallModuleTests(MatterfeedTestCase):
     def call(self, source):
         return self.manager.callModule(self.add_module("mod", source), {})
@@ -425,6 +456,98 @@ class SummaryTests(MatterfeedTestCase):
             "Finished : 14/16 modules ran successfully, failed: certeu, fortinet, sleeping 60 seconds ...",
             matterfeed.run_summary(14, ["fortinet", "certeu"], 60),
         )
+
+
+class FailureNoticeTests(unittest.TestCase):
+    def setUp(self):
+        self.streaks, self.alerted = {}, set()
+
+    def cycle(self, succeeded=(), failed=(), after=3):
+        return matterfeed.failure_notice(self.streaks, self.alerted, list(succeeded), list(failed), after)
+
+    def test_a_module_is_named_once_when_it_has_failed_often_enough(self):
+        self.assertEqual("", self.cycle(failed=["a"]))
+        self.assertEqual("", self.cycle(failed=["a"]))
+        self.assertEqual("Feed modules that failed 3 cycles in a row: `a`. The matterfeed log says why.",
+                         self.cycle(failed=["a"]))
+        self.assertEqual("", self.cycle(failed=["a"]))
+        self.assertEqual("", self.cycle(failed=["a"]))
+
+    def test_a_success_in_between_starts_the_count_again(self):
+        self.cycle(failed=["a"])
+        self.cycle(failed=["a"])
+        self.assertEqual("", self.cycle(succeeded=["a"]))
+        self.assertEqual("", self.cycle(failed=["a"]))
+        self.assertEqual({"a": 1}, self.streaks)
+
+    def test_a_module_that_works_again_is_named_once(self):
+        for _ in range(3):
+            self.cycle(failed=["a"])
+        self.assertEqual("Feed modules that work again: `a`.", self.cycle(succeeded=["a"]))
+        self.assertEqual("", self.cycle(succeeded=["a"]))
+        self.assertEqual(({}, set()), (self.streaks, self.alerted))
+
+    def test_one_message_names_every_module_in_order(self):
+        for _ in range(3):
+            self.cycle(failed=["c"])            # the channel knows about c
+        for _ in range(2):
+            self.cycle(succeeded=["ok"], failed=["b", "a", "c"])
+        self.assertEqual("Feed modules that failed 3 cycles in a row: `a`, `b`. The matterfeed log says why.\n"
+                         "Feed modules that work again: `c`.",
+                         self.cycle(succeeded=["ok", "c"], failed=["b", "a"]))
+
+    def test_a_module_that_did_not_run_keeps_its_count(self):
+        self.cycle(failed=["a"])
+        self.cycle()
+        self.assertEqual({"a": 1}, self.streaks)
+
+    def test_a_setting_that_is_no_number_falls_back(self):
+        for after in (None, "soon", 0, -2):
+            self.streaks, self.alerted = {}, set()
+            notices = [self.cycle(failed=["a"], after=after) for _ in range(matterfeed.DEFAULT_ALERT_AFTER)]
+            self.assertTrue(any(notices), after)
+
+
+class ReportFailuresTests(MatterfeedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.said = []
+        self.manager.channels = {"admin": "id-admin"}
+        self.manager.modules = {"a": {}, "b": {}}
+        self.manager.createPost = lambda channel, text, uploads=[]: self.said.append((channel, text))
+
+    def configure(self, **alerts):
+        self._patch("options", types.SimpleNamespace(debug=False, Modules={"alerts": alerts} if alerts else {}))
+
+    def test_without_the_setting_nothing_is_said(self):
+        self.configure()
+        for _ in range(10):
+            self.manager.reportFailures([], ["a"])
+        self.assertEqual([], self.said)
+
+    def test_the_channel_is_told_once_and_told_when_it_works_again(self):
+        self.configure(channel="admin", after=2)
+        self.manager.reportFailures(["b"], ["a"])
+        self.manager.reportFailures(["b"], ["a", "<feed run>"])
+        self.manager.reportFailures(["b"], ["a"])
+        self.manager.reportFailures(["a", "b"], [])
+        self.assertEqual([("id-admin", "Feed modules that failed 2 cycles in a row: `a`. The matterfeed log says why."),
+                          ("id-admin", "Feed modules that work again: `a`.")], self.said)
+
+    def test_a_channel_the_bot_is_not_in_is_an_error_in_the_log(self):
+        self.configure(channel="elsewhere", after=1)
+        self.manager.reportFailures([], ["a"])
+        self.assertEqual([], self.said)
+        self.assertIn("the bot is not in the 'elsewhere' channel", self.logged(logging.ERROR)[0])
+
+    def test_a_post_that_fails_does_not_stop_the_loop(self):
+        self.configure(channel="admin", after=1)
+
+        def refuse(channel, text, uploads=[]):
+            raise ConnectionError("down")
+        self.manager.createPost = refuse
+        self.manager.reportFailures([], ["a"])
+        self.assertEqual(["Alerts   : could not report failing modules: ConnectionError: down"], self.logged(logging.ERROR))
 
 
 if __name__ == "__main__":

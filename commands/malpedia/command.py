@@ -35,6 +35,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """Text from the API, made safe for a code span."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.MD5, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -42,8 +47,12 @@ def process(command, channel, username, params, files, conn):
         params = params[0].replace('[.]','.')
         headers = {
             'Content-Type': settings.CONTENTTYPE,
-            'Authorization': 'apitoken %s' % (settings.APIURL['malpedia']['key'],),
         }
+        # Only a real key is sent: the actor and family searches need none, and
+        # Malpedia refuses every request that carries a token it does not know.
+        key = settings.APIURL['malpedia']['key']
+        if key and not str(key).startswith('<'):
+            headers['Authorization'] = 'apitoken %s' % (key,)
         try:
             hash_algo = None
             bytes = None
@@ -59,11 +68,13 @@ def process(command, channel, username, params, files, conn):
                 uploads = None
                 with requests.get(settings.APIURL['malpedia']['url'] + apipath, headers=headers, timeout=(10, 30)) as response:
                     json_response = response.json()
+                    if not isinstance(json_response, dict):
+                        json_response = {}
                     if 'detail' in json_response:
                         # You don't have a registered account/API key to get samples!
-                        detail = json_response['detail']
+                        detail = str(json_response['detail'])
                         if 'not found' not in detail.lower():
-                            text = 'Malpedia hash search for `%s`: %s' % (params, detail)
+                            text = 'Malpedia hash search for `%s`: `%s`' % (params, _cell(detail))
                     elif 'zipped' in json_response:
                         # We found a sample!
                         filename = params
@@ -89,6 +100,14 @@ def process(command, channel, username, params, files, conn):
                     families = families_fut.result() if families_fut in done else None
                 finally:
                     pool.shutdown(wait=False, cancel_futures=True)
+                # A list is an answer. An object is Malpedia saying why there is
+                # none: {"detail": "Invalid token."}.
+                refused = [answer['detail'] for answer in (actors, families)
+                           if isinstance(answer, dict) and 'detail' in answer]
+                if refused:
+                    messages.append({'text': 'Malpedia name search for `%s`: `%s`' % (params, _cell(refused[0]))})
+                actors = [actor for actor in actors if isinstance(actor, dict)] if isinstance(actors, list) else None
+                families = [family for family in families if isinstance(family, dict)] if isinstance(families, list) else None
                 if actors:
                     items = {}
                     subtrees = ('Malwares', 'Matrices', 'Mitigations', 'Techniques', 'Tools')
@@ -97,9 +116,10 @@ def process(command, channel, username, params, files, conn):
                     text = 'Malpedia actor search for `%s`:' % (params,)
                     mitre_lookups = []
                     for actor in actors:
-                        actornames = []
-                        actornames.append(actor['common_name'])
-                        actornames.extend(actor['synonyms'])
+                        actornames = [name for name in [actor.get('common_name')] + list(actor.get('synonyms') or [])
+                                      if isinstance(name, str)]
+                        if not actornames:
+                            continue
                         # Now find the common tools this actor uses
                         text += '\n**Actor names/synonyms**: `' + '`, `'.join(sorted(actornames, key=str.lower)) + '`'
                         for actorname in actornames:
@@ -132,7 +152,8 @@ def process(command, channel, username, params, files, conn):
                         finally:
                             pool.shutdown(wait=False, cancel_futures=True)
                     text += '\n'
-                    messages.append({'text': text})
+                    if '**Actor names/synonyms**' in text:
+                        messages.append({'text': text})
                     for subtree in subtrees:
                         if len(items[subtree])>0:
                             text = '**Associated** `'+subtree+'` **TTPs for** `%s`:' % (params,)
@@ -145,18 +166,20 @@ def process(command, channel, username, params, files, conn):
                             text = text[:-2]
                             text += ' |\n'
                             text += '\n\n'
-                        messages.append({'text': text})
+                            messages.append({'text': text})
                 if families:
                     text = 'Malpedia malware search for `%s`:' % (params,)
                     for family in families:
-                        malwarenames = []
-                        malwarenames.append(family['name'])
-                        malwarenames.extend(family['alt_names'])
+                        malwarenames = [name for name in [family.get('name')] + list(family.get('alt_names') or [])
+                                        if isinstance(name, str)]
+                        if not malwarenames:
+                            continue
                         entry = '`, `'.join(sorted(malwarenames, key=str.lower))
                         text += '\n**Malware family**: `' + entry + '`'
-                    messages.append({'text': text})
+                    if '**Malware family**' in text:
+                        messages.append({'text': text})
         except Exception:
             log.exception("malpedia module error")
-            messages.append({'text': 'An error occurred searching Malpedia for `%s`:' % (params)},)
+            messages.append({'text': 'The Malpedia lookup for `%s` failed; see the bot log for details.' % (_cell(params),)})
         finally:
             return {'messages': messages}

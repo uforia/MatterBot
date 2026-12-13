@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Group-IB Blog"
-URL = "https://blog.group-ib.com/rss.xml"
+URL = "https://www.group-ib.com/feed/blogfeed/"
 CHANNELS = (
     "newsfeed",
 )

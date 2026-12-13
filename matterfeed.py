@@ -287,6 +287,12 @@ class MattermostManager(object):
                 if len(difference):
                     self.log.info(f"Fixing   : Now missing module '{module_name}' removed from {topic} list ...")
                 self.feedmap['TOPICS'][topic] = sorted(list(newtopicmodulelist))
+            # A module that is gone from disk leaves the feedmap too. It used to
+            # stay under MODULES, with its channels, and was listed as a feed
+            # one can subscribe to for as long as the file lived.
+            for module_name in sorted(set(self.feedmap['MODULES']) - set(modules)):
+                self.log.info(f"Fixing   : Module '{module_name}' no longer exists, removing it from the feedmap ...")
+                del self.feedmap['MODULES'][module_name]
             # Save the feedmap and summarize the results
             self.log.info(f"Saving   : New feedmap {options.Modules['feedmap']} ...")
             self.update_feedmap()
@@ -311,6 +317,7 @@ class MattermostManager(object):
         while True:
             history = None
             pool = None
+            succeeded = []
             try:
                 success = 0
                 failures = []
@@ -336,6 +343,7 @@ class MattermostManager(object):
                     for module_name, future in futures:
                         if self.collectResult(module_name, future):
                             success += 1
+                            succeeded.append(module_name)
                         else:
                             failures.append(module_name)
             except Exception as e:
@@ -349,7 +357,34 @@ class MattermostManager(object):
                     pool.stop()
                     pool.join()
             self.log.info(run_summary(success, failures, options.Modules['timer']))
+            self.reportFailures(succeeded, failures)
             time.sleep(options.Modules['timer'])
+
+    def reportFailures(self, succeeded, failures):
+        """Tell the configured channel which modules keep failing, and which work again.
+
+        Off unless Modules.alerts names a channel. Nothing here may stop the
+        loop: whatever goes wrong is logged and the next cycle goes on.
+        """
+        try:
+            alerts = options.Modules.get('alerts') or {}
+            channel = alerts.get('channel')
+            if not channel:
+                return
+            if not hasattr(self, 'streaks'):
+                self.streaks, self.alerted = {}, set()
+            text = failure_notice(self.streaks, self.alerted, succeeded,
+                                  [name for name in failures if name in self.modules],
+                                  alerts.get('after', DEFAULT_ALERT_AFTER))
+            if not text:
+                return
+            if channel not in self.channels:
+                self.log.error(f"Alerts   : the bot is not in the '{channel}' channel; not said there: {text}")
+                return
+            self.createPost(self.channels[channel], text)
+            self.log.info(f"Alerts   : {channel} <= {text}")
+        except Exception as e:
+            self.log.error(f"Alerts   : could not report failing modules: {type(e).__name__}: {e}")
 
     def collectResult(self, module_name, future):
         """Wait for one module's worker; True if the module ran successfully.
@@ -532,6 +567,12 @@ class MattermostManager(object):
             # A feed module, and the FeedResult normalisation below, `import
             # feedutils`. See load_feedutils() for why that needs no sys.path.
             feedutils = load_feedutils()
+            # Ask a feed only for what changed since this module last read it
+            # (see feedutils, "Conditional requests"). Modules.conditional_requests: False
+            # switches it off.
+            conditional = (getattr(options, 'Modules', None) or {}).get('conditional_requests', True)
+            feedutils.remember_fetches_in(
+                os.path.join(module_path, module_name, f"{module_name}.fetches.json") if conditional else None)
             module_file = os.path.join(module_path, module_name, "feed.py")
             if not os.path.exists(module_file):
                 raise ImportError(f"No feed.py found for {module_name} ...")
@@ -628,6 +669,43 @@ def run_summary(success, failures, timer):
     total = success + len(failures)
     named = f", failed: {', '.join(sorted(failures))}" if failures else ""
     return f"Finished : {success}/{total} modules ran successfully{named}, sleeping {timer} seconds ..."
+
+
+DEFAULT_ALERT_AFTER = 6
+
+
+def failure_notice(streaks, alerted, succeeded, failed, after=DEFAULT_ALERT_AFTER):
+    """What to tell the alert channel after a cycle, or '' when there is nothing new.
+
+    `streaks` (module -> cycles failed in a row) and `alerted` (the modules the
+    channel was told about) are kept between cycles and updated here. A module
+    is named once, when it has failed `after` cycles in a row, and once more
+    when it works again. One that is neither in `succeeded` nor in `failed`
+    did not run this cycle and keeps its count.
+    """
+    try:
+        after = max(1, int(after))
+    except (TypeError, ValueError):
+        after = DEFAULT_ALERT_AFTER
+    newly, recovered = [], []
+    for name in failed:
+        streaks[name] = streaks.get(name, 0) + 1
+        if streaks[name] >= after and name not in alerted:
+            alerted.add(name)
+            newly.append(name)
+    for name in succeeded:
+        streaks.pop(name, None)
+        if name in alerted:
+            alerted.discard(name)
+            recovered.append(name)
+    lines = []
+    if newly:
+        names = ', '.join(f'`{name}`' for name in sorted(newly))
+        lines.append(f"Feed modules that failed {after} cycles in a row: {names}. The matterfeed log says why.")
+    if recovered:
+        names = ', '.join(f'`{name}`' for name in sorted(recovered))
+        lines.append(f"Feed modules that work again: {names}.")
+    return '\n'.join(lines)
 
 
 def main(log):

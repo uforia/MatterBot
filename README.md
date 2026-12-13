@@ -135,7 +135,11 @@ When doing threat intelligence investigations, it is crucial to observe Operatio
 
 3. Use `@bind <modulename>` or `@unbind <modulename>` to respectively enable and disable a specific module for a channel, or ...
 
-4. ... use `@bind *` / `@unbind *` to enable/disable all modules.
+4. ... use a group to enable/disable many modules at once: `@bind all` (or `@bind *`), `@bind free`, `@unbind paid`. `paid` is the modules listed in `MCP.paid_modules` in the configuration, `free` every other module: the groups an MCP key can be issued for. Groups and module names can be combined: `@bind free shodan`.
+
+### Checking which modules are ready to use
+
+A bot admin can send `@map status` in a direct message to MatterBot. It lists the modules that have a setting still at the placeholder from `defaults.py` (an API key that was never filled in, for example) and the modules bound to a channel MatterBot is not in, or to no channel at all. It names settings, never their values. `@map status all` lists every module, `@map status shodan free` the modules and groups you name.
 
 ### OPSEC considerations and best practices
 

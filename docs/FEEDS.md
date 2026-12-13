@@ -22,7 +22,6 @@ The currently supported sources are listed below:
 | Australian Cyber Security Centre                                                                 | RSS            | No               | No                |
 | Bad Sector Labs Newsletter                                                                       | RSS            | No               | No                |
 | Barracuda Threat Intelligence                                                                    | RSS            | No               | No                |
-| Binary Defense                                                                                   | RSS            | No               | No                |
 | Bishop Fox Offensive Security                                                                    | RSS            | No               | No                |
 | Bleepingcomputer News                                                                            | RSS            | No               | No                |
 | Bluesky Social Network                                                                           | RSS            | No               | No                |
@@ -45,7 +44,7 @@ The currently supported sources are listed below:
 | CERT République Française                                                                        | RSS            | No               | No                |
 | CERT Rzeczpospolita Polska                                                                       | RSS            | No               | No                |
 | CERT Slovenská republika                                                                         | RSS            | No               | No                |
-| CERT Türkiye Cumhuriyeti (USOM)                                                                  | RSS            | No               | No                |
+| CERT Türkiye Cumhuriyeti (USOM)                                                                  | JSON           | No               | No                |
 | CERT VDE Industrial Advisories                                                                   | RSS            | No               | No                |
 | CERT Репу̀блика Бълга̀рия (BG)                                                                     | RSS            | No               | No                |
 | CERT Україна (UA)                                                                                | RSS            | No               | No                |
@@ -55,7 +54,6 @@ The currently supported sources are listed below:
 | Cisco Security Advisories                                                                        | RSS            | No               | No                |
 | CiscoTalos Threat Intelligence                                                                   | RSS            | No               | No                |
 | CISecurity                                                                                       | RSS            | No               | No                |
-| Citrix Netscaler Blog                                                                            | RSS            | No               | No                |
 | Claroty Vulnerability Disclosures                                                                | RSS            | No               | No                |
 | Cloudseclist Newsletter                                                                          | RSS            | No               | No                |
 | Cqure Blog                                                                                       | RSS            | No               | No                |
@@ -90,7 +88,6 @@ The currently supported sources are listed below:
 | GreyNoise Threat Intelligence                                                                    | RSS            | No               | No                |
 | Group-IB Blog                                                                                    | RSS            | No               | No                |
 | Hacktron AI Threat Research                                                                      | RSS            | No               | No                |
-| Hadrian Security Blog                                                                            | RSS            | No               | No                |
 | Harfanglab Threat Intelligence                                                                   | RSS            | No               | No                |
 | Helpnet Security                                                                                 | RSS            | No               | No                |
 | Horizon3 Threat Research                                                                         | RSS            | No               | No                |
@@ -113,7 +110,6 @@ The currently supported sources are listed below:
 | KrebsOnSecurity Blog                                                                             | RSS            | No               | No                |
 | Kyberturvallisuuskeskuksen Suomi (NCSC-FI)                                                       | RSS            | No               | No                |
 | Lab52 Threat Intelligence                                                                        | RSS            | No               | No                |
-| Lumen Black Lotus Labs                                                                           | RSS            | No               | No                |
 | MajorLeagueHacking News                                                                          | RSS            | No               | No                |
 | Mastodon Social Network                                                                          | RSS            | No               | No                |
 | MatterBot Github                                                                                 | RSS            | No               | No                |
@@ -204,7 +200,6 @@ The currently supported sources are listed below:
 | Trustwave SpiderLabs                                                                             | RSS            | No               | No                |
 | Tweakers.net Nieuws                                                                              | RSS            | No               | No                |
 | US-CERT National Cyber Awareness System (Advisories, Alerts, Analysis Reports, Current Activity) | RSS            | No               | No                |
-| Validin Threat Intelligence                                                                      | RSS            | No               | No                |
 | VARIoT IoT Vulnerabilities                                                                       | JSON           | Yes              | No                |
 | Varonis Threat Research                                                                          | RSS            | No               | No                |
 | Veeam Advisories                                                                                 | RSS            | No               | No                |
@@ -221,6 +216,21 @@ The currently supported sources are listed below:
 | Yarix Threat Intelligence                                                                        | RSS            | No               | No                |
 | Zero Day Initiative Upcoming Advisories                                                          | RSS            | No               | No                |
 | Zetier Threat Intelligence                                                                       | RSS            | No               | No                |
+
+## Unchanged feeds
+
+Most feeds change a few times a day and are asked every ten minutes. When a
+feed's server sends an `ETag` or a `Last-Modified` header, `matterfeed` gives
+that value back on the next request, and the server answers "304 Not Modified"
+without sending the feed again. A module then has nothing new to post, which
+is what it would have found out by reading the whole feed.
+
+- Every feed is still read in full at least once every six hours.
+- The values are kept per module, in `modules/<name>/<name>.fetches.json`.
+  Delete the file and the next request is a plain one.
+- A feed whose server sends neither header is downloaded in full every time.
+- `conditional_requests: False` under `Modules:` in `config.yaml` switches it
+  off.
 
 New Matterfeed modules can be created. A boilerplate example can be found in the `modules` directory.
 Every module is categorized in one or more topic(s). Users can subscribe or unsubscribe to specific newsfeeds or to a whole topic.
@@ -249,6 +259,32 @@ entry whose link is not an http(s) address is left out.
 With `URLS`, a feed that cannot be fetched is logged and the other feeds are
 still posted. A module that needs more than this (a key, an API, a filter)
 writes its own `query()`.
+## Checking that the feeds still answer
+
+Sites move and drop their feeds, and `matterfeed` cannot tell most of that
+from a quiet feed: an address that answers with entries from four years ago is
+a successful run. `feed_health.py` fetches every `URL` and `URLS` in the
+modules' `defaults.py` once and lists what needs a look:
+
+```
+python3 feed_health.py
+python3 feed_health.py --only certeu,sophos --all
+```
+
+| State | Meaning |
+|---|---|
+| `dark` | No answer, an error status, or an answer that is not a feed (a web page where the feed was). |
+| `refused` | HTTP 401, 403 or 429. The site turned this client away; it may still answer the bot's own host. |
+| `empty` | A feed with no entries. |
+| `stale` | The newest entry is older than `--stale-days` (default 180). Some sources publish that rarely. |
+| `moved` | A good feed, reached through a redirect to another host. It works until the redirect is removed. |
+
+`--check` exits 1 when an address is dark, for a scheduled job. `--json FILE`
+writes every row.
+
+It makes about 240 requests to third parties, so it is not part of the test
+run. It reads `defaults.py` as text: no module is run, and a `settings.py` of
+your own is not looked at.
 
 ## Edited entries
 
@@ -340,3 +376,28 @@ would not send the feed itself to.
 Not in the hook: holding a post back for a digest instead of dropping it, and
 recognising the same advisory from two sources.
 
+## Failing feeds
+
+A module that fails says so in the log, and the line that closes a cycle names
+it. To hear about it without reading the log, name a channel in `config.yaml`:
+
+```yaml
+Modules:
+  alerts:
+    channel: "matterbot-admin"
+    after: 6          # optional: cycles in a row; with timer: 600 that is an hour
+```
+
+A module is named once, when it has failed `after` cycles in a row, and once
+more when it works again:
+
+```
+Feed modules that failed 6 cycles in a row: `netscaler`, `validin`. The matterfeed log says why.
+Feed modules that work again: `certeu`.
+```
+
+The bot has to be in the channel. The counts are kept in memory: after a
+restart a module is counted from zero. Without the block nothing is posted.
+
+A feed that answers but has stopped publishing is not a failure here; that is
+what `feed_health.py` finds.

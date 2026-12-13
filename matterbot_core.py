@@ -176,6 +176,21 @@ def load_commands(commanddir, commands=None, only=None):
     return commands, stale
 
 
+def command_settings(commanddir, module_name):
+    """The settings a loaded command module runs with, as {name: value}.
+
+    Its defaults.py overridden by its settings.py, as command.py merged them.
+    None for a module that was not loaded: nothing is imported here.
+    """
+    _modulepath, prefix = prepare_import_path(commanddir)
+    module = sys.modules.get(f"{prefix}.{module_name}.command")
+    settings = getattr(module, 'settings', None)
+    try:
+        return dict(vars(settings))
+    except TypeError:
+        return None
+
+
 def quota_from_config(modules_config):
     """The Quota a `Modules:` config block asks for, or None if it is switched off."""
     modules_config = modules_config or {}
