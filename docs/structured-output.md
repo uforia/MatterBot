@@ -141,7 +141,8 @@ Ported so far:
 
 ## Decisions
 
-Where this differs from `PR27-STRUCTURED-OUTPUT-PROPOSAL.md`:
+Where the implementation departs from the first proposal (`PR27-STRUCTURED-OUTPUT-PROPOSAL.md`,
+now only in git history), and why:
 
 - **The renderer is not in `matterbot.py`.** That file cannot be imported by the
   dependency-free test run, and the analyst and the MCP server do not go through
