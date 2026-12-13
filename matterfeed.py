@@ -430,6 +430,9 @@ class MattermostManager(object):
                             if [newschannel, content, uploads] not in posts:
                                 posts.append([newschannel, content, uploads])
                 feedutils = load_feedutils()
+                # "ignore": an entry that was posted is not posted again when its
+                # text changes. Anything else: it is, as it always was.
+                ignore_edits = (getattr(options, 'Modules', None) or {}).get('edited_posts') == 'ignore'
                 for post in posts:
                     channel, content, uploads = post
                     # Make sure we're not triggering self-calls
@@ -437,11 +440,14 @@ class MattermostManager(object):
                         # An `@` from the feed must not notify anyone; a module's own
                         # feedutils.mention() does. Done before the post is looked up
                         # in the history, so that it is known by the text that is posted.
+                        # Which entry this is, apart from its text, if the module says so.
+                        identity = getattr(content, 'identity', None)
                         content = feedutils.render_mentions(content)
                         post = [channel, content, uploads]
                         logcontent = content.replace('\n', '. ')[:40]
                         try:
-                            seen = history.seen(post, refresh=not options.debug)
+                            seen = history.seen(post, refresh=not options.debug, identity=identity,
+                                                by_identity=ignore_edits)
                         except feedhistory.BadPost as e:
                             # A module bug (non-JSON value in the post), not a
                             # store problem: skip this post, keep the rest.
@@ -478,7 +484,7 @@ class MattermostManager(object):
                         if not seen and delivered:
                             if not options.debug:
                                 try:
-                                    history.record(post)
+                                    history.record(post, identity=identity)
                                     seeded += 1
                                 except Exception as e:
                                     sent = "nothing was posted" if first_run else "it was already posted and will be posted again each cycle until the store is writable"

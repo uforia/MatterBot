@@ -61,6 +61,10 @@ Modules:
   timer: 600
   timeout: 60
   threads: 8
+  # What to do with a feed entry that was posted and whose title or description
+  # has changed since (see docs/FEEDS.md, "Edited entries"): "repost" posts it
+  # again, as matterfeed always has; "ignore" does not.
+  edited_posts: "repost"
   # Call limits and the lookup cache (see docs/COMMANDS.md, "Rate limits and the
   # cache"). Kept in one file, so that MatterBot and the MCP server, which spend
   # the same API keys, count together. Set statefile to "" to switch both off.

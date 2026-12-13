@@ -251,6 +251,22 @@ def link_target(link, base=''):
     return link.replace(' ', '%20').replace('(', '%28').replace(')', '%29').replace('<', '%3C').replace('>', '%3E')
 
 
+class IdentifiedPost(str):
+    """A post's text that also says which entry it is about (`identity`, the entry's link).
+
+    It is a string wherever a post's text is used. The main loop reads the
+    identity so that it can tell an entry whose text was edited from a new one
+    (Modules.edited_posts in config.yaml).
+    """
+    identity = None
+
+
+def identified(content, identity):
+    post = IdentifiedPost(content)
+    post.identity = str(identity) if identity else None
+    return post
+
+
 def rss_post(name, entry, describe=True, base=''):
     """The post for one entry of a feed, or None for an entry without a link.
 
@@ -262,7 +278,7 @@ def rss_post(name, entry, describe=True, base=''):
     content = f"{name}: [{link_text(entry.get('title') or target)}]({target})"
     if describe and len(entry.get('description', '')):
         content += '\n>' + clean_description(entry.description) + '\n'
-    return content
+    return identified(content, target)
 
 
 def rss_query(settings):
