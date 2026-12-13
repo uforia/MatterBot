@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 NAME = "Trustwave SpiderLabs"
-URL = "https://www.trustwave.com/en-us/resources/blogs/spiderlabs-blog/rss.xml"
+URL = "https://www.levelblue.com/blogs/spiderlabs-blog/rss.xml"
 CHANNELS = (
     "newsfeed",
 )
