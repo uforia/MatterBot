@@ -3,8 +3,10 @@
 from commands import cmdutils
 import collections
 import datetime
+import ipaddress
 import re
 import requests
+import urllib.parse
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -34,6 +36,13 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _same_address(one, other):
+    try:
+        return ipaddress.ip_address(one) == ipaddress.ip_address(other)
+    except ValueError:
+        return False
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -57,19 +66,34 @@ def process(command, channel, username, params, files, conn):
                 querytype = None
                 messages.append({'text': 'You must specify an IP address or email address!'})
             if querytype:
-                apiurl = settings.APIURL['proxycheck']['url']
-                postdata = {
-                    'ips':  f"{query}",
-                }
-                if 'key' in settings.APIURL['proxycheck']:
-                    if settings.APIURL['proxycheck']['key']:
-                        apiurl += f"?key={settings.APIURL['proxycheck']['key']}"
-                with requests.post(apiurl, headers=headers, data=postdata, timeout=(10, 30)) as response:
-                    if response.status_code in (400,401,402,403,):
-                        messages.append({'text': "Failed ProxyCheck lookup, check address validity or try again later ..."})
+                # The value goes in the path. v3 does not read `ips` from a POST body: it
+                # then answers about the address the request came from, the bot's own.
+                if querytype == 'ips':
+                    query = query.split(':')[0] if query.count(':') == 1 else query    # 192.0.2.1:8080
+                apiurl = settings.APIURL['proxycheck']['url'] + urllib.parse.quote(query, safe='@:')
+                if settings.APIURL['proxycheck'].get('key'):
+                    apiurl += f"?key={urllib.parse.quote(str(settings.APIURL['proxycheck']['key']))}"
+                with requests.get(apiurl, headers=headers, timeout=(10, 30)) as response:
+                    if response.status_code != 200:
+                        try:
+                            said = response.json().get('message')
+                        except Exception:
+                            said = None
+                        said = f": `{regex.sub(' ', str(said))[:200]}`" if said else '.'
+                        messages.append({'text': f"ProxyCheck did not answer the lookup (HTTP {response.status_code}){said}"})
                     if response.status_code in (200,):
                         json_response = response.json()
-                        if query in json_response:
+                        if not isinstance(json_response, dict):
+                            json_response = {}
+                        if query not in json_response:
+                            # ProxyCheck may write an IPv6 address another way than it was typed.
+                            for name in json_response:
+                                if _same_address(name, query):
+                                    json_response[query] = json_response[name]
+                                    break
+                        if not isinstance(json_response.get(query), dict):
+                            messages.append({'text': f"ProxyCheck answered, but not about `{query}`."})
+                        else:
                             message = f"**ProxyCheck for:** `{query}`\n"
                             if 'last_updated' in json_response[query]:
                                 datetime_object = datetime.datetime.strptime(json_response[query]['last_updated'], "%Y-%m-%dT%H:%M:%SZ")
@@ -88,7 +112,7 @@ def process(command, channel, username, params, files, conn):
                                 message += f"| Network Information | `{query}` |\n"
                                 message += "| :- | -: |\n"
                                 for networkfield in networkfields:
-                                    if networkfield in json_response[query]['network']:
+                                    if json_response[query]['network'].get(networkfield) is not None:
                                         result = f"`{json_response[query]['network'][networkfield]}`"
                                         message += f"| **{networkfields[networkfield]}** | {result} |\n"
                                 message += "\n\n"
@@ -106,7 +130,7 @@ def process(command, channel, username, params, files, conn):
                                 message += "| :- | -: |\n"
                                 for locationfield in locationfields:
                                     result = None
-                                    if locationfield in json_response[query]['location']:
+                                    if json_response[query]['location'].get(locationfield) is not None:
                                         if locationfield in ('country_code',):
                                             result = f":flag-{json_response[query]['location'][locationfield].lower()}:"
                                         elif locationfield in ('latitude',):

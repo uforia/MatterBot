@@ -3,6 +3,7 @@
 import datetime
 import re
 import requests
+import urllib.parse
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -47,12 +48,21 @@ def process(command, channel, username, params, files, conn):
     }
     try:
         if len(params):
-            query = params[0]
-            if ('http' and '://') in query:
-                host = query.replace('[.]','.').replace('http://','').replace('https://','')
-                if re.search(r"^(((?!\-))(xn\-\-)?[a-z0-9\-_]{0,61}[a-z0-9]{1,1}\.)*(xn\-\-)?([a-z0-9\-]{1,61}|[a-z0-9\-]{1,30})\.[a-z]{2,}(\/)?$", host):
+            # A URL as it is written in a report: hxxp://example[.]com/a
+            query = regex.sub('', params[0]).replace('[.]', '.').replace('[:]', ':').replace('[://]', '://')
+            query = re.sub(r'^hxxp', 'http', query, flags=re.IGNORECASE)
+            if '://' in query:
+                try:
+                    parts = urllib.parse.urlsplit(query)
+                    valid = parts.scheme.lower() in ('http', 'https') and bool(parts.hostname)
+                except ValueError:
+                    valid = False
+                if valid:
+                    # The Wayback Machine keeps pages: a path, a query, a port and an IP address are all fine.
+                    # Encoded, or a `&` in the URL's own query ends the `url` parameter.
+                    encoded = urllib.parse.quote(query, safe='')
                     session = requests.Session()
-                    url = settings.APIURL['wayback']['url']+f"{query}"
+                    url = settings.APIURL['wayback']['url']+encoded
                     with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                         if response.status_code in (200,):
                             json_response = response.json()
@@ -70,13 +80,14 @@ def process(command, channel, username, params, files, conn):
                                     message += f"| **HTTP Status** | `{status}` |\n"
                                     message += f"| **Newest Snapshot Time** | `{timestamp}` |\n"
                                     message += f"| **Newest Snapshot Link** | [Wayback Machine]({url}) |\n"
-                                    url = settings.APIURL['wayback']['cdx']+f"{query}"
+                                    url = settings.APIURL['wayback']['cdx']+encoded
                                     with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                                         if response.status_code in (200,):
-                                            cdxlist = response.content.split(b'\n')
+                                            cdxlist = [line for line in response.content.split(b'\n') if line.strip()]
                                             snapshotcount = len(cdxlist)
-                                            oldestentry = cdxlist[0]
+                                            oldestentry = cdxlist[0] if cdxlist else b''
                                             cdxfields = oldestentry.split(b' ')
+                                        if response.status_code in (200,) and len(cdxfields) > 1:
                                             rawtimestamp = cdxfields[1].decode('utf-8')
                                             timestamp = datetime.datetime.strptime(rawtimestamp, "%Y%m%d%H%M%S").strftime("%B %d, %Y at %H:%M:%S UTC")
                                             url = f"http://web.archive.org/web/{rawtimestamp}/{query}"

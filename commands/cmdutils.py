@@ -162,6 +162,27 @@ def accepts(command_entry, indicator_type):
     return indicator_type in declared
 
 
+def params_for(command_entry, params):
+    """The arguments to call a command with: `params`, with a declared indicator cleaned.
+
+    A command that declares its types is only run for an argument classify()
+    recognised, and classify() has by then also cleaned it: refanged
+    (`8[.]8[.]8[.]8`, `hxxp://example[.]com/a`), a hash and a domain in lower
+    case. That value is what the command gets, as it already does from the AI
+    analyst and the MCP server, so no module has to clean it again.
+
+    A command that declares nothing gets the text as typed: its first argument
+    may be a subcommand or free text.
+    """
+    declared = command_entry.get('accepts') if command_entry else None
+    if not declared or not params or not isinstance(params[0], str):
+        return params
+    value, indicator_type = classify(params[0])
+    if indicator_type not in declared:
+        return params
+    return [value] + list(params[1:])
+
+
 def normalise_accepts(value):
     """Validate a module's ACCEPTS declaration into a list of known types, or None.
 
