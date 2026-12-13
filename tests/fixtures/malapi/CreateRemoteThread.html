@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/site.css">
+
+<title>CreateRemoteThread, MalAPI</title>
+<meta name="description" content="CreateRemoteThread is used to create a thread that runs in the virtual address space of another process. Classic DLL injection and shellcode injection use it to start the injected code in the target.">
+<link rel="canonical" href="/winapi/CreateRemoteThread">
+</head>
+<body data-page="apis">
+<div class="page">
+<header class="site-header">
+  <a class="logo" href="/">malapi<span>.io</span></a>
+  <nav aria-label="Site">
+    <a data-nav="home" href="/">Home</a>
+    <a data-nav="apis" href="/apis">APIs</a>
+    <a data-nav="docs" href="/docs">Docs</a>
+    <a data-nav="contribute" href="/contribute">Contact</a>
+  </nav>
+</header>
+
+<main class="narrow">
+  <p class="dim"><a href="/apis">APIs</a> / Kernel32.dll</p>
+  <h1 class="mono">CreateRemoteThread</h1>
+  
+  <p style="margin-top: 16px"><span class="tag">Injection</span></p>
+  <p>CreateRemoteThread is used to create a thread that runs in the virtual address space of another process. Classic DLL injection and shellcode injection use it to start the injected code in the target.</p>
+  <dl class="facts">
+    <dt>Reference</dt><dd><a href="https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createremotethread" rel="noopener">Microsoft documentation</a></dd>
+    <dt>Sample</dt><dd><a href="https://github.com/vxunderground/MalwareSourceCode/blob/main/Win32/Generic%20Crimeware/Win32.CBot.7z" rel="noopener">Sample usage at github.com</a></dd>
+    <dt>Original contributor</dt><dd>mr.d0x <a href="https://x.com/mrd0x" rel="noopener">@mrd0x</a></dd>
+    <dt>Most recent update</dt><dd>2026-12-02</dd>
+  </dl>
+  <p class="actions-inline" style="margin-top: 28px"><a href="/apis#api=CreateRemoteThread">Open in the matrix</a><span>|</span><a href="/contribute?edit=CreateRemoteThread">Suggest an edit</a></p>
+</main>
+</div>
+</body>
+</html>
