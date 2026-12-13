@@ -173,6 +173,8 @@ def judge(address, status, final, body, now, stale_days=180, failure=''):
 
 def fetch(address, agent=AGENT, timeout=20):
     """(status, final address, body or None, failure). Never raises."""
+    if not address.lower().startswith(('http://', 'https://')):
+        return None, address, None, 'not an http or https address'
     request = urllib.request.Request(address, headers={
         'User-Agent': agent, 'Accept-Encoding': 'gzip, deflate',
         'Accept': 'application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8'})

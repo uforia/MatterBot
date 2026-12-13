@@ -64,6 +64,12 @@ class AddressTests(unittest.TestCase):
         self.assertTrue(all(address.startswith(('http://', 'https://')) for _, address in found))
 
 
+class FetchTests(unittest.TestCase):
+    def test_only_http_and_https_are_fetched(self):
+        for address in ('file:///etc/hosts', 'ftp://example.com/feed.xml', 'feed.xml'):
+            self.assertEqual(feed_health.fetch(address), (None, address, None, 'not an http or https address'))
+
+
 class DecodeTests(unittest.TestCase):
     def test_gzip_is_read_with_or_without_the_header_saying_so(self):
         packed = gzip.compress(FRESH)
