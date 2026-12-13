@@ -11,19 +11,45 @@ BODY = f'{VERDICT}\n\n{PROSE}'
 
 
 class AnswerCardTests(unittest.TestCase):
-    def test_the_verdict_stays_the_message_and_the_rest_is_the_card(self):
+    def test_the_whole_answer_is_in_the_card_with_the_verdict_as_its_heading(self):
         message, attachments = ai_analyst.answer_card(BODY)
-        self.assertEqual(message, VERDICT)
+        self.assertEqual(message, '')
         self.assertEqual(attachments, [{
             'fallback': 'Verdict for evil.example.com: MALICIOUS -- ThreatFox lists it as LockBit C2.',
-            'text': PROSE, 'color': '#D24B4E'}])
+            'title': 'Verdict for evil.example.com: MALICIOUS',
+            'text': 'ThreatFox lists it as LockBit C2.\n\n' + PROSE, 'color': '#D24B4E'}])
 
-    def test_message_and_card_put_together_are_the_answer_again(self):
-        for body in (BODY, f'{VERDICT}\n\n\n  indented\n\n', f'{VERDICT}\n{VERDICT}\n\nrest'):
+    def test_the_heading_has_no_markdown_of_its_own(self):
+        attachment = ai_analyst.answer_card(LAID_OUT)[1][0]
+        self.assertEqual(attachment['title'], 'Verdict for 64.176.59.221: SUSPICIOUS')
+        self.assertEqual(attachment['text'], 'seven AbuseIPDB reports.')
+
+    def test_a_verdict_without_a_reason_is_only_a_heading(self):
+        attachment = ai_analyst.answer_card('**Verdict for evil.example.com: MALICIOUS**\n\n- ThreatFox: LockBit C2.')[1][0]
+        self.assertEqual(attachment['title'], 'Verdict for evil.example.com: MALICIOUS')
+        self.assertNotIn('text', attachment)
+
+    def test_several_verdicts_are_the_first_lines_of_the_card(self):
+        body = f'{VERDICT}\n{SUSPICIOUS}\n\nrest'
+        message, attachments = ai_analyst.answer_card(body)
+        self.assertEqual(message, '')
+        self.assertNotIn('title', attachments[0])
+        self.assertEqual(attachments[0]['text'], f'{VERDICT}\n{SUSPICIOUS}\n\nrest')
+
+    def test_the_parts_kept_with_the_post_are_the_answer_again(self):
+        for body in (BODY, f'{VERDICT}\n\n\n  indented\n\n', f'{VERDICT}\n{VERDICT}\n\nrest', LAID_OUT):
             with self.subTest(body=body):
                 message, attachments = ai_analyst.answer_card(body)
                 self.assertIsNotNone(attachments)
-                self.assertEqual(ai_analyst.reply_text(message, {'attachments': attachments}), body)
+                head, rest = ai_analyst.card_parts(body)
+                props = {'attachments': attachments, ai_analyst.PROP_CARD_HEAD: head, ai_analyst.PROP_CARD_TEXT: rest}
+                self.assertEqual(ai_analyst.reply_text(message, props), body)
+
+    def test_a_card_posted_before_this_is_still_read_back(self):
+        # The verdict was the message; the card had the rest as its text, or kept it in ai_card_text.
+        self.assertEqual(ai_analyst.reply_text(VERDICT, {'attachments': [{'text': PROSE}]}), BODY)
+        self.assertEqual(ai_analyst.reply_text(SUSPICIOUS, {'attachments': [{'fields': []}],
+                                                           ai_analyst.PROP_CARD_TEXT: 'kept'}), SUSPICIOUS + '\n\nkept')
 
     def test_the_border_has_the_colour_of_the_worst_verdict(self):
         def colour(*labels):
@@ -76,8 +102,8 @@ class LayoutTests(unittest.TestCase):
 
     def test_every_part_of_the_answer_has_its_own_heading(self):
         message, attachments = ai_analyst.answer_card(LAID_OUT)
-        self.assertEqual(message, SUSPICIOUS)
-        self.assertNotIn('text', attachments[0])
+        self.assertEqual(message, '')
+        self.assertEqual(attachments[0]['title'], 'Verdict for 64.176.59.221: SUSPICIOUS')
         self.assertEqual(attachments[0]['color'], '#E8A317')
         self.assertEqual(_fields(LAID_OUT), [
             ('AbuseIPDB', '40% confidence, last report 2026-12-11; hostname `64.176.59.221.vultrusercontent.com`.'),
@@ -124,7 +150,7 @@ class LayoutTests(unittest.TestCase):
 
     def test_an_answer_without_a_list_keeps_its_text(self):
         attachment = ai_analyst.answer_card(BODY)[1][0]
-        self.assertEqual(attachment['text'], PROSE)
+        self.assertTrue(attachment['text'].endswith(PROSE))
         self.assertNotIn('fields', attachment)
 
     def test_nothing_of_the_answer_is_left_out(self):
@@ -132,18 +158,12 @@ class LayoutTests(unittest.TestCase):
         for piece in ('40% confidence', 'possibly malicious', 'only SSH exposed', 'low-tier attacker host', '@ai hunt kql'):
             self.assertIn(piece, shown)
 
-    def test_the_answer_reads_back_as_it_was_written(self):
-        message, attachments = ai_analyst.answer_card(LAID_OUT)
-        props = {'attachments': attachments, ai_analyst.PROP_CARD_TEXT: ai_analyst.card_text(LAID_OUT, message)}
-        self.assertEqual(ai_analyst.reply_text(message, props), LAID_OUT)
-
-
 class ReconstructTests(unittest.TestCase):
     def test_a_laid_out_card_comes_back_as_the_whole_answer(self):
         message, attachments = ai_analyst.answer_card(LAID_OUT)
         post = _reply(message)
         post['props']['attachments'] = attachments
-        post['props'][ai_analyst.PROP_CARD_TEXT] = ai_analyst.card_text(LAID_OUT, message)
+        post['props'][ai_analyst.PROP_CARD_HEAD], post['props'][ai_analyst.PROP_CARD_TEXT] = ai_analyst.card_parts(LAID_OUT)
         state = ai_analyst.reconstruct([_user('@ai check 64.176.59.221'), post], BOT, 'compact', 20, '@ai')
         self.assertEqual(state.history[-1], {'role': 'assistant', 'content': LAID_OUT})
 
@@ -151,6 +171,7 @@ class ReconstructTests(unittest.TestCase):
         message, attachments = ai_analyst.answer_card(BODY)
         post = _reply(message)
         post['props']['attachments'] = attachments
+        post['props'][ai_analyst.PROP_CARD_HEAD], post['props'][ai_analyst.PROP_CARD_TEXT] = ai_analyst.card_parts(BODY)
         state = ai_analyst.reconstruct([_user('@ai check evil.example.com'), post], BOT, 'compact', 20, '@ai')
         self.assertEqual(state.history[-1], {'role': 'assistant', 'content': BODY})
 
@@ -171,11 +192,13 @@ class PostTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_verdict_answer_is_posted_as_a_card(self):
         post = await self._post(BODY)
-        self.assertEqual(post['message'],
-                         '**Verdict for `evil.example.com`: MALICIOUS** -- ThreatFox lists it as LockBit C2.')
+        self.assertEqual(post['message'], '')
         (attachment,) = post['props']['attachments']
         self.assertEqual(attachment['color'], '#D24B4E')
-        self.assertTrue(attachment['text'].startswith('ThreatFox saw it on 2026-12-01.'))
+        self.assertEqual(attachment['title'], 'Verdict for evil.example.com: MALICIOUS')
+        self.assertTrue(attachment['text'].startswith('ThreatFox lists it as LockBit C2.\n\nThreatFox saw it on 2026-12-01.'))
+        self.assertEqual(post['props'][ai_analyst.PROP_CARD_HEAD],
+                         '**Verdict for `evil.example.com`: MALICIOUS** -- ThreatFox lists it as LockBit C2.')
         # The offer of a hunt query is part of the answer, so it is in the card.
         self.assertIn('hunt kql', attachment['text'])
         self.assertEqual(post['props'][ai_analyst.PROP_KEY], ai_analyst.PROP_REPLY)
@@ -185,18 +208,19 @@ class PostTests(unittest.IsolatedAsyncioTestCase):
                   '- ThreatFox: LockBit C2, seen 2026-12-01.\n- URLhaus: no record.\n\nBlock it.')
         post = await self._post(answer)
         (attachment,) = post['props']['attachments']
-        self.assertNotIn('text', attachment)
+        self.assertEqual(attachment['text'], 'ThreatFox lists it as LockBit C2.')
         titles = [field['title'] for field in attachment['fields']]
         self.assertEqual(titles[:3], ['ThreatFox', 'URLhaus', 'What to do next'])
         self.assertIn('Hunt query', titles)
         # What a later turn reads back is the answer as it was written, not the fields.
         kept = post['props'][ai_analyst.PROP_CARD_TEXT]
         self.assertIn('- ThreatFox: LockBit C2, seen 2026-12-01.\n- URLhaus: no record.\n\nBlock it.', kept)
-        self.assertEqual(ai_analyst.reply_text(post['message'], post['props']), post['message'] + '\n\n' + kept)
+        self.assertEqual(ai_analyst.reply_text(post['message'], post['props']),
+                         post['props'][ai_analyst.PROP_CARD_HEAD] + '\n\n' + kept)
 
-    async def test_a_card_without_fields_keeps_no_second_copy_of_its_text(self):
+    async def test_a_card_without_fields_keeps_its_text_too(self):
         post = await self._post(BODY)
-        self.assertNotIn(ai_analyst.PROP_CARD_TEXT, post['props'])
+        self.assertTrue(post['props'][ai_analyst.PROP_CARD_TEXT].startswith('ThreatFox saw it on 2026-12-01.'))
 
     async def test_an_answer_without_a_verdict_is_posted_as_text(self):
         post = await self._post('Just prose, no verdict.')
