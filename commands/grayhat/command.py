@@ -112,10 +112,19 @@ def process(command, channel, username, params, files, conn,):
 
             keys = ['bucket', 'fullPath', 'type', 'size', 'lastModified']
             data_sorted = sorted(data, key=lambda row: row.get('lastModified', ''), reverse=True)
-            while len(table) < 10000: # TODO Change to options.Mattermost['msglength'] - X charlength or change to variable msg split with added header
-                for row in data_sorted:
-                    values = [str(row.get(key, '')) for key in keys]
-                    table += "| " + " | ".join(values) + " |\n"
+            # Every bucket once. This was `while len(table) < 10000`, around the
+            # loop over all rows: a short list was written out again and again
+            # until the text was long enough.
+            shown = 0
+            for row in data_sorted:
+                values = [str(row.get(key, '')).replace('|', ' ').replace('\n', ' ') for key in keys]
+                line = "| " + " | ".join(values) + " |\n"
+                if len(table) + len(line) > 10000:
+                    break
+                table += line
+                shown += 1
+            if shown < len(data_sorted):
+                table += f"\n*{len(data_sorted) - shown} more bucket(s) are in the csv.*\n"
             return table
         
         records = collect_file_data(json_response['files'])
