@@ -111,63 +111,53 @@ class MattermostManager(object):
             self.log.exception("An error occurred updating the `%s` feedmap file; config changes were not successfully saved!" % (options.Matterbot['feedmap'],))
 
     def createPost(self, channel, text, uploads = []):
-        try:
-            if len(text) > options.Matterbot['msglength']: # Mattermost message limit
-                blocks = []
-                lines = text.split('\n')
-                blocksize = 0
-                block = ''
-                for line in lines:
-                    lensize = len(line)
-                    if (blocksize + lensize) < options.Matterbot['msglength']:
-                        blocksize += lensize
-                        block += line + '\n'
-                    else:
-                        blocks.append(block.strip())
-                        blocksize = 0
-                        block = ''
-                blocks.append(block.strip())
+        # Raises when Mattermost does not take the post. It used to catch that
+        # here and say so only in debug mode, so the caller recorded the post
+        # as sent and it was never tried again.
+        for block in split_message(text, options.Matterbot['msglength']):
+            if len(uploads):
+                file_ids = []
+                for upload in uploads['uploads']:
+                    filename = upload['filename']
+                    payload = upload['bytes']
+                    if not isinstance(payload, (bytes, bytearray)):
+                        payload = payload.encode()
+                    file_id = self.mmDriver.files.upload_file(
+                        channel_id=channel,
+                        files={'files': (filename, payload)}
+                    )['file_infos'][0]['id']
+                    file_ids.append(file_id)
+                self.mmDriver.posts.create_post(options={'channel_id': channel,
+                                                        'message': block,
+                                                        'file_ids': file_ids,
+                                                        })
             else:
-                blocks = [text]
-            for block in blocks:
-                if len(uploads):
-                    file_ids = []
-                    for upload in uploads['uploads']:
-                        filename = upload['filename']
-                        payload = upload['bytes']
-                        if not isinstance(payload, (bytes, bytearray)):
-                            payload = payload.encode()
-                        file_id = self.mmDriver.files.upload_file(
-                            channel_id=channel,
-                            files={'files': (filename, payload)}
-                        )['file_infos'][0]['id']
-                        file_ids.append(file_id)
-                    self.mmDriver.posts.create_post(options={'channel_id': channel,
-                                                            'message': block,
-                                                            'file_ids': file_ids,
-                                                            })
-                else:
-                    self.mmDriver.posts.create_post(options={'channel_id': channel,
-                                                            'message': block,
-                                                            })
-        except Exception as e:
-            if options.debug:
-                self.log.error(f"Error   : Cannot post channel message: {str(e)}\nTraceback: {traceback.format_exc()}")
+                self.mmDriver.posts.create_post(options={'channel_id': channel,
+                                                        'message': block,
+                                                        })
 
     def handleMsg(self, channel, module_name, content, uploads = None):
+        """Post to a channel. False when Mattermost did not take the post, so the caller can try it again.
+
+        A channel the bot is not in is not that: no later cycle changes it, so
+        it is logged and counts as handled, as it always did.
+        """
         logcontent = content.replace('\n', '. ')[:40]
         if options.debug:
             self.log.info(f"Message  : {module_name.lower()} => {channel} => {logcontent} ...")
-        if uploads:
-            try:
-                self.createPost(self.channels[channel], content, uploads)
-            except Exception as e:
-                self.log.error(f"Error   : Cannot handle {module_name} message: {str(e)}\nTraceback: {traceback.format_exc()}")
-        else:
-            try:
-                self.createPost(self.channels[channel], content)
-            except Exception as e:
-                self.log.error(f"Error   : Cannot handle {module_name} message: {str(e)}\nTraceback: {traceback.format_exc()}")
+        if channel not in self.channels:
+            self.log.error(f"Error   : Cannot handle {module_name} message: the bot is not in the '{channel}' channel")
+            return True
+        try:
+            self.createPost(self.channels[channel], content, uploads or [])
+            return True
+        except Exception as e:
+            # The message can quote what the server answered; keep it on one line.
+            reason = ''.join(c if c.isprintable() else ' ' for c in f"{type(e).__name__}: {e}")
+            self.log.error(f"Error   : Cannot post {module_name} message to {channel}: {reason}")
+            if options.debug:
+                self.log.error(f"Traceback: {traceback.format_exc()}")
+            return False
 
     def loadScorer(self):
         """The operator's relevance scorer for this cycle, or None (see feedscorer)."""
@@ -420,6 +410,7 @@ class MattermostManager(object):
             if history.prune_error:
                 self.log.error(f"Error    : {module_name} retention sweep of {cache} failed, will retry: {history.prune_error}")
             seeded = 0
+            unsent = 0
             aborted = False
             items = self.callModule(module_name, self.feedmap['MODULES'][module_name]['SETTINGS'])
             if items is None:  # callModule's signal that the module failed
@@ -462,6 +453,7 @@ class MattermostManager(object):
                             self.log.error(f"Error    : {module_name} post history {cache} unreadable: {type(e).__name__}: {e}; stopping this run, nothing further posted ...")
                             aborted = True
                             break
+                        delivered = True
                         if not first_run:
                             if not seen:
                                 # A post the scorer withholds is still recorded below,
@@ -470,7 +462,11 @@ class MattermostManager(object):
                                     try:
                                         if not options.debug:
                                             self.log.info(f"Posting  : {module_name} => {channel} => {logcontent} ...")
-                                            self.handleMsg(channel, module_name, content, uploads)
+                                            # False is "Mattermost did not take it". Such a post is
+                                            # not recorded, so the next cycle sends it again.
+                                            if self.handleMsg(channel, module_name, content, uploads) is False:
+                                                delivered = False
+                                                unsent += 1
                                         else:
                                             self.log.info(f"DbgMsg   : {module_name} => {channel} => {logcontent} ...")
                                     except Exception as e:
@@ -479,7 +475,7 @@ class MattermostManager(object):
                             else:
                                 if options.debug:
                                     self.log.info(f"DbgMsg   : Already in post history for {module_name}: {channel} => {logcontent} ...")
-                        if not seen:
+                        if not seen and delivered:
                             if not options.debug:
                                 try:
                                     history.record(post)
@@ -505,6 +501,9 @@ class MattermostManager(object):
                 self.log.info(f"Seeded   : {module_name} first run complete, {seeded} item(s) recorded, nothing posted ...")
             if aborted:
                 # Stopped before every post was recorded: not a success.
+                failed = True
+            if unsent:
+                self.log.error(f"Error    : {module_name} could not send {unsent} post(s); not recorded, so the next cycle tries again ...")
                 failed = True
             if options.debug and not failed:
                 self.log.info(f"Complete : {module_name} module ...")
@@ -586,6 +585,35 @@ class MattermostManager(object):
                 del sys.modules[spec.name]
                 if options.debug:
                     self.log.info(f"Unloaded : {module_name} ({spec.name}) module ...")
+
+
+def split_message(text, limit):
+    """`text` as the posts it takes to stay within Mattermost's `limit` characters a post.
+
+    Cut between lines where it can. A single line longer than the limit is cut
+    inside the line. Nothing of the text is left out: the loop this replaces
+    dropped the line that did not fit at every cut.
+    """
+    if len(text) <= limit:
+        return [text]
+    blocks, block = [], ''
+    for line in text.split('\n'):
+        while len(line) > limit:
+            if block:
+                blocks.append(block)
+                block = ''
+            blocks.append(line[:limit])
+            line = line[limit:]
+        candidate = f"{block}\n{line}" if block else line
+        if len(candidate) > limit:
+            blocks.append(block)
+            block = line
+        else:
+            block = candidate
+    if block:
+        blocks.append(block)
+    # A block of nothing but blank lines is not a post Mattermost accepts.
+    return [b for b in (b.strip('\n') for b in blocks) if b.strip()]
 
 
 def run_summary(success, failures, timer):
