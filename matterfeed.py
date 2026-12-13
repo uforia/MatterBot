@@ -521,6 +521,12 @@ class MattermostManager(object):
             # A feed module, and the FeedResult normalisation below, `import
             # feedutils`. See load_feedutils() for why that needs no sys.path.
             feedutils = load_feedutils()
+            # Ask a feed only for what changed since this module last read it
+            # (see feedutils, "Conditional requests"). Modules.conditional_requests: False
+            # switches it off.
+            conditional = (getattr(options, 'Modules', None) or {}).get('conditional_requests', True)
+            feedutils.remember_fetches_in(
+                os.path.join(module_path, module_name, f"{module_name}.fetches.json") if conditional else None)
             module_file = os.path.join(module_path, module_name, "feed.py")
             if not os.path.exists(module_file):
                 raise ImportError(f"No feed.py found for {module_name} ...")

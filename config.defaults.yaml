@@ -61,6 +61,10 @@ Modules:
   timer: 600
   timeout: 60
   threads: 8
+  # matterfeed asks a feed only for what changed since it last read it, when the
+  # feed's server supports that (see docs/FEEDS.md, "Unchanged feeds"). Set to
+  # False to download every feed in full on every cycle, as it used to.
+  conditional_requests: True
   # Call limits and the lookup cache (see docs/COMMANDS.md, "Rate limits and the
   # cache"). Kept in one file, so that MatterBot and the MCP server, which spend
   # the same API keys, count together. Set statefile to "" to switch both off.
