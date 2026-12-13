@@ -1,6 +1,7 @@
 """greynoise says what GreyNoise answered; a retired address and `ping` posted nothing or failed (#392)."""
 
 import importlib
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -13,6 +14,7 @@ import test_command_output_safety as harness  # noqa: E402
 # GreyNoise's answers as quoted in the issue and as api.greynoise.io gave them on 2026-12-13.
 RETIRED = {'message': 'This v2 endpoint has been deprecated. Please migrate to a supported replacement endpoint.'}
 PONG = {'address': '203.0.113.9', 'message': 'pong', 'offering': 'community', 'plan': 'Community'}
+SCANNER = json.loads((REPO_ROOT / 'tests' / 'fixtures' / 'greynoise' / 'v3-ip-scanner.json').read_text())
 NOT_SEEN = {'ip': '8.8.8.8', 'noise': False, 'riot': False, 'message': 'IP not observed scanning the internet.'}
 
 
@@ -51,6 +53,56 @@ class StatusTests(unittest.TestCase):
         text, calls = _run(['gnql', 'last_seen:1d'], 200, {})
         self.assertEqual(text, 'GreyNoise `gnql` lookups are not implemented in this module.')
         self.assertEqual(calls, [])
+
+
+class V3Tests(unittest.TestCase):
+    """ipcontext, ipquick and riot read GET /v3/ip/<address>, with an answer recorded from the API."""
+
+    def test_all_three_ask_the_v3_address(self):
+        for sub in ('ipcontext', 'ipquick', 'riot'):
+            _, calls = _run([sub, '162.243.114.228'], 200, SCANNER)
+            self.assertEqual([c['url'] for c in calls], ['https://api.greynoise.io/v3/ip/162.243.114.228'])
+
+    def test_ipcontext_shows_the_scanner_record(self):
+        text, _ = _run(['ipcontext', '162.243.114.228'], 200, SCANNER)
+        for row in ('| **IP Address** | `162.243.114.228` |', '| **Noise** | `Yes` |', '| **Classification** | `malicious` |',
+                    '| **Last Seen** | `2026-12-09` |', '| **Spoofable** | `No` |', '| **ASN** | `AS14061` |',
+                    '| **Organisation** | `DigitalOcean, LLC` |', '| **Origin Country** | :flag-us: `Secaucus` |',
+                    '`SonicWall SMA 1000 Server-side request forgery` (malicious)', '`Web Crawler` (unknown)',
+                    ':flag-au: :flag-ca: :flag-de:'):
+            self.assertIn(row, text)
+        self.assertNotIn('First Seen', text)        # empty in the answer: this key's plan leaves it out
+        self.assertNotIn('None', text)
+
+    def test_ipquick_is_the_short_form(self):
+        text, _ = _run(['ipquick', '162.243.114.228'], 200, SCANNER)
+        self.assertIn('| **Noise** | `Yes` |', text)
+        self.assertIn('| **Classification** | `malicious` |', text)
+        self.assertNotIn('Behaviour', text)
+
+    def test_a_plan_without_riot_data_is_not_read_as_not_in_riot(self):
+        for sub in ('ipcontext', 'ipquick', 'riot'):
+            text, _ = _run([sub, '162.243.114.228'], 200, SCANNER)
+            self.assertIn('| **RIOT** | `not included in the plan of this API key` |', text)
+            self.assertNotIn('not in RIOT', text)
+
+    def test_a_business_service_and_an_address_that_is_neither(self):
+        # Built from the field names of the recorded answer; no such answer has been seen from the API.
+        service = dict(SCANNER, business_service_intelligence={'found': True, 'name': 'Google Public DNS', 'category': 'public_dns',
+                                                               'trust_level': '1', 'description': 'A resolver.'},
+                       internet_scanner_intelligence={'found': False}, request_metadata={'restricted_fields': []})
+        text, _ = _run(['riot', '8.8.8.8'], 200, service)
+        self.assertIn('| **RIOT** | :white_check_mark: `(benign)` |', text)
+        self.assertIn('| **Service** | `Google Public DNS` |', text)
+        self.assertIn('| **Noise** | `No` (not observed scanning the Internet) |', _run(['ipquick', '8.8.8.8'], 200, service)[0])
+        neither = dict(service, business_service_intelligence={'found': False})
+        self.assertIn('| **RIOT** | :x: `(not in RIOT)` |', _run(['riot', '192.0.2.1'], 200, neither)[0])
+
+    def test_text_from_greynoise_cannot_break_the_table(self):
+        hostile = json.loads(json.dumps(SCANNER))
+        hostile['internet_scanner_intelligence']['actor'] = 'a` | b\n| c'
+        text, _ = _run(['ipcontext', '162.243.114.228'], 200, hostile)
+        self.assertIn('| **Actor** | `a    b   c` |', text)
 
 
 class PingTests(unittest.TestCase):

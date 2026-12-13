@@ -34,6 +34,120 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _plain(value):
+    """A value from GreyNoise as text that cannot break out of a table cell or a code span."""
+    return re.sub(r'[`|\r\n]', ' ', str(value)).strip()
+
+
+def _code(value):
+    return '`%s`' % _plain(value)
+
+
+def _yes_no(value):
+    return '`Yes`' if value is True else '`No`' if value is False else None
+
+
+def _flags(codes):
+    return ' '.join(sorted(':flag-%s:' % code.lower() for code in codes or []
+                           if isinstance(code, str) and re.fullmatch(r'[A-Za-z]{2}', code)))
+
+
+def _service_rows(service, restricted, full):
+    """GreyNoise's "business service" record of an address, which v2 called RIOT."""
+    found = service.get('found')
+    if found is True:
+        rows = [('RIOT', ':white_check_mark: `(benign)`')]
+        fields = (('name', 'Service'), ('category', 'Service Category'), ('trust_level', 'Trust Level'))
+        if full:
+            fields += (('description', 'Service Description'), ('last_updated', 'Service Last Updated'))
+        return rows + [(label, _code(service[field])) for field, label in fields if service.get(field)]
+    if found is False:
+        return [('RIOT', ':x: `(not in RIOT)`')]
+    if 'business_service_intelligence' in restricted:
+        # The answer lists what the key's plan leaves out; this is not "not in RIOT".
+        return [('RIOT', '`not included in the plan of this API key`')]
+    return [('RIOT', '`unknown`')]
+
+
+def _scanner_rows(scanner, full):
+    """GreyNoise's "internet scanner" record of an address, which v2 called noise."""
+    if scanner.get('found') is not True:
+        return [('Noise', '`No` (not observed scanning the Internet)')]
+    rows = [('Noise', '`Yes`')]
+    if scanner.get('classification'):
+        rows.append(('Classification', _code(scanner['classification'])))
+    if not full:
+        return rows
+    for field, label in (('actor', 'Actor'), ('first_seen', 'First Seen'), ('last_seen', 'Last Seen')):
+        if scanner.get(field):
+            rows.append((label, _code(scanner[field])))
+    for field, label in (('spoofable', 'Spoofable'), ('vpn', 'Is this a VPN exit node?'), ('tor', 'Is this a TOR exit node?')):
+        if _yes_no(scanner.get(field)):
+            rows.append((label, _yes_no(scanner[field])))
+    if scanner.get('vpn_service'):
+        rows.append(('VPN Service', _code(scanner['vpn_service'])))
+    tags = [tag for tag in scanner.get('tags') or [] if isinstance(tag, dict) and tag.get('name')]
+    if tags:
+        # Each tag says what GreyNoise makes of it: malicious, suspicious, benign or unknown.
+        shown = ['%s (%s)' % (_code(tag['name']), _plain(tag.get('intention') or 'unknown').lower()) for tag in tags[:25]]
+        if len(tags) > 25:
+            shown.append('and %d more' % (len(tags) - 25))
+        rows.append(('Behaviour', ', '.join(shown)))
+    cves = [cve for cve in scanner.get('cves') or [] if isinstance(cve, str)]
+    if cves:
+        rows.append(('CVEs', ', '.join(_code(cve) for cve in cves[:25])))
+    metadata = scanner.get('metadata') if isinstance(scanner.get('metadata'), dict) else {}
+    for field, label in (('asn', 'ASN'), ('organization', 'Organisation'), ('category', 'Network Category'),
+                         ('rdns', 'Reverse DNS'), ('os', 'Operating System')):
+        if metadata.get(field):
+            rows.append((label, _code(metadata[field])))
+    origin = _flags([metadata.get('source_country_code')])
+    if origin:
+        city = ' ' + _code(metadata['source_city']) if metadata.get('source_city') else ''
+        rows.append(('Origin Country', origin + city))
+    targets = _flags(metadata.get('destination_country_codes'))
+    if targets:
+        rows.append(('Target Countries', targets))
+    raw = scanner.get('raw_data') if isinstance(scanner.get('raw_data'), dict) else {}
+    ports = ['%s/%s' % (scan.get('port'), str(scan.get('protocol')).lower())
+             for scan in raw.get('scan') or [] if isinstance(scan, dict) and scan.get('port')]
+    if ports:
+        rows.append(('Ports Scanned', ', '.join(_code(port) for port in ports[:50])))
+    http = raw.get('http') if isinstance(raw.get('http'), dict) else {}
+    for field, label in (('path', 'Web Paths Scanned'), ('useragent', 'User Agents')):
+        values = [value for value in http.get(field) or [] if isinstance(value, str) and value]
+        if values:
+            rows.append((label, ', '.join(_code(value) for value in values[:20])))
+    for field, label in (('ja3', 'SSL/TLS Fingerprints'), ('hassh', 'HASSH Fingerprints')):
+        prints = sorted({str(entry.get('fingerprint')).lower() for entry in raw.get(field) or []
+                         if isinstance(entry, dict) and entry.get('fingerprint')})
+        if prints:
+            rows.append((label, ', '.join(_code(value) for value in prints[:20])))
+    return rows
+
+
+def _v3_message(querytype, answer):
+    """The answer of GET /v3/ip/<address> as the table of one of the three lookups it replaced.
+
+    v3 answers with two records for an address: what GreyNoise saw it do as a
+    scanner (v2: /v2/noise/context and /v2/noise/quick) and whether it is a
+    known business service (v2: /v2/riot).
+    """
+    service = answer.get('business_service_intelligence') if isinstance(answer.get('business_service_intelligence'), dict) else {}
+    scanner = answer.get('internet_scanner_intelligence') if isinstance(answer.get('internet_scanner_intelligence'), dict) else {}
+    request = answer.get('request_metadata') if isinstance(answer.get('request_metadata'), dict) else {}
+    restricted = {field for field in request.get('restricted_fields') or [] if isinstance(field, str)}
+    rows = [('IP Address', _code(answer.get('ip')))]
+    if querytype != 'riot':
+        rows += _scanner_rows(scanner, full=querytype == 'ipcontext')
+    rows += _service_rows(service, restricted, full=querytype != 'ipquick')
+    message = '\n| **GreyNoise** Lookup Type | `%s` |' % (querytype,)
+    message += '\n| :- | :- |'
+    for label, value in rows:
+        message += '\n| **%s** | %s |' % (label, value)
+    return message + '\n\n'
+
+
 class _Refused(Exception):
     """GreyNoise answered with a status no lookup can use; the text is for the channel."""
 
@@ -76,9 +190,9 @@ def process(command, channel, username, params, files, conn):
     # Methods to query the current API account info (credits etc.)
     querytypes = {
         'community':    '/v3/community/',
-        'ipcontext':    '/v2/noise/context/',
-        'ipquick':      '/v2/noise/quick/',
-        'riot':         '/v2/riot/',
+        'ipcontext':    '/v3/ip/',
+        'ipquick':      '/v3/ip/',
+        'riot':         '/v3/ip/',
         'gnql':         '/v2/experimental/gnql',
         'gnqlstats':    '/v2/experimental/gnql/stats',
         'timeline':     '/v3/noise/ips/',
@@ -140,170 +254,15 @@ def process(command, channel, username, params, files, conn):
                                         message += '\n| **%s** | `%s` |' % (fields[field],json_response[field])
                                 message += '\n\n'
                                 messages.append({'text': message})
-                    if querytype == 'ipcontext':
+                    if querytype in ('ipcontext', 'ipquick', 'riot'):
                         query = query[0].strip()
                         APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
                         with _get(APIENDPOINT, headers, querytype) as response:
                             json_response = response.json()
-                            if response.status_code == 200:
-                                message =  '\n| **GreyNoise** Lookup Type | `%s` |' % (querytype)
-                                message += '\n| :- | :- |'
-                                fields = {
-                                    'ip': 'IP Address',
-                                    'first_seen': 'First Seen',
-                                    'last_seen': 'Last Seen',
-                                    'seen': 'Seen',
-                                    'tags': 'Behaviour',
-                                    'actor': 'Actor',
-                                    'spoofable': 'Spoofable',
-                                    'classification': 'Classification',
-                                    'bot': 'Is this a bot?',
-                                    'vpn': 'Is this a VPN exit node?',
-                                    'vpn_service': 'VPN Service',
-                                    'metadata': 'Metadata',
-                                    'raw_data': 'Miscellaneous',
-                                }
-                                for field in fields:
-                                    if field in json_response:
-                                        if field == 'tags':
-                                            value = '`, `'.join(json_response['tags'])
-                                        elif field == 'metadata':
-                                            metadatafields = {
-                                                'tor': 'Is this a TOR exit node?',
-                                                'asn': 'ASN',
-                                                'rdns': 'Reverse DNS',
-                                                'os': 'Operating System',
-                                                'source_country_code': 'Origin Country',
-                                                'destination_country_codes': 'Target Countries',
-                                            }
-                                            for metadatafield in metadatafields:
-                                                if metadatafield in json_response[field]:
-                                                    if metadatafield == 'source_country_code':
-                                                        metadatavalue = ':flag-'+json_response[field][metadatafield].lower()+':'
-                                                    elif metadatafield == 'destination_country_codes':
-                                                        countries = []
-                                                        for country_code in json_response[field][metadatafield]:
-                                                            countries.append(':flag-'+country_code.lower()+':')
-                                                        metadatavalue = ' '.join(sorted(countries))
-                                                        metadatavalue = metadatavalue.strip()
-                                                    elif metadatafield == 'tor':
-                                                        metadatavalue = json_response[field][metadatafield]
-                                                        if metadatavalue is True:
-                                                            metadatavalue = '`Yes`'
-                                                        elif metadatavalue is False:
-                                                            metadatavalue = '`No`'
-                                                        else:
-                                                            metadatavalue = ''
-                                                    else:
-                                                        metadatavalue = '`'+str(json_response[field][metadatafield])+'`'
-                                                    if len(metadatavalue)>2:
-                                                        message += '\n| **%s** | %s |' % (metadatafields[metadatafield],metadatavalue)
-                                        elif field == 'raw_data':
-                                            rawdatafields = {
-                                                'scan': 'Ports Scanned',
-                                                'web': 'Web Paths Scanned',
-                                                'ja3': 'SSL/TLS Fingerprints',
-                                                'hassh': 'HASSH Fingerprints',
-                                            }
-                                            for rawdatafield in rawdatafields:
-                                                if rawdatafield in json_response[field]:
-                                                    rawdatavalue = ''
-                                                    if rawdatafield == 'scan':
-                                                        for scannedport in json_response[field][rawdatafield]:
-                                                            port = scannedport['port']
-                                                            proto = scannedport['protocol'].lower()
-                                                            rawdatavalue += '`%s/%s`, ' % (port,proto)
-                                                        rawdatavalue = rawdatavalue.strip(', ')
-                                                    elif rawdatafield == 'web':
-                                                        if 'useragents' in json_response[field][rawdatafield]:
-                                                            rawdatavalue += '**User Agents**: `'+'`, `'.join([_ for _ in json_response[field][rawdatafield]['useragents'] if _])+'` '
-                                                        if 'paths' in json_response[field][rawdatafield]:
-                                                            rawdatavalue += '**Web Paths**: `'+'`, `'.join(json_response[field][rawdatafield]['paths'])+'` '
-                                                    elif rawdatafield in ('ja3','hassh'):
-                                                        fingerprints = {}
-                                                        for entry in json_response[field][rawdatafield]:
-                                                            fingerprint = entry['fingerprint'].lower()
-                                                            port = str(entry['port'])
-                                                            if fingerprint not in fingerprints:
-                                                                fingerprints[fingerprint] = []
-                                                            fingerprints[fingerprint].append(port)
-                                                        for fingerprint in fingerprints:
-                                                            rawdatavalue += '`%s` => `%s`: %s' % (rawdatafield, fingerprint, '`'+'`, `'.join(fingerprints[fingerprint])+'`')
-                                                    else:
-                                                        rawdatavalue = json_response[field][rawdatafield]
-                                                    rawdatavalue = rawdatavalue.strip(' ')
-                                                    if len(rawdatavalue):
-                                                        message += '\n| **%s** | %s |' % (rawdatafields[rawdatafield],rawdatavalue)
-                                        else:
-                                            value = json_response[field]
-                                            if value is True:
-                                                value = 'Yes'
-                                            if value is False:
-                                                value = 'No'
-                                            if len(value):
-                                                message += '\n| **%s** | `%s` |' % (fields[field],value)
-                                message += '\n\n'
-                                messages.append({'text': message})
-                    if querytype == 'ipquick':
-                        query = query[0].strip()
-                        APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
-                        with _get(APIENDPOINT, headers, querytype) as response:
-                            json_response = response.json()
-                            if response.status_code == 200:
-                                codemap = {
-                                    '0x00': 'The IP has never been observed scanning the Internet',
-                                    '0x01': 'The IP has been observed by the GreyNoise sensor network',
-                                    '0x02': 'The IP has been observed scanning the GreyNoise sensor network, but has not completed a full connection, meaning this can be spoofed',
-                                    '0x03': 'The IP is adjacent to another host that has been directly observed by the GreyNoise sensor network',
-                                    '0x04': 'Reserved (unknown)',
-                                    '0x05': 'This IP is commonly spoofed in Internet-scan activity',
-                                    '0x06': 'This IP has been observed as noise, but this host belongs to a cloud provider where IPs can be cycled frequently',
-                                    '0x07': 'This IP is invalid',
-                                    '0x08': 'This IP was classified as noise, but has not been observed engaging in Internet-wide scans or attacks in over 90 days',
-                                    '0x09': 'This IP was found in RIOT',
-                                    '0x10': 'The IP has been observed by the GreyNoise sensor network and was found in RIOT',
-                                }
-                                message =  '\n| **GreyNoise** Lookup Type | `%s` |' % (querytype)
-                                message += '\n| :- | :- |'
-                                fields = {
-                                    'code': 'Status',
-                                    'ip': 'IP Address',
-                                    'noise': 'Noise',
-                                    'riot': 'RIOT',
-                                }
-                                for field in fields:
-                                    if field in json_response:
-                                        value = json_response[field]
-                                        if field == 'code':
-                                            if value in codemap:
-                                                value = codemap[value]
-                                            else:
-                                                value = 'Unknown status code'
-                                        message += '\n| **%s** | `%s` |' % (fields[field],value)
-                                message += '\n\n'
-                                messages.append({'text': message})
-                    if querytype == 'riot':
-                        query = query[0].strip()
-                        APIENDPOINT += urllib.parse.quote(querytypes[querytype]+'%s' % (query,))
-                        with _get(APIENDPOINT, headers, querytype) as response:
-                            json_response = response.json()
-                            if response.status_code in (200,404):
-                                message =  '\n| **GreyNoise** Lookup Type | `%s` |' % (querytype)
-                                message += '\n| :- | :- |'
-                                fields = {
-                                    'ip': 'IP Address',
-                                    'riot': 'RIOT',
-                                }
-                                for field in fields:
-                                    if field in json_response:
-                                        value = json_response[field]
-                                        if field == 'riot':
-                                            value = ':white_check_mark: `(benign)`' if value else ':x: `(not in RIOT)`'
-                                            message += '\n| **%s** | %s |' % (fields[field],value)
-                                        else:
-                                            message += '\n| **%s** | `%s` |' % (fields[field],value)
-                                message += '\n\n'
-                                messages.append({'text': message})
+                            if response.status_code == 200 and isinstance(json_response, dict):
+                                messages.append({'text': _v3_message(querytype, json_response)})
+                            else:
+                                messages.append({'text': f"GreyNoise has nothing on `{regex.sub('', query)}`."})
                     if querytype == 'timeline':
                         filtertype = query[0].strip().lower().split(':')[0]
                         filtervalues = query[0].strip().lower().split(':')[1:]

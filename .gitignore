@@ -42,6 +42,7 @@ CVE-*
 # Recorded API answers that tests/test_command_output_safety.py checks modules against
 !tests/fixtures/commands/*.json
 !tests/fixtures/virustotal/*.json
+!tests/fixtures/greynoise/*.json
 *.log
 develop-eggs/
 dist/

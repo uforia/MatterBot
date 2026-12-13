@@ -1,0 +1,35 @@
+{
+  "_note": "GET https://api.greynoise.io/v3/ip/162.243.114.228, recorded by the maintainer with a key on 2026-12-13. Cut down for size: three of its eleven tags are kept, with one reference each, and tag_volumes has the matching three entries. Nothing else is changed.",
+  "ip": "162.243.114.228",
+  "business_service_intelligence": {"found": null, "category": "", "name": "", "description": "", "explanation": "", "last_updated": "", "reference": "", "trust_level": ""},
+  "internet_scanner_intelligence": {
+    "first_seen": "",
+    "last_seen": "2026-12-09",
+    "found": true,
+    "tags": [
+      {"id": "746cac13-3a5f-469e-bcf7-2f422e5fa952", "slug": "generic-path-traversal-attempt", "name": "Generic Path Traversal Attempt", "description": "IP addresses with this tag have been observed probing for a path traversal vulnerability.", "category": "activity", "intention": "suspicious", "references": ["https://owasp.org/www-community/attacks/Path_Traversal"], "cves": [], "recommend_block": true, "created": "", "updated_at": "2026-02-26T18:08:23Z"},
+      {"id": "869feaa1-dc77-4037-aee2-247b7a39cf7d", "slug": "web-crawler", "name": "Web Crawler", "description": "IP addresses with this tag have been seen crawling HTTP(S) servers around the Internet.", "category": "protocol", "intention": "unknown", "references": ["https://www.rfc-editor.org/rfc/rfc9110.html"], "cves": [], "recommend_block": false, "created": "", "updated_at": "2026-01-30T22:14:54Z"},
+      {"id": "9777059e-d806-472e-937a-346fe3518630", "slug": "sonicwall-sma-1000-server-side-request-forgery", "name": "SonicWall SMA 1000 Server-side request forgery", "description": "IP addresses with this tag have been observed attempting to access WebSocket proxy endpoints with host parameters, which may indicate attempts to exploit a SonicWall server-side request forgery. Possibly the first step towards privilege escalation via CVE-2026-15410.", "category": "activity", "intention": "malicious", "references": ["https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2026-0008"], "cves": [], "recommend_block": true, "created": "", "updated_at": "2026-10-15T18:48:12.383979Z"}
+    ],
+    "tag_volumes": [
+      {"tag_id": "869feaa1-dc77-4037-aee2-247b7a39cf7d", "session_count": 40},
+      {"tag_id": "746cac13-3a5f-469e-bcf7-2f422e5fa952", "session_count": 10},
+      {"tag_id": "9777059e-d806-472e-937a-346fe3518630", "session_count": 10}
+    ],
+    "actor": "unknown",
+    "spoofable": false,
+    "classification": "malicious",
+    "cves": [],
+    "callback_ips": [],
+    "vpn": false,
+    "vpn_service": "",
+    "tor": false,
+    "metadata": {"asn": "AS14061", "asn_subnet": "", "source_country": "United States", "source_country_code": "US", "source_city": "Secaucus", "domain": "digitalocean.com", "rdns_parent": "", "rdns_validated": false, "organization": "DigitalOcean, LLC", "category": "hosting", "rdns": "", "os": "", "sensor_count": 0, "sensor_hits": 0, "region": "New Jersey", "mobile": false, "single_destination": false, "destination_countries": ["Australia", "Canada", "Germany", "France", "Greece", "Guatemala", "Hong Kong", "India", "Japan", "Peru", "Singapore", "Thailand", "United States"], "destination_country_codes": ["AU", "CA", "DE", "FR", "GR", "GT", "HK", "IN", "JP", "PE", "SG", "TH", "US"], "destination_asns": [], "destination_cities": [], "carrier": "", "datacenter": "", "longitude": 0, "latitude": 0},
+    "raw_data": {"scan": [], "ja3": [], "hassh": [], "http": {"md5": [], "cookie_keys": [], "ja4h": [], "request_authorization": [], "request_cookies": [], "request_header": [], "method": [], "path": [], "request_origin": [], "useragent": []}, "source": {"bytes": 0, "sessions": 70}, "tls": {"cipher": [], "ja4": []}, "ssh": {"key": [], "ja4ssh": []}, "tcp": {"ja4t": [], "ja4l": []}},
+    "last_seen_timestamp": "2026-12-09 22:13:07",
+    "last_seen_malicious": "2026-12-09T22:13:07Z",
+    "last_seen_suspicious": "2026-12-09T22:13:07Z",
+    "last_seen_benign": ""
+  },
+  "request_metadata": {"restricted_fields": ["asn_subnet", "body_md5_hash", "business_service_intelligence", "bytes", "cipher", "cookie_keys", "cve", "cve.product", "cve.vendor", "destination_asns", "destination_cities", "first_seen", "hassh_fingerprint", "hassh_port", "ja3_fingerprint", "ja3_port", "ja4", "ja4h", "ja4l", "ja4ssh", "ja4t", "key", "os", "product", "profile_ids", "profiles", "request_authorization_header", "request_cookies", "request_header_values", "request_method", "request_origin_header", "scan_ports", "scan_protocols", "sensor_counts", "sensor_hits", "source_latitude", "source_longitude", "tags.product", "tags.vendor", "target.product", "target.vendor", "user_agent", "vendor", "web_paths"]}
+}
