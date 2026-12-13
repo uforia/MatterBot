@@ -51,6 +51,14 @@ def _is_ip(value):
         return False
 
 
+def _is_network(value):
+    try:
+        ipaddress.ip_network(value, strict=False)
+        return '/' in value
+    except ValueError:
+        return False
+
+
 def _classify(raw):
     """Return (normalized, endpoint, label) or (None, None, None).
 
@@ -64,10 +72,21 @@ def _classify(raw):
             return q.lower(), 'hash', label
 
     norm = q.lower().replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
+    bare = norm
     norm = re.sub(r'^(?:https?|hxxps?)://', '', norm)
     if _is_ip(norm):
         return norm, 'ip', 'IP'
-    norm = norm.split('/', 1)[0]
+    if norm == bare and _is_network(norm):
+        return None, None, None     # 192.0.2.0/24 is a range, not the address 192.0.2.0 with a path
+    # What is left of a URL is its host: without the path, the query, any
+    # user name, the port, and the brackets of an IPv6 address.
+    norm = re.split(r'[/?#]', norm, maxsplit=1)[0].rsplit('@', 1)[-1]
+    if norm.startswith('['):
+        norm = norm[1:].split(']', 1)[0]
+    elif norm.count(':') == 1:
+        norm = norm.split(':', 1)[0]
+    if _is_ip(norm):
+        return norm, 'ip', 'IP'
     if HOSTNAME_RE.match(norm):
         return norm, 'domain', 'domain'
     return None, None, None
@@ -191,7 +210,7 @@ def process(command, channel, username, params, files, conn):
 
     query, endpoint, label = _classify(params[0])
     if not query:
-        return {'messages': messages}
+        return {'messages': [{'text': 'MetaDefender takes an IP address, a domain, a URL or a file hash (MD5, SHA1, SHA256).'}]}
 
     cfg = getattr(settings, 'APIURL', {}).get('metadefender', {})
     key = cfg.get('key') or ''

@@ -40,6 +40,9 @@ def process(command, channel, username, params, files, conn):
         'sha256': 'SHA256',
     }
     hashfields = ['sha256']
+    if not files:
+        # Everything below works on the attached files; without one there is nothing to analyze.
+        return {'messages': [{'text': 'Attach one or more files to analyze.'}]}
     try:
         if len(files):
             autoexecs = set()
@@ -48,7 +51,7 @@ def process(command, channel, username, params, files, conn):
                 header += '| %s ' % (filefields[filefield],)
             header += '|\n'
             for filefield in filefields:
-                if filefields in ('size',):
+                if filefield in ('size',):
                     header += '| -: '
                 else:
                     header += '| :- '

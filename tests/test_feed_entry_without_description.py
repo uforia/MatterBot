@@ -30,8 +30,12 @@ class DescriptionGuardTests(unittest.TestCase):
         self.assertEqual(unguarded, [])
 
     def test_the_guard_is_what_the_modules_use(self):
-        guarded = [path for path in MODULES.glob('*/feed.py') if GUARDED in path.read_text()]
+        # Most modules leave the reading to feedutils.rss_query(), which reads
+        # the description the same guarded way (see test_feed_rss_query).
+        sources = [path.read_text() for path in MODULES.glob('*/feed.py')]
+        guarded = [source for source in sources if GUARDED in source or 'feedutils.rss_query(' in source]
         self.assertGreater(len(guarded), 150)
+        self.assertIn("entry.get('description', '')", (MODULES / 'feedutils.py').read_text())
 
     def test_the_guard_takes_an_entry_with_and_without_a_description(self):
         with self.assertRaises(AttributeError):
