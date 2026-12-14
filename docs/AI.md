@@ -117,6 +117,14 @@ not already allowed to do:
 Every tool call the AI makes is logged server-side, and so is every call it was
 **denied** — with the user, channel, module, indicator and reason.
 
+**Earlier lookups.** With `Modules.seen` on, every lookup the AI runs is recorded
+for `@seen` ([Who looked before](COMMANDS.md#who-looked-before-seen)), and the AI is
+told when the indicators in its thread were looked up before **in the same channel,
+outside that thread**: when, with which command, and how many sources had something.
+Not what they said, and nothing from other channels, since its answer is posted where
+every member of this channel reads it. It mentions such a lookup in one line; it is
+no evidence either way.
+
 ## Choosing which modules the AI can use
 
 Two independent switches, and a module needs **both**:

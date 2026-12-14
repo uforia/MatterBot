@@ -132,6 +132,190 @@ class RecordTests(StoreCase):
             self.store().record('185.196.9.74', 'ip', '@ioc', 'channel', {})
 
 
+class NameTests(StoreCase):
+    """The username, kept next to the user id with naming on, for the MCP server (#435 part 2)."""
+
+    def names(self):
+        db = sqlite3.connect(self.path)
+        try:
+            return [row[0] for row in db.execute('SELECT name FROM seen ORDER BY id')]
+        finally:
+            db.close()
+
+    def test_kept_only_with_naming_on(self):
+        self.store().record('1.2.3.4', 'ip', '@ioc', 'command', {}, channel='c', user='u-1', name='alice')
+        self.store(names=True).record('1.2.3.4', 'ip', '@ioc', 'command', {}, channel='c', user='u-1', name='alice')
+        self.store(names=True).note('1.2.3.4', 'ip', '@ai', 'crtsh', 'ok', 'c', POST, 'u-1', name='alice')
+        self.assertEqual(self.names(), [None, 'alice', 'alice'])
+        self.assertEqual([r['name'] for r in self.store(names=True).lookups('1.2.3.4')], ['alice', 'alice', None])
+        # Read with naming off: not shown, and forgotten.
+        self.assertEqual({r['name'] for r in self.store().lookups('1.2.3.4')}, {None})
+        self.assertEqual(self.names(), [None, None, None])
+
+    def test_a_name_written_by_a_process_with_naming_on_is_not_read_with_it_off(self):
+        quiet = self.store()
+        quiet.lookups('1.2.3.4')                  # has forgotten the names it found
+        self.store(names=True).record('1.2.3.4', 'ip', '@ioc', 'command', {}, channel='c', user='u-1', name='alice')
+        self.assertEqual(self.names(), ['alice'])
+        self.assertIsNone(quiet.lookups('1.2.3.4')[0]['name'])
+
+    def test_a_file_from_before_gets_the_column(self):
+        db = sqlite3.connect(self.path)
+        db.execute('CREATE TABLE seen (id INTEGER PRIMARY KEY, value TEXT NOT NULL, kind TEXT NOT NULL, '
+                   'command TEXT NOT NULL, origin TEXT NOT NULL, ts REAL NOT NULL, channel TEXT, post TEXT, '
+                   'key TEXT, user TEXT, modules TEXT NOT NULL)')
+        db.execute("INSERT INTO seen (value, kind, command, origin, ts, channel, user, modules) "
+                   "VALUES ('1.2.3.4', 'ip', '@ioc', 'command', ?, 'c', 'u-1', '{}')", (NOW,))
+        db.commit()
+        db.close()
+        store = self.store(names=True)
+        self.assertTrue(store.record('1.2.3.4', 'ip', '@ioc', 'command', {}, channel='c', user='u-2', name='bob'))
+        self.assertEqual([(r['user'], r['name']) for r in store.lookups('1.2.3.4')], [('u-2', 'bob'), ('u-1', None)])
+
+
+class InfoTests(StoreCase):
+    """What the bot tells the server: that it writes here, and the start of a link to a post."""
+
+    def test_the_link_base_is_written_with_the_mark_and_cleared_without(self):
+        server = self.store(require_marker=True)
+        self.assertFalse(server.shared())
+        self.assertIsNone(server.permalink())
+        self.store().mark(permalink='https://chat.example/team/pl/')
+        self.assertTrue(server.shared())
+        self.assertEqual(server.permalink(), 'https://chat.example/team/pl/')
+        self.store().mark()
+        self.assertIsNone(server.permalink())
+
+    def test_the_bot_searches_its_own_file_unmarked(self):
+        self.assertTrue(self.store().shared())
+
+    def test_a_file_that_cannot_be_read_is_not_shared(self):
+        os.mkdir(self.path)
+        server = self.store(require_marker=True)
+        with self.assertLogs('MatterBot', level='ERROR'):
+            self.assertFalse(server.shared())
+        self.assertIsNone(server.permalink())
+
+    def test_the_channels_with_records_within_retention(self):
+        store = self.store()
+        self.typed(store, channel='chan-b')
+        self.typed(store, channel='chan-a')
+        self.typed(store, channel='chan-a')
+        store.record('1.2.3.4', 'ip', 'ioc_lookup', 'mcp', {}, key='k')
+        self.assertEqual(store.channels(), ['chan-a', 'chan-b'])
+        # Past the retention period: left out before they are deleted.
+        self.clock.now += 91 * DAY
+        self.assertEqual(store.channels(), [])
+
+
+class ChannelAccessTests(StoreCase):
+    """Which channels' lookups each person's own MCP key may see."""
+
+    def setUp(self):
+        super().setUp()
+        self.seen = self.store()
+        for channel in ('chan-soc', 'chan-ir', 'chan-left', 'chan-empty'):
+            self.typed(self.seen, channel=channel)
+        self.members = {'chan-soc': ['u-alice', 'u-bob', 'u-other'], 'chan-ir': ['u-bob'], 'chan-empty': ['u-other']}
+        self.asked = []
+
+    def members_of(self, channel):
+        self.asked.append(channel)
+        if channel not in self.members:
+            raise RuntimeError('403: the bot left')
+        return self.members[channel]
+
+    def access(self, users=('u-alice', 'u-bob', 'u-carol'), name_of=lambda c: c.upper()):
+        return matterbot_seen.channel_access(self.seen, users, self.members_of, name_of)
+
+    def test_each_user_the_channels_they_are_in_with_their_names(self):
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            access = self.access()
+        self.assertEqual(access, {'u-alice': {'chan-soc': 'CHAN-SOC'},
+                                  'u-bob': {'chan-soc': 'CHAN-SOC', 'chan-ir': 'CHAN-IR'},
+                                  'u-carol': {}})
+        # A channel the bot cannot read counts as having no members.
+        self.assertIn('chan-left', logs.output[0])
+        # Once per channel, however many users.
+        self.assertEqual(sorted(self.asked), ['chan-empty', 'chan-ir', 'chan-left', 'chan-soc'])
+
+    def test_a_name_that_cannot_be_looked_up_is_a_dash(self):
+        def broken(channel):
+            raise RuntimeError('gone')
+        with self.assertLogs('MatterBot', level='WARNING'):
+            self.assertEqual(self.access(users=['u-alice'], name_of=broken), {'u-alice': {'chan-soc': '-'}})
+
+    def test_nobody_asked_about_asks_nothing(self):
+        self.assertEqual(self.access(users=[]), {})
+        self.assertEqual(self.asked, [])
+
+
+class AnalystNoteTests(StoreCase):
+    """What the AI analyst is told of earlier lookups."""
+
+    def setUp(self):
+        super().setUp()
+        self.seen = self.store()
+        self.typed(self.seen, channel='chan-soc', post=POST, virustotal='ok', shodan='cached', crtsh='empty')
+        self.clock.now += 60
+        self.seen.note('185.196.9.74', 'ip', '@ai', 'crtsh', 'ok', 'chan-soc', OTHER_POST, 'u-bob')
+        self.typed(self.seen, channel='chan-private', post='c' * 26)
+        self.seen.record('185.196.9.74', 'ip', 'ioc_lookup', 'mcp', {'x': 'ok'}, key='user.alice')
+
+    def note(self, values=('185.196.9.74',), exclude=(), **kwargs):
+        return matterbot_seen.analyst_note(self.seen, list(values), 'chan-soc', exclude, **kwargs)
+
+    def test_this_channels_lookups_newest_first(self):
+        note = self.note()
+        self.assertIn('- `185.196.9.74`: looked up 2 time(s): ', note)
+        self.assertIn('with `@ai (analyst)` (1 sources, 1 had data); ', note)
+        self.assertIn('with `@ioc` (3 sources, 2 had data).', note)
+        self.assertLess(note.index('@ai (analyst)'), note.index('`@ioc`'))
+        self.assertIn('not that the indicator is malicious', note)
+        # Not another channel's, not one made over MCP.
+        self.assertNotIn('ioc_lookup', note)
+        self.assertNotIn(' 3 time(s)', note)
+
+    def test_not_those_of_this_thread(self):
+        self.assertIn('looked up 1 time(s)', self.note(exclude={OTHER_POST}))
+        self.assertEqual(self.note(exclude={POST, OTHER_POST}), '')
+
+    def test_nothing_to_say_is_nothing(self):
+        self.assertEqual(self.note(values=['9.9.9.9']), '')
+        self.assertEqual(self.note(values=[]), '')
+        self.assertEqual(matterbot_seen.analyst_note(None, ['185.196.9.74'], 'chan-soc'), '')
+
+    def test_who_only_with_naming_on(self):
+        self.assertNotIn(' by ', self.note(user_name=lambda user: 'bob'))
+        self.seen.names = True
+        self.seen.note('185.196.9.74', 'ip', '@ai', 'crtsh', 'ok', 'chan-soc', 'd' * 26, 'u-carol', name='carol')
+        note = self.note(user_name=lambda user: None)
+        self.assertIn(' by carol', note)
+
+    def test_a_few_lookups_of_a_few_indicators(self):
+        for n in range(5):
+            self.clock.now += 1
+            self.typed(self.seen, channel='chan-soc', post=f'{n}' * 26)
+        note = self.note(per_value=3)
+        self.assertIn('looked up 7 time(s)', note)
+        self.assertIn('; 4 more before that.', note)
+        values = [f'10.0.0.{n}' for n in range(12)]
+        for value in values:
+            self.typed(self.seen, value=value, channel='chan-soc')
+        self.assertEqual(self.note(values=values, max_values=10).count('\n- `'), 10)
+
+    def test_a_hostile_value_stays_in_its_code_span(self):
+        url = 'http://evil.example/`](x)'
+        self.typed(self.seen, value=url, channel='chan-soc')
+        self.assertIn('`http://evil.example/%60](x)`', self.note(values=[url]))
+
+    def test_a_search_that_fails_is_nothing(self):
+        os.remove(self.path)
+        os.mkdir(self.path)
+        with self.assertLogs('MatterBot', level='ERROR'):
+            self.assertEqual(self.note(), '')
+
+
 class MarkerTests(StoreCase):
     def test_a_server_records_only_in_a_file_the_bot_marked(self):
         server = self.store(require_marker=True)
@@ -274,6 +458,21 @@ class AnswerTests(StoreCase):
         self.assertIn('`ioc_lookup (key user.alice)`', text)
         self.assertIn('`MCP`', text)
 
+    def test_over_mcp_the_scope_and_only_in_a_shared_file(self):
+        text = self.text(self.ask(direct=True, scope='in the lookups this key may see'))
+        self.assertIn('looked up 2 time(s) in the lookups this key may see in the last 90 days', text)
+        server = self.store(require_marker=True)
+        self.seen = server
+        self.assertEqual(self.text(self.ask(direct=True)), matterbot_seen.NOT_SHARED)
+        self.store().mark()
+        self.assertIn('looked up 2 time(s)', self.text(self.ask(direct=True)))
+
+    def test_who_falls_back_to_the_name_kept(self):
+        self.seen.names = True
+        self.seen.record('185.196.9.74', 'ip', '@ioc', 'command', {}, channel='chan-soc', user='u-9', name='nina')
+        self.assertIn('| `nina` |', self.text(self.ask()))
+        self.assertIn('| `Nina Live` |', self.text(self.ask(user_name=lambda user: 'Nina Live')))
+
     def test_a_channel_answer_never_shows_mcp_lookups(self):
         # Whatever it posts in a channel, every member of it reads.
         self.seen.names = True
@@ -341,11 +540,31 @@ class BotWiringTests(unittest.TestCase):
         note = _method('_ai_note')
         self.assertIn("self._seen.note, value, kind, self.ai.bind, module, status, ctx['chanid'], ctx['post_id'],",
                       note)
+        self.assertIn("ctx['userid'], name=ctx['username']))", note)
+
+    def test_the_analyst_is_told_of_earlier_lookups_only_when_recording_is_on(self):
+        self.assertIn('seen_note=self._ai_seen if self._seen else None,', _method('__init__'))
+        seen = _method('_ai_seen')
+        self.assertIn("matterbot_seen.analyst_note, self._seen, values, ctx['chanid'], thread,", seen)
+        self.assertIn('run_in_executor', seen)
+
+    def test_a_typed_command_keeps_the_username_too(self):
+        self.assertIn("user=userid, name=username))", _method('handle_post'))
+
+    def test_self_service_keys_get_their_channels_with_their_modules(self):
+        sync = _method('_mcp_sync_forever')
+        self.assertLess(sync.index('channels = self._seen_access(owners)'),
+                        sync.index('store.refresh(userid, modules, channels.get(userid, {}))'))
+        self.assertIn('matterbot_seen.channel_access(self._seen, active, self._channel_members,',
+                      _method('_seen_access'))
 
     def test_the_bot_marks_the_file_when_it_starts(self):
         source = _method('__init__')
         self.assertIn('self._seen = matterbot_seen.Seen.from_config(options.Modules)', source)
-        self.assertIn('if self._seen and self._seen.mark():', source)
+        self.assertIn('if self._seen and self._seen.mark(permalink=self._seen_permalink):', source)
+        # The link base is worked out before it is written.
+        self.assertLess(source.index('self._seen_permalink = matterbot_seen.permalink_base(options.Matterbot)'),
+                        source.index('self._seen.mark(permalink=self._seen_permalink)'))
         # Before the analyst is built, which reads self._seen.
         self.assertLess(source.index('self._seen = matterbot_seen.Seen.from_config('),
                         source.index('self.ai = ai_analyst.AIAnalyst('))

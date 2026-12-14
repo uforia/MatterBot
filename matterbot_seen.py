@@ -19,12 +19,19 @@ Who may see a record:
   every member reads. In a direct message to the bot it answers from every
   channel the asker is a member of.
 - One made over MCP has no channel: the key that made it, and with naming on
-  everyone who may use `@seen` in a direct message.
+  everyone who may use `@seen` in a direct message, and every key.
+- Over MCP (`seen_before`), a person's own key (user.<name>) also sees the
+  records of the channels that person is in. The server has no Mattermost
+  credential, so the bot works that out and writes it next to the key
+  (channel_access(), matterbot_keys.KeyStore.refresh()).
+- The AI analyst sees the records of the channel it answers in, made outside
+  the thread it answers (analyst_note()).
 
 The bot and the MCP server must write to the same file; if they do not, a
 search in one would not find what the other recorded, and say "nobody looked"
 when someone did. The bot marks the file when it starts (mark()); a server
-built with require_marker records nothing in a file without that mark.
+built with require_marker records nothing in a file without that mark, and
+does not search it either.
 
 Stdlib only, like matterbot_core and matterbot_keys, so it runs under the test
 runner.
@@ -55,17 +62,25 @@ _POST_ID_RE = re.compile(r'\A[a-z0-9]{26}\Z')
 _SCHEMA = (
     'CREATE TABLE IF NOT EXISTS seen (id INTEGER PRIMARY KEY, value TEXT NOT NULL, kind TEXT NOT NULL, '
     'command TEXT NOT NULL, origin TEXT NOT NULL, ts REAL NOT NULL, channel TEXT, post TEXT, '
-    'key TEXT, user TEXT, modules TEXT NOT NULL)',
+    'key TEXT, user TEXT, modules TEXT NOT NULL, name TEXT)',
     'CREATE INDEX IF NOT EXISTS seen_value_ts ON seen (value, ts)',
     'CREATE INDEX IF NOT EXISTS seen_ts ON seen (ts)',
     'CREATE INDEX IF NOT EXISTS seen_post ON seen (post, value)',
     # Written by the bot when it starts: see the module docstring.
     'CREATE TABLE IF NOT EXISTS seen_marker (name TEXT PRIMARY KEY, ts REAL NOT NULL)',
+    # What else the bot tells the server: the start of a link to a post.
+    'CREATE TABLE IF NOT EXISTS seen_info (name TEXT PRIMARY KEY, value TEXT NOT NULL)',
 )
+_FIELDS = ('id', 'value', 'kind', 'command', 'origin', 'ts', 'channel', 'post', 'key', 'user', 'modules', 'name')
 
 USAGE = ('`@seen <indicator>`: when it was looked up before, where, and how many sources had '
          'something. In a channel, that channel\'s lookups; in a direct message to me, those of '
          'every channel you are in.')
+NOT_SHARED = ('MatterBot does not use this file for its lookup records, so I cannot say who looked '
+              'before: the bot and this server need the same Modules.statefile.')
+# The analyst's note lists at most this many indicators, and lookups of each.
+NOTE_VALUES = 10
+NOTE_LOOKUPS = 3
 OFF = 'Lookups are not being recorded here (Modules.seen is off), so I cannot say who looked before.'
 UNREADABLE = 'The record of lookups cannot be read; see the bot log.'
 
@@ -99,6 +114,7 @@ class Seen(object):
         self.require_marker = require_marker
         self.clock = clock
         self._forgot_names = False
+        self._has_name = False
         self._complained = None
         self._warned_unshared = None
         if not os.path.exists(self.path):
@@ -121,10 +137,15 @@ class Seen(object):
         try:
             for statement in _SCHEMA:
                 db.execute(statement)
+            if not self._has_name:
+                # A file from before the name was kept has not got the column.
+                if 'name' not in {row[1] for row in db.execute('PRAGMA table_info(seen)')}:
+                    db.execute('ALTER TABLE seen ADD COLUMN name TEXT')
+                self._has_name = True
             if not self.names and not self._forgot_names:
                 # Naming was switched off: the names already kept go now, not
                 # after seen_days.
-                db.execute('UPDATE seen SET user = NULL WHERE user IS NOT NULL')
+                db.execute('UPDATE seen SET user = NULL, name = NULL WHERE user IS NOT NULL OR name IS NOT NULL')
                 self._forgot_names = True
         except BaseException:
             db.close()
@@ -140,13 +161,22 @@ class Seen(object):
 
     # -- the bot marks the file it writes, the MCP server checks for it --
 
-    def mark(self):
-        """Say that the bot writes here. Called once, when it starts."""
+    def mark(self, permalink=None):
+        """Say that the bot writes here. Called once, when it starts.
+
+        `permalink` is the start of a link to a post (permalink_base()), for
+        the server, which does not know the Mattermost server's address.
+        """
         try:
             db = self._connect()
             try:
                 db.execute("INSERT INTO seen_marker (name, ts) VALUES ('bot', ?) "
                            "ON CONFLICT(name) DO UPDATE SET ts = excluded.ts", (self.clock(),))
+                if permalink:
+                    db.execute("INSERT INTO seen_info (name, value) VALUES ('permalink', ?) "
+                               "ON CONFLICT(name) DO UPDATE SET value = excluded.value", (str(permalink),))
+                else:
+                    db.execute("DELETE FROM seen_info WHERE name = 'permalink'")
             finally:
                 db.close()
             return True
@@ -156,6 +186,34 @@ class Seen(object):
 
     def _marked(self, db):
         return db.execute("SELECT 1 FROM seen_marker WHERE name = 'bot'").fetchone() is not None
+
+    def shared(self):
+        """Whether the records here may be searched: always for the bot, and for a
+        server only in a file the bot marked. False if the file cannot be read."""
+        if not self.require_marker:
+            return True
+        try:
+            db = self._connect()
+            try:
+                return self._marked(db)
+            finally:
+                db.close()
+        except sqlite3.Error:
+            self._complain('checking the mark')
+            return False
+
+    def permalink(self):
+        """The start of a link to a post, as the bot wrote it, or None."""
+        try:
+            db = self._connect()
+            try:
+                row = db.execute("SELECT value FROM seen_info WHERE name = 'permalink'").fetchone()
+            finally:
+                db.close()
+        except sqlite3.Error:
+            self._complain('reading the link to posts')
+            return None
+        return row[0] if row else None
 
     # -- writing --
 
@@ -190,21 +248,27 @@ class Seen(object):
                         "not read it; nothing is recorded here. The bot and the MCP server need the same "
                         "Modules.statefile, and Modules.seen on in both.")
 
-    def record(self, value, kind, command, origin, modules, channel=None, post=None, key=None, user=None):
-        """Keep one lookup. `modules` is {module: outcome}. False if nothing was written."""
+    def record(self, value, kind, command, origin, modules, channel=None, post=None, key=None, user=None,
+               name=None):
+        """Keep one lookup. `modules` is {module: outcome}. False if nothing was written.
+
+        `user` is the Mattermost user id, `name` the username: shown where the
+        user id cannot be looked up, by the MCP server.
+        """
         if origin not in ORIGINS:
             raise ValueError(origin)
-        modules = {str(name): str(outcome) for name, outcome in (modules or {}).items()}
+        modules = {str(module): str(outcome) for module, outcome in (modules or {}).items()}
 
         def work(db, now):
-            db.execute('INSERT INTO seen (value, kind, command, origin, ts, channel, post, key, user, modules) '
-                       'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            db.execute('INSERT INTO seen (value, kind, command, origin, ts, channel, post, key, user, modules, '
+                       'name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                        (value, kind, command, origin, now, channel, post, key,
-                        user if self.names else None, json.dumps(modules, sort_keys=True)))
+                        user if self.names else None, json.dumps(modules, sort_keys=True),
+                        name if self.names else None))
 
         return self._write('recording a lookup', work)
 
-    def note(self, value, kind, command, module, outcome, channel, post, user=None):
+    def note(self, value, kind, command, module, outcome, channel, post, user=None, name=None):
         """One lookup of the AI analyst: added to the record for this post and indicator.
 
         Written at once, not when the answer is done: a crash in between would
@@ -221,10 +285,10 @@ class Seen(object):
                 modules[str(module)] = str(outcome)
                 db.execute('UPDATE seen SET modules = ? WHERE id = ?', (json.dumps(modules, sort_keys=True), row[0]))
             else:
-                db.execute('INSERT INTO seen (value, kind, command, origin, ts, channel, post, key, user, modules) '
-                           "VALUES (?, ?, ?, 'analyst', ?, ?, ?, NULL, ?, ?)",
+                db.execute('INSERT INTO seen (value, kind, command, origin, ts, channel, post, key, user, modules, '
+                           "name) VALUES (?, ?, ?, 'analyst', ?, ?, ?, NULL, ?, ?, ?)",
                            (value, kind, command, now, channel, post, user if self.names else None,
-                            json.dumps({str(module): str(outcome)})))
+                            json.dumps({str(module): str(outcome)}), name if self.names else None))
 
         return self._write('recording a lookup of the analyst', work)
 
@@ -234,23 +298,31 @@ class Seen(object):
         """Every record of `value` within the retention period, newest first. Raises sqlite3.Error."""
         db = self._connect()
         try:
-            rows = db.execute('SELECT id, value, kind, command, origin, ts, channel, post, key, user, modules '
-                              'FROM seen WHERE value = ? AND ts >= ? ORDER BY ts DESC, id DESC',
-                              (value, self.clock() - self.days * 86400)).fetchall()
+            rows = db.execute(f"SELECT {', '.join(_FIELDS)} FROM seen WHERE value = ? AND ts >= ? "
+                              'ORDER BY ts DESC, id DESC', (value, self.clock() - self.days * 86400)).fetchall()
         finally:
             db.close()
         found = []
         for row in rows:
-            record = dict(zip(('id', 'value', 'kind', 'command', 'origin', 'ts', 'channel', 'post', 'key',
-                               'user', 'modules'), row))
+            record = dict(zip(_FIELDS, row))
             try:
                 record['modules'] = json.loads(record['modules'])
             except ValueError:
                 record['modules'] = {}
             if not self.names:
-                record['user'] = None
+                record['user'] = record['name'] = None
             found.append(record)
         return found
+
+    def channels(self):
+        """The ids of the channels that have records, within the retention period. Raises sqlite3.Error."""
+        db = self._connect()
+        try:
+            rows = db.execute('SELECT DISTINCT channel FROM seen WHERE channel IS NOT NULL AND ts >= ?',
+                              (self.clock() - self.days * 86400,)).fetchall()
+        finally:
+            db.close()
+        return sorted(row[0] for row in rows)
 
     def visible(self, value, member_of, keys=(), all_mcp=False):
         """The records of `value` that this asker may see, newest first. Raises sqlite3.Error.
@@ -291,21 +363,56 @@ def membership(ask, known=()):
     return member_of
 
 
+def channel_access(store, userids, members_of, name_of):
+    """{user id: {channel id: name}}: the channels with records that each user is in.
+
+    For the MCP server, which shows a person's own key the records of their
+    channels but cannot ask Mattermost who is in them. Asks `members_of(channel
+    id)` once per channel that has records, however many users there are. A
+    channel it cannot read (the bot left it) counts as having no members: its
+    records are then shown to nobody. `name_of(channel id)` is what the answer
+    shows for it. Raises sqlite3.Error when the records cannot be read.
+    """
+    userids = set(userids)
+    access = {userid: {} for userid in userids}
+    if not userids:
+        return access
+    for channel in store.channels():
+        try:
+            members = set(members_of(channel)) & userids
+        except Exception:
+            log.warning(f"Lookup records: the members of channel {channel} could not be read; "
+                        "its lookups are shown to no MCP key")
+            continue
+        if not members:
+            continue
+        try:
+            name = name_of(channel)
+        except Exception:
+            name = None
+        for userid in members:
+            access[userid][channel] = str(name or '-')
+    return access
+
+
 def _cmdutils():
     from commands import cmdutils   # not at import time: see matterbot_core._cmdutils()
     return cmdutils
 
 
 def answer(store, params, chanid, direct, member_of, own_keys=(), channel_name=None, user_name=None,
-           permalink=None, limit=RESULTS):
+           permalink=None, limit=RESULTS, scope=None):
     """The reply to `@seen <indicator>`, as a result in the legacy shape ({'messages': [...]}).
 
     In a channel (`direct` false) only that channel's records count, whatever
     `member_of` says. The name callbacks turn ids into what is shown; any of
-    them may fail, and then the id is not shown at all.
+    them may fail, and then the id is not shown at all. `scope` says where the
+    records come from, in place of "in the channels you are in" (MCP).
     """
     if store is None:
         return {'messages': [{'text': OFF}]}
+    if not store.shared():
+        return {'messages': [{'text': NOT_SHARED}]}
     cmdutils = _cmdutils()
     value, kind = cmdutils.classify(params[0]) if len(params) == 1 and isinstance(params[0], str) else (None, None)
     if kind is None:
@@ -318,7 +425,7 @@ def answer(store, params, chanid, direct, member_of, own_keys=(), channel_name=N
     except sqlite3.Error:
         log.exception(f"Lookup records {store.path}: a search failed")
         return {'messages': [{'text': UNREADABLE}]}
-    where = 'in the channels you are in' if direct else 'in this channel'
+    where = (scope or 'in the channels you are in') if direct else 'in this channel'
     if not records:
         return {'messages': [{'text': f'Nobody looked up `{_code(value)}` {where} in the last {store.days} days.'}]}
     shown = records[:limit]
@@ -360,10 +467,61 @@ def _row(record, names, show_user):
         {'name': 'Sources', 'value': f'{len(modules)}, {had} had data'},
     ]
     if show_user:
-        fields.append({'name': 'Who', 'value': names['user'](record['user']) or '-'})
+        # Looked up now where the bot can; the name kept with the record where
+        # it cannot (the MCP server), or when the user is gone.
+        who = names['user'](record['user']) or record.get('name')
+        fields.append({'name': 'Who', 'value': str(who) if who else '-'})
     link = names['link'](record['post']) if record['post'] and _POST_ID_RE.match(record['post']) else None
     fields.append({'name': 'Post', 'value': f'[open]({link})' if _plain_url(link) else '-', 'stixtype': _MARKDOWN})
     return {'fields': fields}
+
+
+def analyst_note(store, values, chanid, exclude_posts=(), user_name=None,
+                 max_values=NOTE_VALUES, per_value=NOTE_LOOKUPS):
+    """What the AI analyst is told about earlier lookups of the indicators in its thread, or ''.
+
+    Only the records of this channel, the one the answer is posted in, and not
+    those made in this thread (`exclude_posts`): those the model reads in the
+    thread itself. A record says that someone looked, not what was found.
+    Never raises: the analyst answers without it.
+    """
+    if store is None or not values:
+        return ''
+    exclude_posts = {post for post in exclude_posts if post}
+    lines = []
+    try:
+        for value in sorted(values)[:max_values]:
+            records = [record for record in store.visible(value, lambda channel: channel == chanid)
+                       if record['post'] not in exclude_posts]
+            if not records:
+                continue
+            parts = []
+            for record in records[:per_value]:
+                modules = record['modules']
+                had = sum(1 for outcome in modules.values() if outcome in HAD_DATA)
+                asked = record['command'] if record['origin'] == 'command' else f"{record['command']} (analyst)"
+                part = (f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime(record['ts']))} UTC with "
+                        f"`{_code(asked)}` ({len(modules)} sources, {had} had data)")
+                # lookups() leaves user and name out with naming off.
+                who = _safe(user_name)(record['user']) or record.get('name')
+                if who:
+                    part += f' by {who}'
+                parts.append(part)
+            more = f'; {len(records) - len(parts)} more before that' if len(records) > len(parts) else ''
+            lines.append(f"- `{_code(value)}`: looked up {len(records)} time(s): {'; '.join(parts)}{more}.")
+    except sqlite3.Error:
+        log.exception(f"Lookup records {store.path}: the analyst's search failed")
+        return ''
+    if not lines:
+        return ''
+    return '\n'.join([
+        f'Earlier lookups in this channel, outside this thread, in the last {store.days} days. They '
+        'say that someone looked, not what was found; "had data" means a source returned something, '
+        'not that the indicator is malicious:',
+        *lines,
+        'If an indicator was looked up before, say so in one line, with when. It is no evidence '
+        f'either way. `{COMMANDS[1]} <indicator>` lists those lookups with links to them.',
+    ])
 
 
 def _plain_url(url):

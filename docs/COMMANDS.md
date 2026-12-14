@@ -222,10 +222,25 @@ the modules said: that stays in the thread.
 - A lookup made over MCP has no channel. It is seen in a direct message by the
   person whose own key (`user.<name>`) made it, and with `seen_names` on by
   everyone.
+- Over MCP, the `seen_before` tool answers the same question for a key: its
+  own MCP lookups, every MCP lookup with `seen_names` on, and for a person's
+  own key (`user.<name>`) the lookups made in the channels that person is in.
+  The MCP server cannot ask Mattermost who is in a channel, so MatterBot works
+  that out for each such key and writes it next to the key's modules, every
+  `MCP.self_service_refresh` seconds (see [MCP.md](MCP.md#letting-users-request-their-own-key)).
+  Joining or leaving a channel takes effect at the next check; a key that has
+  not been checked for `MCP.self_service_grant` seconds sees no channel's
+  lookups. A key issued by an admin belongs to no Mattermost user, and never
+  sees a lookup made in a channel.
+- The AI analyst is told of earlier lookups of the indicators in its thread,
+  made in the same channel but outside that thread, and says so in its answer
+  when there were any. It is told when and with which command, not what was
+  found.
 
 **Naming people (`seen_names`).** Off, a record does not say who looked: the
 link to the post shows it to those who may open that post. On, a record also
-keeps the Mattermost user, and `@seen` shows who looked. That is for a server
+keeps the Mattermost user and their username, and `@seen` and `seen_before`
+show who looked. That is for a server
 where everyone may see who looked up what, such as an invite-only server with
 pseudonymous accounts. On a server where people use their real names it is a
 log of each person's lookups, which a privacy officer or works council may want
@@ -242,7 +257,9 @@ file, for instance on another host, records nothing and logs why, since
 neither side would ever see the other's lookups. The key of the bot's own AI
 analyst is issued with `bot=yes` (see [MCP.md](MCP.md#keys)): the server does
 not record its calls, because the bot records them itself, with the person
-and the channel. Lookups over stdio, with no key, are not recorded.
-
-Searching the lookups over MCP, and from the AI analyst, is not there yet:
-`@seen` is a command in Mattermost.
+and the channel. Lookups over stdio, with no key, are not recorded, and a
+server over stdio offers no `seen_before`. Nor does a server whose file
+MatterBot has not marked: there, "nobody looked" would be a wrong answer, not
+an empty one. The links to posts in a `seen_before` answer are those MatterBot
+wrote into the file when it started (`Matterbot.siteurl`, or the connection
+settings).

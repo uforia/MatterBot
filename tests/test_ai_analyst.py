@@ -1155,7 +1155,7 @@ DEFAULT_CONFIG = {
 
 
 def _analyst(llm, thread=None, executor=None, poster=None, allowed=True, config=None,
-             registry=None, note_lookup=None):
+             registry=None, note_lookup=None, seen_note=None):
     cfg = dict(DEFAULT_CONFIG)
     cfg.update(config or {})
     thread = thread or []
@@ -1173,6 +1173,7 @@ def _analyst(llm, thread=None, executor=None, poster=None, allowed=True, config=
         llm=llm,
         bot_id=BOT,
         note_lookup=note_lookup,
+        seen_note=seen_note,
     )
 
 
@@ -1216,6 +1217,44 @@ class NoteLookupTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs('MatterBot', 'ERROR'):
             await _handle(_analyst(llm, poster=poster, note_lookup=broken), '@ai what about evil.example.com?')
         self.assertIn('Certificates found.', poster.posts[-1]['text'])
+
+
+class SeenNoteTests(unittest.IsolatedAsyncioTestCase):
+    """The model is told of earlier lookups of the thread's indicators (#435)."""
+
+    THREAD = [{'id': 'p-old', 'user_id': HUMAN, 'message': '@ai is 9.9.9.9 bad?', 'create_at': 1}]
+
+    async def asked(self, note, message='@ai what about evil.example.com and 9.9.9.9?'):
+        asked = []
+
+        async def seen_note(ctx, values, thread):
+            asked.append((ctx['chanid'], values, thread))
+            if isinstance(note, Exception):
+                raise note
+            return note
+        llm, poster = FakeLLM([_answer('Done.')]), StubPoster()
+        await _handle(_analyst(llm, thread=list(self.THREAD), poster=poster, seen_note=seen_note), message)
+        return asked, llm.requests[0]['messages'][0]['content'], poster
+
+    async def test_it_is_asked_about_the_threads_indicators_and_told_the_thread(self):
+        asked, _, _ = await self.asked('')
+        self.assertEqual(asked, [('chan-1', ['9.9.9.9', 'evil.example.com'], {'p-old', 'p-now', 'root-1'})])
+
+    async def test_what_it_says_is_in_the_system_prompt(self):
+        _, system, _ = await self.asked('Earlier lookups in this channel: 9.9.9.9 twice.')
+        self.assertTrue(system.rstrip().endswith('Earlier lookups in this channel: 9.9.9.9 twice.'))
+        _, system, _ = await self.asked('')
+        self.assertNotIn('Earlier lookups', system)
+
+    async def test_not_asked_without_an_indicator(self):
+        self.THREAD = []
+        asked, _, _ = await self.asked('x', message='@ai what is going on here?')
+        self.assertEqual(asked, [])
+
+    async def test_one_that_fails_does_not_stop_the_answer(self):
+        with self.assertLogs('MatterBot', 'ERROR'):
+            _, system, poster = await self.asked(RuntimeError('state file gone'))
+        self.assertIn('Done.', poster.posts[-1]['text'])
 
 
 class AuthorizationGateTests(unittest.IsolatedAsyncioTestCase):

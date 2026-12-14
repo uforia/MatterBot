@@ -55,6 +55,7 @@ at debug level.
 | one per module, e.g. `crtsh` | Looks one indicator up in that source. |
 | `ioc_lookup` | Looks one indicator up in every source that accepts its type, like `@ioc`. |
 | `list_modules` | Lists the sources and the indicator types each accepts. |
+| `seen_before` | Whether the team looked one indicator up before: when, where, with which command and how many sources had something. Asks no source. Only with a key, and only when `Modules.seen` is on and the file is shared with MatterBot ([Who looked before](COMMANDS.md#who-looked-before-seen)). |
 
 Every lookup takes one argument, `query`: an IP or IPv6 address, a CIDR range, a
 domain, a URL, a file hash, a CVE identifier, an AS number (`AS15169`) or an ATT&CK
@@ -186,8 +187,14 @@ bot a direct message:
 - **One key per user,** named `user.<username>`, with the default budget
   (`key_per_hour`, `key_per_day`) and lifetime (`key_expires_days`). Admins see
   these keys in `@mcp list` and `@mcp usage` and can revoke them by name.
-- **MatterBot has to be running** for this. The key commands on the command
-  line are for admin-issued keys only.
+- **Lookups in their channels.** With `Modules.seen` on, MatterBot also writes
+  which channels each such key's owner is in, among those with recorded
+  lookups, so that `seen_before` shows that person the lookups of their
+  channels. It follows the same checks and the same expiry as the modules.
+- **MatterBot has to be running** for this, **and use the same
+  `Modules.statefile` as the server**: the server reads the keys, and what each
+  may use, from that file. The key commands on the command line are for
+  admin-issued keys only.
 
 Leave it off if every key should be handed out by an admin.
 

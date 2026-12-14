@@ -9,6 +9,7 @@ import ast
 import asyncio
 import importlib.util
 import json
+import logging
 import re
 import shutil
 import socket
@@ -372,7 +373,9 @@ class BudgetTests(StoreCase):
         self.assertEqual(len(calls), 1)
 
 
-class ServiceTests(StoreCase):
+class ServiceCase(StoreCase):
+    """A ToolService over the fixture modules, with keys from the store."""
+
     def service(self, **config):
         tree = CommandTree(dict(FIXTURE))
         self.addCleanup(tree.close)
@@ -387,6 +390,8 @@ class ServiceTests(StoreCase):
     def call(self, service, name, query, key):
         return asyncio.run(service.call(name, {'query': query}, key))
 
+
+class ServiceTests(ServiceCase):
     def test_a_key_sees_only_its_own_modules(self):
         service = self.service()
         names = [tool['name'] for tool in service.tool_definitions(self.key())]
@@ -511,7 +516,7 @@ def _method(name):
     raise AssertionError(name)
 
 
-class SeenTests(ServiceTests):
+class SeenTests(ServiceCase):
     """The server records each lookup a key makes (#435)."""
 
     def setUp(self):
@@ -558,6 +563,97 @@ class SeenTests(ServiceTests):
             self.call(self.service(), 'domains', 'example.com', self.key())
         self.assertIn('has never marked this file', logs.output[-1])
         self.assertEqual(self.records('example.com'), [])
+
+
+class SeenBeforeTests(ServiceCase):
+    """`seen_before`: the lookups a key may see, over MCP (#435 part 2)."""
+
+    def setUp(self):
+        super().setUp()
+        self.seen = matterbot_seen.Seen(self.path, clock=self.clock, require_marker=True)
+        self.bot_side = matterbot_seen.Seen(self.path, clock=self.clock)
+        self.bot_side.mark(permalink='https://chat.example/team/pl/')
+        self.bot_side.record('185.196.9.74', 'ip', '@ioc', 'command', {'virustotal': 'ok', 'lolbas': 'empty'},
+                             channel='chan-soc', post='a' * 26, user='uid-carol', name='carol')
+        self.bot_side.record('185.196.9.74', 'ip', '@ioc', 'command', {'virustotal': 'ok'},
+                             channel='chan-private', post='b' * 26)
+        self.bot_side.record('185.196.9.74', 'ip', 'ioc_lookup', 'mcp', {'virustotal': 'ok'}, key='soc-agent')
+
+    def service(self, **config):
+        service = super().service(**config)
+        service.seen = self.seen
+        return service
+
+    def own(self, channels=None):
+        token = self.store.issue('user.alice', ['domains'], 60, 500, issued_by='self-service', owner='uid-alice')
+        if channels is not None:
+            self.store.refresh('uid-alice', ['domains'], channels)
+        return self.store.authenticate(token)
+
+    def ask(self, key, query='185.196.9[.]74', service=None):
+        return self.call(service or self.service(), 'seen_before', query, key)
+
+    def test_offered_only_with_a_key_and_in_a_file_the_bot_marked(self):
+        service = self.service()
+        offered = lambda key: 'seen_before' in [t['name'] for t in service.tool_definitions(key)]   # noqa: E731
+        self.assertTrue(offered(self.key()))
+        self.assertFalse(offered(None))
+        service.seen = None
+        self.assertFalse(offered(self.key('bob')))
+        service.seen = self.seen
+        db = sqlite3.connect(self.path)
+        db.execute('DELETE FROM seen_marker')
+        db.commit()
+        db.close()
+        self.assertFalse(offered(self.key('carol')))
+        with self.assertLogs('MatterBot', level='WARNING'):
+            text, ok = self.ask(self.key('dave'), service=service)
+        self.assertEqual((text, ok), ('There is no `seen_before` tool available.', False))
+
+    def test_an_admin_key_sees_its_own_mcp_lookups_and_no_channel(self):
+        text, ok = self.ask(self.key('soc-agent'))
+        self.assertTrue(ok)
+        self.assertIn('was looked up 1 time(s) in the lookups this key may see', text)
+        self.assertIn('ioc_lookup (key soc-agent)', text)
+        self.assertNotIn('SOC', text)
+        self.assertIn('Nobody looked up `185.196.9.74`', self.ask(self.key('other-agent'))[0])
+
+    def test_a_users_own_key_sees_the_channels_matterbot_wrote_for_it(self):
+        text, _ = self.ask(self.own({'chan-soc': 'SOC'}))
+        self.assertIn('looked up 1 time(s)', text)
+        self.assertIn('| `SOC` |', text)
+        self.assertIn('[open](https://chat.example/team/pl/aaaaaaaaaaaaaaaaaaaaaaaaaa)', text)
+        self.assertNotIn('bbbbbbbbbb', text)
+        # Not re-checked in time: no channel.
+        self.clock.tick(901)
+        self.assertIn('Nobody looked up', self.ask(self.store.get('user.alice'))[0])
+
+    def test_with_naming_on_every_mcp_lookup_and_who(self):
+        self.seen.names = self.bot_side.names = True
+        self.bot_side.record('185.196.9.74', 'ip', '@ioc', 'command', {}, channel='chan-soc', user='uid-carol',
+                             name='carol')
+        text, _ = self.ask(self.own({'chan-soc': 'SOC'}))
+        self.assertIn('ioc_lookup (key soc-agent)', text)
+        self.assertIn('| `carol` |', text)
+
+    def test_the_server_keeps_the_name_of_a_users_own_key(self):
+        self.seen.names = True
+        key = self.own()
+        self.call(self.service(), 'domains', 'example.com', key)
+        self.assertEqual([(r['key'], r['user'], r['name']) for r in self.seen.lookups('example.com')],
+                         [('user.alice', 'uid-alice', 'alice')])
+
+    def test_it_is_no_lookup_and_asks_no_source(self):
+        service = self.service()
+        self.ask(self.key(), service=service)
+        self.assertEqual(len(self.seen.lookups('185.196.9.74')), 3)
+        self.assertEqual(self.store.usage('alice')[0][1:3], ('seen_before', 1))
+
+    def test_one_indicator_only(self):
+        with self.assertLogs('MatterBot', level='WARNING'):
+            text, ok = self.ask(self.key(), query='not an indicator')
+        self.assertFalse(ok)
+        self.assertIn('without spaces', text)
 
 
 class BotWiringTests(unittest.TestCase):
@@ -615,7 +711,8 @@ class BotWiringTests(unittest.TestCase):
 
     def test_a_failed_check_writes_nothing(self):
         source = _method('_mcp_sync_forever')
-        self.assertLess(source.index('self._mcp_grants(owners)'), source.index('store.refresh(userid, modules)'))
+        self.assertLess(source.index('self._mcp_grants(owners)'),
+                        source.index('store.refresh(userid, modules, channels.get(userid, {}))'))
         self.assertIn('except Exception:', source)
 
     def test_the_command_is_only_recognised_as_the_first_word(self):
@@ -691,6 +788,40 @@ class SelfServiceStoreTests(StoreCase):
         self.assertEqual(self.store.authenticate(token).modules, frozenset({'crtsh'}))
         self.assertTrue(self.store.refresh('uid-alice', []))
         self.assertEqual(self.store.authenticate(token).modules, frozenset())
+
+    def test_the_channels_of_a_users_own_key(self):
+        token = self.own()
+        self.assertEqual(self.store.authenticate(token).channels, {})
+        self.assertTrue(self.store.refresh('uid-alice', ['crtsh'], {'chan-soc': 'SOC', 'chan-dm': 'direct message'}))
+        self.assertEqual(self.store.authenticate(token).channels, {'chan-soc': 'SOC', 'chan-dm': 'direct message'})
+        # Without channels, those kept stay; an empty set removes them.
+        self.store.refresh('uid-alice', ['crtsh'])
+        self.assertEqual(self.store.authenticate(token).channels, {'chan-soc': 'SOC', 'chan-dm': 'direct message'})
+        self.store.refresh('uid-alice', ['crtsh'], {})
+        self.assertEqual(self.store.authenticate(token).channels, {})
+
+    def test_a_key_nobody_re_checked_sees_no_channel(self):
+        token = self.own()
+        self.store.refresh('uid-alice', ['crtsh'], {'chan-soc': 'SOC'})
+        self.clock.tick(901)
+        self.assertEqual(self.store.authenticate(token).channels, {})
+
+    def test_only_a_users_own_key_has_channels(self):
+        token = self.issue('soc-agent')
+        db = sqlite3.connect(self.path)
+        db.execute('''UPDATE mcp_keys SET channels = '{"chan-soc": "SOC"}' ''')
+        db.commit()
+        db.close()
+        self.assertEqual(self.store.authenticate(token).channels, {})
+
+    def test_channels_that_cannot_be_read_open_nothing(self):
+        token = self.own()
+        for stored in ('not json', '["chan-soc"]', 'null'):
+            db = sqlite3.connect(self.path)
+            db.execute('UPDATE mcp_keys SET channels = ?', (stored,))
+            db.commit()
+            db.close()
+            self.assertEqual(self.store.authenticate(token).channels, {}, stored)
 
     def test_a_check_dated_in_the_future_is_not_trusted(self):
         token = self.own()
@@ -789,10 +920,10 @@ class Namespace(dict):
     __getattr__ = dict.__getitem__
 
 
-class GrantLookupTests(unittest.TestCase):
-    """MattermostManager._mcp_grants, run for real against a stand-in for
-    Mattermost. matterbot.py cannot be imported here, so the method is taken
-    from its source."""
+class StandInCase(unittest.TestCase):
+    """Methods of MattermostManager, run for real against a stand-in for
+    Mattermost. matterbot.py cannot be imported here, so they are taken from
+    its source."""
 
     def setUp(self):
         self.tree = CommandTree(dict(FIXTURE))
@@ -800,6 +931,7 @@ class GrantLookupTests(unittest.TestCase):
         options = Namespace(Modules={'commanddir': str(self.tree.dir)}, MCP={'blocked_modules': ['leaky']})
         scope = {'options': options, 'matterbot_keys': matterbot_keys}
         exec(textwrap.dedent(_method('_mcp_grants')), scope)
+        exec(textwrap.dedent(_method('_channel_members')), scope)
         self.grants = scope['_mcp_grants']
         self.asked = []
         channels = {'soc': ['uid-%d' % n for n in range(450)] + ['uid-alice'], 'ir': ['uid-bob', 'uid-gone']}
@@ -822,6 +954,11 @@ class GrantLookupTests(unittest.TestCase):
                       'plain': {'chans': ['soc']}},
             channame_to_chanid=lambda name: name if name in channels else None,
             mmDriver=Namespace(channels=Channels(), users=Users()))
+        self.bot['_channel_members'] = lambda chanid: scope['_channel_members'](self.bot, chanid)
+
+
+class GrantLookupTests(StandInCase):
+    """_mcp_grants: the modules of each person's own key."""
 
     def test_each_user_gets_the_modules_of_the_channels_they_are_in(self):
         grants = self.grants(self.bot, ['uid-alice', 'uid-bob', 'uid-carol', 'uid-gone'])
@@ -844,6 +981,49 @@ class GrantLookupTests(unittest.TestCase):
         self.bot.mmDriver.channels.get_channel_members = broken
         with self.assertRaises(RuntimeError):
             self.grants(self.bot, ['uid-alice'])
+
+
+class SeenAccessTests(StandInCase):
+    """_seen_access: the channels whose lookups each person's own key may see (#435 part 2)."""
+
+    def setUp(self):
+        super().setUp()
+        scope = {'matterbot_seen': matterbot_seen, 'log': logging.getLogger('MatterBot')}
+        exec(textwrap.dedent(_method('_seen_access')), scope)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.seen = matterbot_seen.Seen(Path(tmp.name) / 'state.db')
+        for channel in ('soc', 'ir', 'left'):
+            self.seen.record('1.2.3.4', 'ip', '@ioc', 'command', {}, channel=channel)
+        self.bot['_seen'] = self.seen
+        self.bot['_seen_channel_name'] = {'soc': 'SOC', 'ir': 'Incident'}.get
+        self.access = lambda userids: scope['_seen_access'](self.bot, userids)
+
+    def test_each_active_user_the_channels_they_are_in(self):
+        real = self.bot.mmDriver.channels.get_channel_members
+
+        def members(chanid, params):
+            if chanid == 'left':
+                raise RuntimeError('403')
+            return real(chanid, params)
+        self.bot.mmDriver.channels.get_channel_members = members
+        with self.assertLogs('MatterBot', level='WARNING'):
+            access = self.access(['uid-alice', 'uid-bob', 'uid-carol', 'uid-gone'])
+        self.assertEqual(access, {'uid-alice': {'soc': 'SOC'}, 'uid-bob': {'ir': 'Incident'}, 'uid-carol': {}})
+        # Deactivated: not even asked about.
+        self.assertNotIn('uid-gone', access)
+
+    def test_nothing_when_recording_is_off_or_the_check_fails(self):
+        self.bot['_seen'] = None
+        self.assertEqual(self.access(['uid-alice']), {})
+        self.bot['_seen'] = self.seen
+
+        def broken(userid):
+            raise RuntimeError('mattermost is down')
+        self.bot.mmDriver.users.get_user = broken
+        with self.assertLogs('MatterBot', level='ERROR') as logs:
+            self.assertEqual(self.access(['uid-alice']), {})
+        self.assertIn("they see no channel's lookups", logs.output[0])
 
 
 class SelfServiceServiceTests(StoreCase):
