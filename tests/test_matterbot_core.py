@@ -201,6 +201,102 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(sys.path, before)
 
 
+MISSING = "import a_package_that_is_not_installed\n"
+
+
+class ImportFailureTests(unittest.TestCase):
+    """A module that cannot be imported is skipped, and why is kept (#431)."""
+
+    def tree(self, broken):
+        modules = {name: dict(files) for name, files in FIXTURE.items() if name in ('plain', 'tool')}
+        modules.update(broken)
+        tree = CommandTree(modules)
+        self.addCleanup(tree.close)
+        return tree
+
+    def load(self, tree, saved=None, only=None):
+        failed = {}
+        with self.assertLogs('MatterBot', level='ERROR') as logs:
+            commands, stale = matterbot_core.load_commands(str(tree.dir), saved, only=only, failed=failed)
+        return commands, stale, failed, '\n'.join(logs.output)
+
+    def test_a_missing_package_skips_that_module_and_the_others_load(self):
+        tree = self.tree({'needspkg': {'defaults.py': "BINDS = ['@needs']\nCHANS = ['any']\n",
+                                       'command.py': MISSING + SETTINGS + "def process(*a): return None\n"}})
+        commands, stale, failed, log = self.load(tree)
+        self.assertEqual(sorted(commands), ['plain', 'tool'])
+        self.assertEqual(stale, [])
+        self.assertEqual(failed, {'needspkg': "ModuleNotFoundError: No module named "
+                                              "'a_package_that_is_not_installed'"})
+        line = [entry for entry in log.splitlines() if 'needspkg' in entry]
+        self.assertEqual(len(line), 1)
+        self.assertIn(str(tree.dir / 'needspkg' / 'command.py'), line[0])
+        self.assertIn("No module named 'a_package_that_is_not_installed'", line[0])
+
+    def test_a_broken_defaults_or_settings_file_skips_the_module_too(self):
+        tree = self.tree({
+            'baddefaults': {'defaults.py': "BINDS = ['@x'\n", 'command.py': SETTINGS},
+            'badsettings': {'defaults.py': "BINDS = ['@y']\nCHANS = ['any']\n",
+                            'settings.py': "raise ValueError('no key')\n",
+                            'command.py': SETTINGS + "def process(*a): return None\n"},
+        })
+        commands, _, failed, log = self.load(tree)
+        self.assertEqual(sorted(commands), ['plain', 'tool'])
+        self.assertTrue(failed['baddefaults'].startswith('SyntaxError: '))
+        self.assertEqual(failed['badsettings'], 'ValueError: no key')
+        self.assertIn(str(tree.dir / 'badsettings' / 'settings.py'), log)
+
+    def test_the_reason_is_one_short_line(self):
+        message = 'first line\n  second line ' + 'x' * 500
+        tree = self.tree({'noisy': {'defaults.py': "BINDS = ['@n']\nCHANS = ['any']\n",
+                                    'command.py': f"raise RuntimeError({message!r})\n"}})
+        _, _, failed, _ = self.load(tree)
+        self.assertNotIn('\n', failed['noisy'])
+        self.assertTrue(failed['noisy'].startswith('RuntimeError: first line second line xxx'))
+        self.assertLessEqual(len(failed['noisy']), 300)
+
+    def test_a_saved_entry_of_a_broken_module_is_dropped_but_not_called_stale(self):
+        tree = self.tree({'needspkg': {'defaults.py': "BINDS = ['@needs']\nCHANS = ['any']\n",
+                                       'command.py': MISSING + SETTINGS}})
+        saved = {'needspkg': {'binds': ['@mine'], 'chans': ['soc']}}
+        failed = {}
+        with self.assertLogs('MatterBot', level='ERROR'):
+            commands = matterbot_core.discover_commands(str(tree.dir), dict(saved), failed=failed)
+        # The first pass keeps it, so the bot writes the operator's binds back.
+        self.assertEqual(commands['needspkg'], saved['needspkg'])
+        # Not tried, and not logged, a second time.
+        with self.assertNoLogs('MatterBot', level='ERROR'):
+            stale = matterbot_core.resolve_commands(str(tree.dir), commands, failed=failed)
+        self.assertNotIn('needspkg', commands)
+        self.assertEqual(stale, [])
+        self.assertIn('needspkg', failed)
+
+    def test_a_module_left_out_by_the_filter_is_not_tried(self):
+        tree = self.tree({'needspkg': {'defaults.py': "BINDS = ['@needs']\nCHANS = ['any']\n",
+                                       'command.py': MISSING + SETTINGS}})
+        failed = {}
+        commands, _ = matterbot_core.load_commands(str(tree.dir), only={'plain'}, failed=failed)
+        self.assertEqual(list(commands), ['plain'])
+        self.assertEqual(failed, {})
+
+    def test_without_a_dict_for_the_failures_the_others_still_load(self):
+        tree = self.tree({'needspkg': {'defaults.py': "BINDS = ['@needs']\nCHANS = ['any']\n",
+                                       'command.py': MISSING + SETTINGS}})
+        with self.assertLogs('MatterBot', level='ERROR'):
+            commands, _ = matterbot_core.load_commands(str(tree.dir))
+        self.assertEqual(sorted(commands), ['plain', 'tool'])
+
+    def test_when_no_module_can_be_imported_startup_stops(self):
+        tree = CommandTree({name: {'defaults.py': "BINDS = ['@a']\nCHANS = ['any']\n",
+                                   'command.py': MISSING + SETTINGS} for name in ('one', 'two')})
+        self.addCleanup(tree.close)
+        with self.assertLogs('MatterBot', level='ERROR'), self.assertRaises(RuntimeError) as raised:
+            matterbot_core.load_commands(str(tree.dir))
+        self.assertIn('all 2 that were tried failed to import', str(raised.exception))
+        self.assertIn("one: ModuleNotFoundError: No module named 'a_package_that_is_not_installed'",
+                      str(raised.exception))
+
+
 class ToolRegistryTests(unittest.TestCase):
     def setUp(self):
         self.tree = CommandTree()
