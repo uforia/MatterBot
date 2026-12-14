@@ -1,7 +1,6 @@
 """Under each answer, in small print: its model calls, tokens, time and, when known, its price."""
 
 import unittest
-from unittest import mock
 
 import ai_analyst
 from test_ai_analyst import (CRTSH_TOOL, LEAKED_INVENTED_CALL, REAL_CALL, FakeLLM, FakeResponse, FakeSession,
@@ -120,8 +119,11 @@ class PostedFooterTests(unittest.IsolatedAsyncioTestCase):
         llm = FakeLLM(replies)
         llm.model = 'qwen3-27b'
         analyst = _analyst(llm, executor=StubExecutor(), poster=poster, config=config)
-        with mock.patch.object(ai_analyst.time, 'monotonic', side_effect=[100.0, 112.0, 112.0, 112.0]):
-            await _handle(analyst, '@ai is evil.example.com bad?')
+        # The analyst's own clock: 12 s from the question to the answer. Not
+        # time.monotonic itself, which the event loop reads as well.
+        times = iter([100.0] + [112.0] * 10)
+        analyst.clock = lambda: next(times)
+        await _handle(analyst, '@ai is evil.example.com bad?')
         return _reply_post(poster)
 
     async def test_a_card_gets_it_as_its_footer_summed_over_every_round(self):

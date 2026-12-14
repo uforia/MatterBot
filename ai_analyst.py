@@ -1948,6 +1948,8 @@ class AIAnalyst(object):
         self.cards = self.config.get('cards', True) is not False
         # A line under each answer on what it took: model calls, tokens, time, price.
         self.cost_footer = self.config.get('cost_footer', True) is not False
+        # The clock the line's time is read from; a test sets its own.
+        self.clock = time.monotonic
         self.price = normalise_price(self.config.get('price_per_million'))
         self.hunt_templates = normalise_hunt_templates(self.config.get('hunt_templates'))
         self.hunt_languages = sorted(
@@ -2521,7 +2523,7 @@ class AIAnalyst(object):
         # rejoined into a single assistant turn on the next reconstruction.
         ctx['message_id'] = uuid.uuid4().hex
         # What this answer takes, for the line under it: the model's calls and the time.
-        ctx['started'] = time.monotonic()
+        ctx['started'] = self.clock()
         ctx['usage'] = {'calls': 0, 'input': 0, 'output': 0, 'cost': 0.0}
         # Planned lookups that did not return, for the footer: [(module, indicator, status)].
         ctx['incomplete'] = []
@@ -2732,7 +2734,7 @@ class AIAnalyst(object):
         """The line under an answer on what it took, or None when it is switched off."""
         if not self.cost_footer or 'started' not in ctx:
             return None
-        return cost_footer(ctx.get('usage'), time.monotonic() - ctx['started'],
+        return cost_footer(ctx.get('usage'), self.clock() - ctx['started'],
                            getattr(self.llm, 'model', None), self.price)
 
     async def _post_text(self, ctx, text, calls_this_turn, attachments=None, card=None):
