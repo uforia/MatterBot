@@ -60,7 +60,7 @@ def query(settings=None):
             for tag in tags:
                 if category in tag['term']:
                     if settings.TRANSLATION:
-                        title = translate.translate(title, from_lan, to_lan)
+                        title = feedutils.translated(title, translate.translate(title, from_lan, to_lan))
                     link = feed.entries[count].link
                     link = unquote(link)
                     content = settings.NAME + ': [' + title + '](' + link + ')'

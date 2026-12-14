@@ -54,7 +54,7 @@ def query(settings=None):
         try:
             title = reversedFeed[count].title
             if settings.TRANSLATION:
-                title = translate.translate(title, from_lan, to_lan)
+                title = feedutils.translated(title, translate.translate(title, from_lan, to_lan))
             link = reversedFeed[count].link
             content = settings.NAME + ': [' + title + '](' + link + ')'
             for channel in settings.CHANNELS:
