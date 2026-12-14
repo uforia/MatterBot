@@ -34,6 +34,7 @@ Three rules shape the design:
 import asyncio
 import json
 import logging
+import math
 import re
 import time
 import uuid
@@ -837,6 +838,98 @@ def parse_prompt_tool_calls(content):
     return calls, _PROMPT_TOOL_CALL_RE.sub('', content).strip()
 
 
+# --- What an answer cost --------------------------------------------------------
+
+def reply_usage(body, headers=None):
+    """{'calls': 1, 'input', 'output', 'cost'} of one chat-completions reply; None where it says nothing.
+
+    The tokens are `usage.prompt_tokens` and `usage.completion_tokens`, which
+    OpenAI-compatible endpoints send. The price, in dollars, is what the endpoint
+    reports, if it does: LiteLLM's `x-litellm-response-cost` header, or a `cost`
+    number in `usage`.
+    """
+    usage = body.get('usage') if isinstance(body, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+
+    def count(key):
+        value = usage.get(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+    try:
+        lowered = {str(key).lower(): value for key, value in (headers or {}).items()}
+    except AttributeError:
+        lowered = {}
+    cost = None
+    for raw in (lowered.get('x-litellm-response-cost'), usage.get('cost')):
+        if isinstance(raw, bool):
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and value >= 0:
+            cost = value
+            break
+    return {'calls': 1, 'input': count('prompt_tokens'), 'output': count('completion_tokens'), 'cost': cost}
+
+
+def merge_usage(first, second):
+    """Two replies' usage as one: a count or price only where both have one."""
+    first, second = first or {}, second or {}
+
+    def both(key):
+        a, b = first.get(key), second.get(key)
+        return None if a is None or b is None else a + b
+    return {'calls': (first.get('calls') or 0) + (second.get('calls') or 0),
+            'input': both('input'), 'output': both('output'), 'cost': both('cost')}
+
+
+def normalise_price(value):
+    """AI.price_per_million: {'input': dollars, 'output': dollars} per million tokens, or None."""
+    if value in (None, {}):
+        return None
+    if not isinstance(value, dict) or set(value) - {'input', 'output'}:
+        raise ValueError('AI price_per_million must be a mapping with input and output')
+    price = {}
+    for key in ('input', 'output'):
+        amount = value.get(key, 0)
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(amount) \
+                or amount < 0:
+            raise ValueError(f'AI price_per_million {key} must be a number, 0 or more')
+        price[key] = float(amount)
+    return price
+
+
+def _dollars(amount):
+    if amount == 0:
+        return '$0'
+    return f'${amount:.4f}' if amount < 0.01 else f'${amount:.2f}'
+
+
+def cost_footer(usage, seconds, model=None, price=None):
+    """One short line on what an answer took: the model, its calls, tokens, time and price.
+
+    The price is what the endpoint reported for every call, or else the tokens
+    at `price` (AI.price_per_million), or else left out: a figure is shown only
+    when it is known for the whole answer.
+    """
+    usage = usage or {}
+    calls = usage.get('calls') or 0
+    parts = [str(model)] if model else []
+    parts.append(f"{calls} model call{'' if calls == 1 else 's'}")
+    tokens_in, tokens_out = usage.get('input'), usage.get('output')
+    if tokens_in is not None and tokens_out is not None:
+        parts.append(f'{tokens_in:,} tokens in, {tokens_out:,} out')
+    parts.append(f'{seconds:.1f} s' if seconds < 10 else f'{seconds:.0f} s')
+    cost = usage.get('cost')
+    if cost is None and price and tokens_in is not None and tokens_out is not None:
+        cost = (tokens_in * price['input'] + tokens_out * price['output']) / 1_000_000
+    if cost is not None:
+        parts.append(_dollars(cost))
+    # A footer is plain text, at most 300 characters in Mattermost.
+    return ' · '.join(parts)[:300]
+
+
 class LLMClient(object):
     """Minimal OpenAI-compatible chat-completions client.
 
@@ -906,7 +999,10 @@ class LLMClient(object):
                 'to prompt tool mode until restart (set AI.tool_mode to "prompt" '
                 'to start there, or "native" to disable this).')
             self._prompt_fallback = True
+            first = reply.get('usage')
             reply = self._chat_once(messages, tools, True)
+            # Both requests were made, and both are paid for.
+            reply['usage'] = merge_usage(first, reply.get('usage'))
         return reply
 
     def _chat_once(self, messages, tools, prompt_tools):
@@ -953,9 +1049,11 @@ class LLMClient(object):
             status = response.status_code if response is not None else 'no response'
             raise LLMError(f'LLM endpoint returned HTTP {status}')
         try:
-            message = response.json()['choices'][0]['message']
+            body = response.json()
+            message = body['choices'][0]['message']
         except Exception as exc:
             raise LLMError('LLM returned a malformed response') from exc
+        usage = reply_usage(body, getattr(response, 'headers', None))
         if not isinstance(message, dict):
             # Local model servers (quantized Ollama/vLLM) can emit a degenerate
             # response where `message` itself isn't an object. Fail cleanly
@@ -987,6 +1085,7 @@ class LLMClient(object):
                     'content': content, 'reasoning': reasoning,
                     'tool_calls': self._normalise_tool_calls(message.get('tool_calls')),
                     'raw_message': message,
+                    'usage': usage,
                 }
             calls, remaining = parse_prompt_tool_calls(content)
             return {
@@ -996,6 +1095,7 @@ class LLMClient(object):
                 # What the model wrote, markup included: on the next request it
                 # has to see its own call ahead of the <tool_response>.
                 'raw_message': {'role': 'assistant', 'content': content},
+                'usage': usage,
             }
         return {
             'content': content,
@@ -1004,6 +1104,7 @@ class LLMClient(object):
             # The provider's own assistant message, echoed back verbatim on the next
             # request -- the tool-calling protocol requires the exact object.
             'raw_message': message,
+            'usage': usage,
         }
 
     @staticmethod
@@ -1845,6 +1946,9 @@ class AIAnalyst(object):
         # templates, and the words that count as a query language.
         self.hunt_offer = self.config.get('hunt_offer', True) is not False
         self.cards = self.config.get('cards', True) is not False
+        # A line under each answer on what it took: model calls, tokens, time, price.
+        self.cost_footer = self.config.get('cost_footer', True) is not False
+        self.price = normalise_price(self.config.get('price_per_million'))
         self.hunt_templates = normalise_hunt_templates(self.config.get('hunt_templates'))
         self.hunt_languages = sorted(
             set(DEFAULT_HUNT_LANGUAGES) | set(self.hunt_templates)
@@ -2395,10 +2499,17 @@ class AIAnalyst(object):
                  language, len(targets), len(targets) - len(rest) - len(unsafe), ctx['rootid'])
         await self._post_text(ctx, '\n\n'.join(parts), 0)
 
-    async def _chat(self, messages, tools):
-        """Run the (synchronous) LLM client off the event loop."""
+    async def _chat(self, messages, tools, ctx=None):
+        """Run the (synchronous) LLM client off the event loop.
+
+        With `ctx`, the reply's usage is added to the turn's (ctx['usage']).
+        """
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(None, self.llm.chat, messages, tools)
+        reply = await loop.run_in_executor(None, self.llm.chat, messages, tools)
+        if ctx is not None:
+            usage = reply.get('usage') if isinstance(reply, dict) else None
+            ctx['usage'] = merge_usage(ctx.get('usage'), usage or {'calls': 1})
+        return reply
 
     async def handle(self, userid, username, chanid, channame, chaninfo, rootid,
                      post_id, message):
@@ -2409,6 +2520,9 @@ class AIAnalyst(object):
         # One message id for this whole reply, so send_message's split parts can be
         # rejoined into a single assistant turn on the next reconstruction.
         ctx['message_id'] = uuid.uuid4().hex
+        # What this answer takes, for the line under it: the model's calls and the time.
+        ctx['started'] = time.monotonic()
+        ctx['usage'] = {'calls': 0, 'input': 0, 'output': 0, 'cost': 0.0}
         # Planned lookups that did not return, for the footer: [(module, indicator, status)].
         ctx['incomplete'] = []
 
@@ -2483,7 +2597,7 @@ class AIAnalyst(object):
 
         for round_no in range(1, self.max_iterations + 1):
             try:
-                reply = await self._chat(messages, tools)
+                reply = await self._chat(messages, tools, ctx)
             except Exception:
                 log.exception('ai: LLM call failed')
                 await self._post_text(
@@ -2614,6 +2728,13 @@ class AIAnalyst(object):
         await self.post(ctx['chanid'], f'Checking {named}…', ctx['rootid'],
                         {PROP_KEY: PROP_PROGRESS})
 
+    def _cost_line(self, ctx):
+        """The line under an answer on what it took, or None when it is switched off."""
+        if not self.cost_footer or 'started' not in ctx:
+            return None
+        return cost_footer(ctx.get('usage'), time.monotonic() - ctx['started'],
+                           getattr(self.llm, 'model', None), self.price)
+
     async def _post_text(self, ctx, text, calls_this_turn, attachments=None, card=None):
         props = {
             PROP_KEY: PROP_REPLY,
@@ -2663,10 +2784,18 @@ class AIAnalyst(object):
             body = (f'{body}\n\n_Incomplete: {missing}. This read rests on fewer sources '
                     f'than usual._')
         message, attachments = answer_card(body) if self.cards else (body, None)
+        card = card_parts(body) if attachments else None
+        footer = self._cost_line(ctx)
+        if footer:
+            # In the attachment's footer, small under the answer, and not in the
+            # text: the thread is read back to the model, which has no use for it.
+            if attachments:
+                attachments[0]['footer'] = footer
+            else:
+                attachments = [{'fallback': footer, 'footer': footer}]
         # A card does not hold the answer's text as written, and the thread is
         # read back from the posts: keep that text with the post.
-        await self._post_text(ctx, message, calls_this_turn, attachments,
-                              card=card_parts(body) if attachments else None)
+        await self._post_text(ctx, message, calls_this_turn, attachments, card=card)
         if state.mode != 'full':
             return
         for name, query, result in evidence:

@@ -259,6 +259,38 @@ of the card.
   back.
 - The raw evidence posts of `full` mode are not cards.
 
+### What an answer cost
+
+Under every answer, in small print, is what it took:
+
+```
+qwen3-27b · 3 model calls · 12,431 tokens in, 1,104 out · 18 s · $0.0042
+```
+
+- **The model and its calls.** The model is `AI.model`. A call is one request
+  to the endpoint: a question, each round of lookups, and a request repeated
+  when `tool_mode: "auto"` falls back to prompt mode.
+- **Tokens.** What the endpoint reported in `usage` (`prompt_tokens` and
+  `completion_tokens`), summed over the calls. Left out when a call did not
+  report them.
+- **Time.** From the question to the answer, lookups included.
+- **Price.** What the endpoint reported for every call: LiteLLM's
+  `x-litellm-response-cost` header, or a `cost` number in `usage`. An endpoint
+  that reports none, such as OpenAI's own API, a local Ollama or llama.cpp,
+  shows a price only with your own prices in dollars per million tokens:
+
+  ```yaml
+  AI:
+    price_per_million: {input: 3.0, output: 15.0}
+  ```
+
+  A price is shown only when it is known for the whole answer.
+
+It is the footer of the card, or of a small attachment under an answer in plain
+text (with `AI.cards: False` too), and not part of the answer's text: the thread
+is read back to the model, which has no use for it. `AI.cost_footer: False`
+leaves it out. A hunt query (`@ai hunt kql`) has no such line.
+
 ## Getting the same answer twice
 
 Asked about one indicator twice, the AI can give two different reads. Most of

@@ -222,14 +222,22 @@ class PostTests(unittest.IsolatedAsyncioTestCase):
         post = await self._post(BODY)
         self.assertTrue(post['props'][ai_analyst.PROP_CARD_TEXT].startswith('ThreatFox saw it on 2026-12-01.'))
 
+    def assertNoCard(self, post):
+        # The one attachment a plain answer may have is the line on what it cost
+        # (tests/test_ai_cost.py): a footer, with nothing of the answer in it.
+        for attachment in post['props'].get('attachments') or []:
+            self.assertEqual(set(attachment), {'fallback', 'footer'})
+        self.assertNotIn(ai_analyst.PROP_CARD_HEAD, post['props'])
+        self.assertNotIn(ai_analyst.PROP_CARD_TEXT, post['props'])
+
     async def test_an_answer_without_a_verdict_is_posted_as_text(self):
         post = await self._post('Just prose, no verdict.')
         self.assertEqual(post['message'], 'Just prose, no verdict.')
-        self.assertNotIn('attachments', post['props'])
+        self.assertNoCard(post)
 
     async def test_cards_can_be_switched_off(self):
         post = await self._post(BODY, config={'cards': False})
-        self.assertNotIn('attachments', post['props'])
+        self.assertNoCard(post)
         self.assertEqual(post['message'], post['text'])
         self.assertIn('ThreatFox saw it on 2026-12-01.', post['message'])
 
