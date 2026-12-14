@@ -246,6 +246,33 @@ Modules:
 - What changes for readers: a reaction or a thread is on the batch, not on one
   entry of it.
 
+### Groups
+
+A module can say which of its entries belong together: `feedutils.grouped(post,
+group, line)`. Two or more new entries of one group in one cycle are then one
+post, also with `batch_posts` off; a batch of the whole source, when there is
+one, still comes first. Sploitus groups its exploits by CVE, and names the
+GitHub repository of each, so that five proofs of concept for one CVE are one
+post and can be told apart:
+
+```
+**Sploitus Exploits**: 3 new for `CVE-2026-142748`
+- [Nancy521926/IISHotFixer](https://sploitus.com/exploit?id=...) - CVSS `9.8`
+- [lidrissiwalid/NemesIIS-CVE-2026-142748](https://sploitus.com/exploit?id=...) - CVSS `9.8`
+- [nemo1991/CVE-2026-142748](https://sploitus.com/exploit?id=...) - CVSS `9.8`
+```
+
+- Only new entries are grouped, after the post history, and each is recorded
+  on its own: an exploit for that CVE in a later cycle is a post of its own,
+  and the ones posted before are not posted again.
+- One new entry of a group is posted as it always was, with its own text.
+- Sploitus reads an exploit's repository from its page once, and keeps what it
+  found in `modules/sploitus/sploitus.repos.json`. A page that cannot be read
+  is reported (`Partial  : sploitus ...`) and not read again: its entry goes
+  without a repository, so that its text, by which the post history knows it,
+  does not change. `REPOS = False` in the module's settings stops the page
+  reads; the grouping stays.
+
 ## A feed module's settings
 
 A feed module is called with the settings in its folder: `settings.py` if there

@@ -381,11 +381,28 @@ class IdentifiedPost(str):
     (Modules.edited_posts in config.yaml).
     """
     identity = None
+    group = None
+    line = None
 
 
 def identified(content, identity):
     post = IdentifiedPost(content)
     post.identity = str(identity) if identity else None
+    return post
+
+
+def grouped(content, group, line, identity=None):
+    """A post that goes out with the other new posts of its source that share `group`.
+
+    `group` is what the entries have in common (a CVE); `line` is this entry's
+    line in the group post, under a heading that names the group. The main loop
+    groups only the posts that are new, after the post history: each entry is
+    still recorded by its own text, and one that is the only new entry of its
+    group in a cycle is posted as `content`, as it always was.
+    """
+    post = identified(content, identity)
+    post.group = str(group) if group else None
+    post.line = str(line) if line else None
     return post
 
 
