@@ -152,14 +152,24 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(module.entry_post('S', 'a](https://evil.example) [b', LINK, [], None),
                          f'S: [a)(https://evil.example) (b]({LINK})')
 
+    def test_the_scores_come_first(self):
+        # CVSS and EPSS are what a reader triages on: they lead the line, KEV after them.
+        module, _ = _load()
+        self.assertEqual(module.entry_post('S', 't', LINK, ['CVE-2026-2'], '9.8', 'o/r', ['2026-12-09', True], 0.03),
+                         f'S: CVSS `9.8`, EPSS `3.00%`, KEV `2026-12-09` (ransomware) - [t]({LINK}) - `CVE-2026-2`, repo `o/r`')
+        self.assertEqual(module.entry_post('S', 't', LINK, [], None, epss=0.5), f'S: EPSS `50.00%` - [t]({LINK})')
+        self.assertEqual(module.entry_post('S', 't', LINK, [], None, 'o/r'), f'S: [t]({LINK}) - repo `o/r`')
+        self.assertEqual(module.entry_heading('CVE-2026-1', '7.5', epss=0.5), '`CVE-2026-1` - CVSS `7.5`, EPSS `50.00%`')
+        self.assertEqual(module.entry_heading('CVE-2026-1', None), '`CVE-2026-1`')
+
 
 class QueryTests(unittest.TestCase):
     def test_posts_without_the_filter(self):
         module, read = _load()
         self.assertEqual(_posts(module, filter_on=False), [
-            f'Sploitus Exploits: [CVE-2026-150724]({LINK}) - CVSS `9.4`',
-            f'Sploitus Exploits: [Exploit for CVE-2025-64714]({LINK}) - CVSS `5.8`',
-            f'Sploitus Exploits: [Exploit for PHP Remote File Inclusion in Canto]({LINK}) - `CVE-2023-3452`, CVSS `9.8`',
+            f'Sploitus Exploits: CVSS `9.4` - [CVE-2026-150724]({LINK})',
+            f'Sploitus Exploits: CVSS `5.8` - [Exploit for CVE-2025-64714]({LINK})',
+            f'Sploitus Exploits: CVSS `9.8` - [Exploit for PHP Remote File Inclusion in Canto]({LINK}) - `CVE-2023-3452`',
             f'Sploitus Exploits: [vulnerability-prioritization-lab]({LINK})',
         ])
         # No page is read for a score.
@@ -178,7 +188,7 @@ class QueryTests(unittest.TestCase):
         module, _ = _load(entries=[('some-repo', '')], threshold=7.0, page_scores=['4.3'])
         self.assertEqual(_posts(module), [])
         module, _ = _load(entries=[('some-repo', '')], threshold=7.0, page_scores=['8.1'])
-        self.assertEqual(_posts(module), [f'Sploitus Exploits: [some-repo]({LINK}) - CVSS `8.1`'])
+        self.assertEqual(_posts(module), [f'Sploitus Exploits: CVSS `8.1` - [some-repo]({LINK})'])
 
     def test_fewer_entries_than_asked_for(self):
         module, _ = _load()
@@ -226,7 +236,7 @@ class GroupTests(unittest.TestCase):
         module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)],
                           pages={link: page_with('https://github.com/tylorie1337/IISKing_CVE-2026-142748')})
         [post] = _posts(module)
-        self.assertEqual(post, f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`, '
+        self.assertEqual(post, f'Sploitus Exploits: CVSS `9.8` - [{MS}]({link}) - `CVE-2026-142748`, '
                                'repo `tylorie1337/IISKing_CVE-2026-142748`')
         self.assertEqual(post.group, 'CVE-2026-142748')
         self.assertEqual(post.line, f'[tylorie1337/IISKing_CVE-2026-142748]({link})')
@@ -258,7 +268,7 @@ class RepositoryCacheTests(unittest.TestCase):
 
     def test_a_page_that_cannot_be_read_is_reported_and_not_read_again(self):
         link, cache = sploitus('A'), _cache_path()
-        plain = f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`'
+        plain = f'Sploitus Exploits: CVSS `9.8` - [{MS}]({link}) - `CVE-2026-142748`'
         module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], pages={link: OSError('refused')}, cache=cache)
         result = _result(module)
         self.assertEqual(_texts(result), [plain])
@@ -308,7 +318,7 @@ class RepositoryCacheTests(unittest.TestCase):
         [post] = _posts(module, repos=False, kev=False, epss=False)
         self.assertEqual((read, module.asked), ([], []))
         self.assertFalse(Path(cache).exists())
-        self.assertEqual(post, f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`')
+        self.assertEqual(post, f'Sploitus Exploits: CVSS `9.8` - [{MS}]({link}) - `CVE-2026-142748`')
 
     def test_a_cache_that_cannot_be_written_is_reported(self):
         link = sploitus('A')
@@ -320,7 +330,7 @@ class RepositoryCacheTests(unittest.TestCase):
 
 
 KEV_MS = {'CVE-2026-142748': ('2026-12-09', True)}
-SHOWN = 'KEV `2026-12-09` (ransomware), EPSS `99.99%`'
+SHOWN = 'EPSS `99.99%`, KEV `2026-12-09` (ransomware)'
 
 
 class ExploitationTests(unittest.TestCase):
@@ -331,7 +341,7 @@ class ExploitationTests(unittest.TestCase):
         module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], kev=KEV_MS, epss={'CVE-2026-142748': 0.9999},
                           pages={link: page_with('https://github.com/owner/one')})
         [post] = _posts(module)
-        self.assertEqual(post, f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`, {SHOWN}, repo `owner/one`')
+        self.assertEqual(post, f'Sploitus Exploits: CVSS `9.8`, {SHOWN} - [{MS}]({link}) - `CVE-2026-142748`, repo `owner/one`')
         self.assertEqual(post.heading, f'`CVE-2026-142748` - CVSS `9.8`, {SHOWN}')
         self.assertEqual(post.line, f'[owner/one]({link})')
 
@@ -346,7 +356,8 @@ class ExploitationTests(unittest.TestCase):
         module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('A'))], kev={'CVE-2026-142748': ('2026-01-02', False)},
                           epss={'CVE-2026-142748': 0.0306})
         [post] = _posts(module)
-        self.assertTrue(post.endswith(' - `CVE-2026-142748`, CVSS `9.8`, KEV `2026-01-02`, EPSS `3.06%`'))
+        self.assertTrue(post.startswith('Sploitus Exploits: CVSS `9.8`, EPSS `3.06%`, KEV `2026-01-02` - ['))
+        self.assertTrue(post.endswith(') - `CVE-2026-142748`'))
 
     def test_a_score_is_rounded_down(self):
         module, _ = _load()
@@ -377,7 +388,7 @@ class ExploitationTests(unittest.TestCase):
         link, cache = sploitus('A'), _cache_path()
         Path(cache).write_text(json.dumps({link: {'repo': 'owner/one', 'seen': 1}}))
         module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache, kev=KEV_MS, epss={'CVE-2026-142748': 0.9999})
-        self.assertEqual(_posts(module), [f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`, repo `owner/one`'])
+        self.assertEqual(_posts(module), [f'Sploitus Exploits: CVSS `9.8` - [{MS}]({link}) - `CVE-2026-142748`, repo `owner/one`'])
         self.assertEqual(module.asked, [])
 
     def test_cisa_is_asked_at_most_hourly_and_only_if_changed(self):

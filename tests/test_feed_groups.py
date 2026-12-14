@@ -121,7 +121,7 @@ class RunModuleTests(MatterfeedTestCase):
     def test_a_heading_says_once_what_the_entries_share(self):
         self.configure()
         self.serve([plain(0)])
-        heading = '`CVE-2026-1` - CVSS `9.8`, KEV `2026-12-09` (ransomware), EPSS `99.99%`'
+        heading = '`CVE-2026-1` - CVSS `9.8`, EPSS `99.99%`, KEV `2026-12-09` (ransomware)'
         posts = self.serve([exploit(1) + (heading,), exploit(2) + (heading,)])
         self.assertEqual(posts, [group(1, 2).replace('for `CVE-2026-1`', f'for {heading}')])
 

@@ -227,8 +227,8 @@ Modules:
 
 ```
 **Sploitus Exploits**: 3 new
-- [CVE-2026-150724](https://sploitus.com/exploit?id=...) - CVSS `9.4`
-- [Exploit for PHP Remote File Inclusion in Canto](https://sploitus.com/exploit?id=...) - `CVE-2023-3452`, CVSS `9.8`
+- CVSS `9.4` - [CVE-2026-150724](https://sploitus.com/exploit?id=...)
+- CVSS `9.8` - [Exploit for PHP Remote File Inclusion in Canto](https://sploitus.com/exploit?id=...) - `CVE-2023-3452`
 - [Exploit for CVE-2026-99490](https://sploitus.com/exploit?id=...)
 ```
 
@@ -256,15 +256,17 @@ GitHub repository of each, so that five proofs of concept for one CVE are one
 post and can be told apart:
 
 ```
-**Sploitus Exploits**: 3 new for `CVE-2026-142748` - CVSS `9.8`, KEV `2026-12-09` (ransomware), EPSS `99.99%`
+**Sploitus Exploits**: 3 new for `CVE-2026-142748` - CVSS `9.8`, EPSS `99.99%`, KEV `2026-12-09` (ransomware)
 - [Nancy521926/IISHotFixer](https://sploitus.com/exploit?id=...)
 - [lidrissiwalid/NemesIIS-CVE-2026-142748](https://sploitus.com/exploit?id=...)
 - [nemo1991/CVE-2026-142748](https://sploitus.com/exploit?id=...)
 ```
 
-What the entries of a group share (for Sploitus: the CVE's score, whether it
-is in CISA's Known Exploited Vulnerabilities catalog and its EPSS score) is said
+What the entries of a group share (for Sploitus: the CVE's CVSS and EPSS scores,
+and whether it is in CISA's Known Exploited Vulnerabilities catalog) is said
 once, in the heading the module gives with `feedutils.grouped(..., heading=...)`.
+A Sploitus post of its own starts with those scores, before its title: they are
+what a reader triages on.
 
 - Only new entries are grouped, after the post history, and each is recorded
   on its own: an exploit for that CVE in a later cycle is a post of its own,

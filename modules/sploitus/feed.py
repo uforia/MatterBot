@@ -92,14 +92,20 @@ def _label(title):
     return entry_title(title).replace('[', '(').replace(']', ')')
 
 
-def _extras(cves, score, repo=None, kev=None, epss=None):
-    extra = [f'`{cve}`' for cve in cves]
+def _scores(score, kev=None, epss=None):
+    """How much an exploit matters, said first: its CVSS and EPSS scores, then its KEV listing. '' for none."""
+    shown = []
     if score:
-        extra.append(f'CVSS `{score}`')
-    if kev:
-        extra.append(f'KEV `{kev[0]}`' + (' (ransomware)' if kev[1] else ''))
+        shown.append(f'CVSS `{score}`')
     if epss is not None:
-        extra.append(f'EPSS `{epss_percent(epss)}`')
+        shown.append(f'EPSS `{epss_percent(epss)}`')
+    if kev:
+        shown.append(f'KEV `{kev[0]}`' + (' (ransomware)' if kev[1] else ''))
+    return ', '.join(shown)
+
+
+def _extras(cves, repo=None):
+    extra = [f'`{cve}`' for cve in cves]
     if repo:
         extra.append(f'repo `{repo}`')
     return ' - ' + ', '.join(extra) if extra else ''
@@ -111,18 +117,21 @@ def epss_percent(epss):
 
 
 def entry_post(name, title, link, cves, score, repo=None, kev=None, epss=None):
-    """One post: the title as a link, then what the title does not say."""
-    return f'{name}: [{_label(title)}]({link})' + _extras(cves, score, repo, kev, epss)
+    """One post: its scores (CVSS, EPSS, KEV) first, then the title as a link, then what the title does not say."""
+    scores = _scores(score, kev, epss)
+    lead = f'{scores} - ' if scores else ''
+    return f'{name}: {lead}[{_label(title)}]({link})' + _extras(cves, repo)
 
 
 def entry_heading(cve, score, kev=None, epss=None):
-    """What the exploits for one CVE share, said once at the top of their post."""
-    return f'`{cve}`' + _extras([], score, kev=kev, epss=epss)
+    """What the exploits for one CVE share, said once at the top of their post: the CVE, then its scores."""
+    scores = _scores(score, kev, epss)
+    return f'`{cve}`' + (f' - {scores}' if scores else '')
 
 
 def entry_line(title, link, cves, repo, cve):
     """The entry's line in the post of its CVE: the repository (or the title) as the link, then what the heading does not say."""
-    return f'[{repo or _label(title)}]({link})' + _extras([other for other in cves if other != cve], None)
+    return f'[{repo or _label(title)}]({link})' + _extras([other for other in cves if other != cve])
 
 
 def page_repo(html):
