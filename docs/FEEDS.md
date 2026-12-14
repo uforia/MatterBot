@@ -561,6 +561,90 @@ description a feed post gets. At 50 stored posts a day, a year is about 20 MB.
 matterfeed logs each run's new posts (`Stored   : <module> 3 post(s) in the feed
 store ...`), which gives your own rate.
 
+### Indicators from the article
+
+A research post publishes its indicators in the article, not in the 400
+characters of it that the feed post shows. For the feed modules you name in
+`feedstore_articles`, matterfeed reads the article behind each post it sent and
+keeps the indicators in it, so that `@feedsearch 185.196.9.74` finds the post:
+
+```yaml
+Modules:
+  feedstore: "matterfeed-posts.db"
+  feedstore_articles: [dfirreport, huntress, ciscotalos, harfanglab]
+```
+
+The answer says, for each post, whether the post itself names the value or only
+its article. A value in an article is what its author wrote, not a finding of
+MatterBot's: an article can name an address to say it is *not* malicious.
+
+**What is kept.** Measured on the three newest articles of 23 feeds (63
+articles, 1,070 values):
+
+- Every hash (MD5, SHA1, SHA256), and the CVEs and ATT&CK techniques.
+- An IP address, a domain or a URL **only when the author defanged it**
+  (`185.196.9[.]74`, `evil[.]example`, `hxxps://`). Written plainly, a domain in
+  an article was mostly code or prose (`subprocess.run`, `vb.net`,
+  `wscript.shell.run`), a URL a reference to another report, and an IP address
+  now and then a version number (`7.2.9.0`).
+- A domain needs a real top-level domain even when defanged: authors defang file
+  names too (`svchost[.]exe`).
+- Never the article's own site, and never a value on one of the bundled MISP
+  warninglists (below).
+
+The article itself is not kept, only the values. A post that mentions nothing
+and whose article named nothing is deleted again.
+
+**Which feeds.** The setting is per module because most feeds have no indicators
+in their articles. In the measurement, `dfirreport`, `harfanglab`, `huntress`,
+`ciscotalos`, `breakglass`, `silentpush`, `r136a1` and `datadog` did. News sites
+and vendors that build their pages with JavaScript gave next to nothing:
+`securelist`, `elastic`, `ahnlab`, `morphisec`, `eclecticiq`, `gendigital`,
+`sekoia`, `cybereason`, `netskope`, `jamf`, `cisco`, `googlesecurity` and
+`microsoft`. matterfeed reads the page as the server sends it; it runs no
+JavaScript.
+
+A module that logs in to its source (`LOGS_IN = True`) or posts from leak sites
+(`LEAK_SITE = True`: `ransomleak`, `ransomlook`, `ransomwatch`) is never read,
+even when named; matterfeed logs an error that says so. The text on a leak site
+is the attackers'.
+
+**When and how.** After each cycle has posted, matterfeed reads at most 30 queued
+articles and starts none after 120 seconds; the rest wait for the next cycle. It
+fetches each from the article's own site, with the User-Agent the feeds use:
+
+- only `http` and `https` on ports 80 and 443, at a public address: a link (or a
+  redirect, at most 3) to an address in your own network is refused;
+- at most 4 MB of a page, read within 60 seconds;
+- an article that cannot be read is tried again after an hour and after six
+  hours, then given up; one that is gone (404, 410) or is no web page (a PDF) is
+  given up at once. The post stays searchable by what it mentions itself.
+
+matterfeed logs one line a cycle (`Articles : read 12, 230 indicator(s) kept, 1 to
+try again, 0 given up ...`), and one for each article it could not read.
+
+**Warninglists.** The values that are never kept come from
+[MISP warninglists](https://github.com/MISP/misp-warninglists) (CC0), bundled in
+`warninglists/`: the 10,000 most popular domains (Tranco), the domains of
+security vendors' blogs, Microsoft's and Google's domains, the private, reserved,
+documentation and multicast address ranges, the hashes of empty files and EICAR,
+and hashes that turn up in IOC lists but are not malware. A listed domain is
+matched exactly: `workers.dev` is on the list, `evil.workers.dev` is an indicator.
+In the measurement, matching the subdomains of listed domains as well would have
+dropped 76 values. 74 of them were subdomains of `workers.dev`, `trycloudflare.com`,
+`nip.io`, `sslip.io` and Azure's `web.core.windows.net`, which attackers rent. The
+other 2 were Microsoft's own login hosts, and those are kept as the price of the 74.
+A URL is dropped when it points at a listed address range, or when it is no more
+than a listed name (`https://www.bing.com/`). A file on a popular host
+(`https://raw.githubusercontent.com/x/y.ps1`) is kept. `warninglists/update.py`
+fetches the newest versions of the same lists; `warninglists/SOURCE` names the MISP
+commit they came from. Without the lists, matterfeed reads no article at all.
+
+**Size.** With these rules, the three newest articles of each of the eight
+feeds above gave 937 values, 39 an article. A value takes about 0.1 KB in the
+store: 5,000 posts with 30 values each took 18.7 MB, of which the posts
+themselves about 3.8 MB. Twenty such articles a day would add about 30 MB a year.
+
 ## Failing feeds
 
 A module that fails says so in the log, and the line that closes a cycle names

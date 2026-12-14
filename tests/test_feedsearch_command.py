@@ -37,13 +37,20 @@ class FeedsearchTests(unittest.TestCase):
     def keep(self, text, link='https://blog.example/a', module='blog', days_ago=1):
         feedstore.record(self.path, module, [(text, link)], 90, now=self.now - days_ago * 86400)
 
+    def from_article(self, value, link='https://blog.example/b'):
+        feedstore.record(self.path, 'blog', [('Blog: a loader', link)], 90, now=self.now - 3600, articles=True)
+        (post, _link), = feedstore.due_articles(self.path, 10)
+        feedstore.article_read(self.path, post, {value})
+
     def run_query(self, *params):
         result = to_legacy(command.process('@feedsearch', 'soc', 'analyst', list(params), [], None))
         return result['messages'][0]
 
     def test_it_declares_what_it_looks_up_and_is_a_tool(self):
         declared = cmdutils.declared(command.process)
-        self.assertEqual(set(declared['accepts']), {cmdutils.CVE, cmdutils.TECHNIQUE})
+        self.assertEqual(set(declared['accepts']), {
+            cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1,
+            cmdutils.SHA256, cmdutils.CVE, cmdutils.TECHNIQUE})
         self.assertTrue(declared['aitool'])
 
     def test_the_posts_newest_first(self):
@@ -92,9 +99,9 @@ class FeedsearchTests(unittest.TestCase):
         self.assertIn('unreadable', logged.output[0])
 
     def test_anything_else_gets_the_usage(self):
-        for params in ([], ['8.8.8.8'], ['certutil'], ['T1059.01']):
+        for params in ([], ['AS15169'], ['10.0.0.0/8'], ['certutil'], ['T1059.01']):
             with self.subTest(params=params):
-                self.assertIn('give one CVE identifier', self.run_query(*params)['text'])
+                self.assertIn('give one indicator', self.run_query(*params)['text'])
 
     def test_a_hostile_post_stays_in_its_cell(self):
         self.keep(f'CVE-2026-1234 {harness.HOSTILE} [x](https://evil.example/y)')
@@ -109,7 +116,25 @@ class FeedsearchTests(unittest.TestCase):
         text = self.run_query('CVE-2026-1234')['text']
         row = next(line for line in text.splitlines() if line.startswith('| `'))
         self.assertIn('[open](https://evil.example/a%29%5Bb%5D%28https://other.example%29%7C%60x%60%20@all)', row)
-        self.assertEqual(row.count('|'), 5)
+        self.assertEqual(row.count('|'), 6)
+
+    def test_a_hostile_query_stays_in_its_code_span(self):
+        # A URL can hold a backtick; the reply echoes the query in a code span.
+        query = 'https://evil.example/a`@all'
+        self.keep('Blog: CVE-2026-1234')
+        nothing = self.run_query(query)['text']
+        self.from_article(query)
+        found = self.run_query(query)['text']
+        for text in (nothing, found):
+            with self.subTest(text=text[:40]):
+                self.assertEqual(harness._escapes(text)[0], [], text)
+                self.assertIn('`https://evil.example/a%60@all`', text)
+
+    def test_a_value_only_the_article_names_says_so(self):
+        self.from_article('185.196.9.74')
+        text = self.run_query('185.196.9.74')['text']
+        self.assertIn('Found in the article', text)
+        self.assertIn('| `the article` |', text)
 
     def test_only_web_links_are_links(self):
         for link in ('javascript:alert(1)', 'ftp://files.example/a', 'https://', None, 'http://[::1'):

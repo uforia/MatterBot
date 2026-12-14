@@ -10,6 +10,8 @@ modules/*/settings.py
 # cyberthreat.nl API key, and one failing command module stops the whole bot.
 commands/cyberthreat
 *.json
+# MISP warninglists for the indicators taken from feed articles (feedarticles.py)
+!warninglists/*.json
 *.log
 HANDOFF.md
 tests

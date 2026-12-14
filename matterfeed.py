@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import ast
+import collections
 from concurrent.futures import TimeoutError, CancelledError
 import configargparse
 import copy
@@ -18,9 +19,16 @@ import traceback
 import uuid
 from mattermostdriver import Driver
 
+import feedarticles
 import feedhistory
 import feedscorer
 import feedstore
+
+# The articles read after each cycle (Modules.feedstore_articles): at most this
+# many, and none started after this many seconds, so that the next cycle starts
+# on time. What is left waits for the next cycle.
+ARTICLES_PER_CYCLE = 30
+ARTICLE_SECONDS = 120
 
 
 def load_feedutils():
@@ -409,6 +417,7 @@ class MattermostManager(object):
                     pool.join()
             self.log.info(run_summary(success, failures, options.Modules['timer']))
             self.reportFailures(succeeded, failures)
+            self.readArticles()
             time.sleep(options.Modules['timer'])
 
     def reportFailures(self, succeeded, failures):
@@ -659,17 +668,89 @@ class MattermostManager(object):
             return
         path = None
         try:
-            path, days, private = feedstore.settings(getattr(options, 'Modules', None) or {})
+            store = feedstore.settings(getattr(options, 'Modules', None) or {})
+            path = store.path
             if not path:
                 return
-            if module_name not in private and feedstore.logs_in(os.path.join(module_path, module_name)):
+            module_dir = os.path.join(module_path, module_name)
+            if module_name not in store.private and feedstore.logs_in(module_dir):
                 return
-            added = feedstore.record(path, module_name, posts, days)
+            articles = self.readsArticles(module_name, module_dir, store)
+            added = feedstore.record(path, module_name, posts, store.days, articles=articles)
             if added:
-                self.log.info(f"Stored   : {module_name} {added} post(s) in the feed store {path} ...")
+                queued = ', their articles queued' if articles else ''
+                self.log.info(f"Stored   : {module_name} {added} post(s) in the feed store {path}{queued} ...")
         except Exception as e:
             self.log.error(f"Error    : {module_name} could not keep its posts in the feed store {path}: "
                            f"{type(e).__name__}: {e}; they were posted, but cannot be searched for ...")
+
+    def readsArticles(self, module_name, module_dir, store):
+        """Whether the articles of this module's posts are read (Modules.feedstore_articles).
+
+        Never for a module that logs in (its articles are behind the login) or
+        one that posts from leak sites (the attackers write that text), named or not.
+        """
+        if module_name not in store.articles:
+            return False
+        if feedstore.logs_in(module_dir) or feedstore.declares(module_dir, 'LEAK_SITE'):
+            self.log.error(f"Error    : {module_name} is in Modules.feedstore_articles, but it logs in to its "
+                           f"source or posts from leak sites; its articles are not read ...")
+            return False
+        return True
+
+    def readArticles(self):
+        """Read the queued articles (see feedarticles), after the cycle's posts are out.
+
+        At most ARTICLES_PER_CYCLE, and none started after ARTICLE_SECONDS, so
+        that the next cycle starts on time. Nothing here stops the loop.
+        """
+        if options.debug:
+            return
+        path = None
+        try:
+            store = feedstore.settings(getattr(options, 'Modules', None) or {})
+            path = store.path
+            if not path or not store.articles:
+                return
+            due = feedstore.due_articles(path, ARTICLES_PER_CYCLE)
+            if not due:
+                return
+            if getattr(self, 'warninglists', None) is None:
+                # Without them every article fills the store with common domains:
+                # no list, no reading.
+                self.warninglists = feedarticles.Warninglists()
+            counts = collections.Counter()
+            deadline = time.monotonic() + ARTICLE_SECONDS
+            for post, link in due:
+                if time.monotonic() >= deadline:
+                    break
+                self.readArticle(path, post, link, counts)
+            self.log.info(f"Articles : read {counts['read']}, {counts['found']} indicator(s) kept, "
+                          f"{counts['retry']} to try again, {counts['given up']} given up ...")
+        except Exception as e:
+            self.log.error(f"Error    : feed store {path}: articles not read: {type(e).__name__}: {e} ...")
+
+    def readArticle(self, path, post, link, counts):
+        """Read one queued article. A failure counts against this article only."""
+        try:
+            page = feedarticles.fetch(link)
+            found = feedarticles.indicators(feedarticles.article_text(page),
+                                            feedarticles.page_host(link), self.warninglists)
+        except feedarticles.FetchError as e:
+            reason, retry = str(e), e.retry
+        except Exception as e:
+            # Left in the queue, it would come first again and stop every cycle's reading.
+            reason, retry = type(e).__name__, True
+        else:
+            counts['read'] += 1
+            counts['found'] += feedstore.article_read(path, post, found)
+            return
+        if feedstore.article_failed(path, post, retry=retry):
+            counts['given up'] += 1
+            self.log.info(f"Articles : {link} not read ({reason}), given up ...")
+        else:
+            counts['retry'] += 1
+            self.log.info(f"Articles : {link} not read ({reason}), trying again later ...")
 
     def sendWaiting(self, module_name, waiting, batch_from, history, cache, sent=None):
         """Send the new posts runModule() held back, per channel. Returns (recorded, not sent, aborted).

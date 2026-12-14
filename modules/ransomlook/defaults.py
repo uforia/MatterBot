@@ -18,3 +18,7 @@ KEYWORDS = {
 # Set to `True` to have the bot download and attach available screenshot to posts
 SCREENDL = True
 
+
+# This module posts from leak sites, whose text the attackers write: the
+# articles behind its posts are never read (Modules.feedstore_articles).
+LEAK_SITE = True

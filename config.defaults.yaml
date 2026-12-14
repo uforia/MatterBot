@@ -110,6 +110,13 @@ Modules:
   # post what only your account sees, and anyone who can run @feedsearch can
   # search the store. Such a module's posts are kept only if it is named here.
   feedstore_private: []
+  # The feed modules whose articles matterfeed reads after posting, to keep the
+  # IP addresses, domains, URLs and hashes the article publishes, so that
+  # @feedsearch finds the post by them (see docs/FEEDS.md, "Indicators from the
+  # article"). It fetches each article from its site. Never for a module that
+  # logs in or posts from leak sites, even if named. For instance:
+  # [dfirreport, huntress, ciscotalos, harfanglab]
+  feedstore_articles: []
   # Optional relevance scorer for feed posts (see docs/FEEDS.md, "Relevance
   # scorer"). `file` is a Python file of your own that defines
   # score(module_name, channel, content) and returns (number, reason); a post

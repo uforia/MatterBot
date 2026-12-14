@@ -1,4 +1,4 @@
-"""The feed store: the posts matterfeed sent, searchable by CVE and ATT&CK technique (#434)."""
+"""The feed store: the posts matterfeed sent, searchable by CVE and ATT&CK technique (#434), and by what their articles published (#437)."""
 
 import os
 import sqlite3
@@ -105,10 +105,11 @@ class SettingsTests(unittest.TestCase):
 
     def test_values(self):
         self.assertEqual(feedstore.settings({'feedstore': 'f.db', 'feedstore_days': '30',
-                                             'feedstore_private': ['wikijs']}),
-                         ('f.db', 30, frozenset({'wikijs'})))
-        self.assertEqual(feedstore.settings({'feedstore': 'f.db', 'feedstore_private': 'wikijs'})[2],
-                         frozenset({'wikijs'}))
+                                             'feedstore_private': ['wikijs'], 'feedstore_articles': ['dfirreport']}),
+                         ('f.db', 30, frozenset({'wikijs'}), frozenset({'dfirreport'})))
+        chosen = feedstore.settings({'feedstore': 'f.db', 'feedstore_private': 'wikijs', 'feedstore_articles': 'talos'})
+        self.assertEqual((chosen.private, chosen.articles), (frozenset({'wikijs'}), frozenset({'talos'})))
+        self.assertEqual(feedstore.settings({}).articles, frozenset())
 
     def test_a_bad_number_of_days_is_the_default(self):
         for days in ('soon', 0, -5, None):
@@ -133,7 +134,8 @@ class StoreTests(unittest.TestCase):
         posts, total = self.search('CVE-2026-1234')
         self.assertEqual(total, 1)
         self.assertEqual(posts, [{'module': 'blog', 'ts': NOW, 'link': 'https://blog.example/a',
-                                  'text': 'Blog: [CVE-2026-1234 exploited](https://blog.example/a)\n>Uses T1190.\n'}])
+                                  'text': 'Blog: [CVE-2026-1234 exploited](https://blog.example/a)\n>Uses T1190.\n',
+                                  'origin': 'post'}])
         self.assertEqual(self.search('T1190')[1], 1)
         self.assertEqual(self.search('CVE-2026-9999'), ([], 0))
 
@@ -229,6 +231,110 @@ class StoreTests(unittest.TestCase):
         feedstore.configure({})
         with self.assertRaises(feedstore.Unavailable):
             feedstore.search('CVE-2026-1234')
+
+
+
+class ArticleTests(unittest.TestCase):
+    """The articles of the modules in Modules.feedstore_articles (#437)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.path = str(Path(self._tmp.name) / 'posts.db')
+
+    def record(self, posts, at=NOW, days=365, articles=True):
+        return feedstore.record(self.path, 'blog', posts, days, now=at, articles=articles)
+
+    def search(self, value, at=NOW):
+        posts, total = feedstore.search(value, now=at, path=self.path, days=365)
+        return [(p['link'], p['origin']) for p in posts], total
+
+    def due(self, at=NOW):
+        return feedstore.due_articles(self.path, 10, now=at)
+
+    def count(self, table):
+        db = sqlite3.connect(self.path)
+        try:
+            return db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+        finally:
+            db.close()
+
+    def test_a_post_without_mentions_is_kept_for_its_article(self):
+        self.assertEqual(self.record([post('A new loader', link='https://blog.example/1')]), 1)
+        self.assertEqual(self.due(), [(1, 'https://blog.example/1')])
+
+    def test_not_without_the_setting_or_a_web_link(self):
+        self.assertEqual(self.record([post('A new loader')], articles=False), 0)
+        self.assertEqual(self.record([('Blog: no link at all', None), ('Blog: x', 'ftp://blog.example/x')]), 0)
+        self.assertEqual(self.due(), [])
+
+    def test_what_the_article_published_is_found_as_from_the_article(self):
+        self.record([post('CVE-2026-1234 exploited', link='https://blog.example/1')])
+        (number, _link), = self.due()
+        self.assertEqual(feedstore.article_read(self.path, number, {'185.196.9.74', 'T1059.001', 'CVE-2026-1234'}), 4)
+        self.assertEqual(self.due(), [])
+        self.assertEqual(self.search('185.196.9.74'), ([('https://blog.example/1', 'article')], 1))
+        self.assertEqual(self.search('T1059'), ([('https://blog.example/1', 'article')], 1))
+        # The post names it itself: 'post', and counted once.
+        self.assertEqual(self.search('CVE-2026-1234'), ([('https://blog.example/1', 'post')], 1))
+
+    def test_a_post_whose_article_named_nothing_goes(self):
+        self.record([post('A new loader', link='https://blog.example/1'),
+                     post('CVE-2026-1234', link='https://blog.example/2')])
+        for number, _link in self.due():
+            feedstore.article_read(self.path, number, set())
+        self.assertEqual(self.count('posts'), 1)
+        self.assertEqual(self.search('CVE-2026-1234')[1], 1)
+
+    def test_an_article_that_cannot_be_read_is_tried_again_then_given_up(self):
+        self.record([post('A new loader', link='https://blog.example/1')])
+        self.assertIs(feedstore.article_failed(self.path, 1, now=NOW), False)
+        self.assertEqual(self.due(at=NOW + feedstore.RETRY_AFTER[0] - 1), [])
+        self.assertEqual(len(self.due(at=NOW + feedstore.RETRY_AFTER[0])), 1)
+        self.assertIs(feedstore.article_failed(self.path, 1, now=NOW + feedstore.RETRY_AFTER[0]), False)
+        self.assertIs(feedstore.article_failed(self.path, 1, now=NOW + DAY), True)
+        self.assertEqual((self.count('articles'), self.count('posts')), (0, 0))
+
+    def test_a_failure_not_worth_retrying_gives_up_at_once_but_keeps_a_post_that_mentions(self):
+        self.record([post('CVE-2026-1234', link='https://blog.example/1')])
+        self.assertIs(feedstore.article_failed(self.path, 1, now=NOW, retry=False), True)
+        self.assertEqual(self.due(at=NOW + DAY), [])
+        self.assertEqual(self.search('CVE-2026-1234')[1], 1)
+
+    def test_retention_takes_the_queue_and_what_was_found_along(self):
+        self.record([post('A new loader', link='https://blog.example/1')], days=30)
+        feedstore.article_read(self.path, 1, {'185.196.9.74'})
+        self.record([post('Another', link='https://blog.example/2')], at=NOW + 31 * DAY, days=30)
+        self.assertEqual((self.count('posts'), self.count('found'), self.count('articles')), (1, 0, 1))
+
+    def test_an_article_read_after_its_post_went_keeps_nothing(self):
+        self.record([post('A new loader', link='https://blog.example/1')])
+        db = sqlite3.connect(self.path)
+        db.execute('DELETE FROM posts')
+        db.commit()
+        db.close()
+        self.assertEqual(feedstore.article_read(self.path, 1, {'185.196.9.74'}), 0)
+        self.assertEqual((self.count('found'), self.count('articles')), (0, 0))
+
+    def test_a_store_from_before_437_is_searched(self):
+        db = sqlite3.connect(self.path)
+        db.execute('CREATE TABLE posts (id INTEGER PRIMARY KEY, module TEXT NOT NULL, digest TEXT NOT NULL, '
+                   'ts REAL NOT NULL, link TEXT, text TEXT NOT NULL, UNIQUE (module, digest))')
+        db.execute('CREATE TABLE mentions (value TEXT NOT NULL, post INTEGER NOT NULL, '
+                   'PRIMARY KEY (value, post)) WITHOUT ROWID')
+        db.execute("INSERT INTO posts VALUES (1, 'blog', 'd', ?, 'https://blog.example/1', 'CVE-2026-1234')", (NOW,))
+        db.execute("INSERT INTO mentions VALUES ('CVE-2026-1234', 1)")
+        db.commit()
+        db.close()
+        self.assertEqual(self.search('CVE-2026-1234'), ([('https://blog.example/1', 'post')], 1))
+        self.assertEqual(self.due(), [])
+        # The next write adds the new tables.
+        self.record([post('A new loader', link='https://blog.example/2')])
+        self.assertEqual(self.due(), [(2, 'https://blog.example/2')])
+
+    def test_no_store_has_nothing_due(self):
+        self.assertEqual(self.due(), [])
+        self.assertFalse(os.path.exists(self.path))
 
 
 if __name__ == '__main__':

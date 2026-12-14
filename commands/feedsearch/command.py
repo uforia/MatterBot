@@ -36,8 +36,10 @@ settings = SimpleNamespace(**_settings_dict)
 
 # Written by this module, so rendered as Markdown; everything else is the feed's.
 _MARKDOWN = 'x-mb:markdown'
-_USAGE = ('Feed search: give one CVE identifier (`CVE-2021-44228`) or ATT&CK technique '
-          '(`T1059`, `T1059.001`).')
+_USAGE = ('Feed search: give one indicator (an IP address, a domain, a URL or a hash), CVE '
+          'identifier (`CVE-2021-44228`) or ATT&CK technique (`T1059`, `T1059.001`).')
+_FROM_ARTICLE = ('Found in the article: the post links to an article that names it. That is '
+                 'what the article\'s author wrote, not a finding of ours.')
 _UNAVAILABLE = {
     'off': 'Feed search: the feed store is switched off (Modules.feedstore).',
     'empty': 'Feed search: no feed post has been stored yet.',
@@ -50,11 +52,13 @@ _TITLE_LENGTH = 120
 _URL_SAFE = ":/?#@!$&'*+,;=%-._~"
 
 
-@cmdutils.handles(cmdutils.CVE, cmdutils.TECHNIQUE)
+# What the feed store holds (see feedstore and feedarticles).
+@cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1,
+                  cmdutils.SHA256, cmdutils.CVE, cmdutils.TECHNIQUE)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     value, kind = cmdutils.classify(params[0]) if params else (None, None)
-    if kind not in (cmdutils.CVE, cmdutils.TECHNIQUE):
+    if kind not in process.accepts:
         return {'messages': [{'text': _USAGE}]}
     try:
         posts, total = feedstore.search(value, limit=settings.RESULTS)
@@ -64,12 +68,15 @@ def process(command, channel, username, params, files, conn):
         return {'messages': [{'text': _UNAVAILABLE.get(unavailable.reason, _UNREADABLE)}]}
     days = feedstore.configured_days()
     if not posts:
-        return {'messages': [{'text': f'Feed search: no feed post of the last {days} days mentions `{value}`.'}]}
+        return {'messages': [{'text': f'Feed search: no feed post of the last {days} days mentions `{_code(value)}`.'}]}
     more = f'; the {len(posts)} newest' if total > len(posts) else ''
+    preamble = f'{total} feed post(s) of the last {days} days mention `{_code(value)}`{more}:'
+    if any(post.get('origin') == 'article' for post in posts):
+        preamble += f'\n\n{_FROM_ARTICLE}'
     return {
         'source': 'Feed search',
         'responses': [{
-            'preamble': f'{total} feed post(s) of the last {days} days mention `{value}`{more}:',
+            'preamble': preamble,
             'records': [_record(post) for post in posts],
             'render': 'table',
         }],
@@ -81,8 +88,14 @@ def _record(post):
         {'name': 'Sent', 'value': time.strftime('%Y-%m-%d', time.gmtime(post['ts']))},
         {'name': 'Feed', 'value': post['module']},
         {'name': 'Post', 'value': _title(post['text'])},
+        {'name': 'Found in', 'value': 'the article' if post.get('origin') == 'article' else 'the post'},
         {'name': 'Link', 'value': _link(post['link']), 'stixtype': _MARKDOWN},
     ]}
+
+
+def _code(value):
+    # A URL can hold a backtick; the preamble is Markdown the module writes.
+    return str(value).replace('`', '%60')
 
 
 def _title(text):
