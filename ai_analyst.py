@@ -1796,10 +1796,15 @@ class AIAnalyst(object):
     """
 
     def __init__(self, config, get_registry, run_tool, get_thread, post, is_allowed,
-                 llm, bot_id):
+                 llm, bot_id, note_lookup=None):
         self.config = config or {}
         self._get_registry = get_registry
+        # Returns the module's text, or (text, status) with a status of
+        # matterbot_core.CommandRunner.run_outcome().
         self.run_tool = run_tool
+        # Told of every lookup that ran: (ctx, module, value, type, status).
+        # MatterBot keeps it for `@seen` (matterbot_seen).
+        self.note_lookup = note_lookup
         self.get_thread = get_thread
         self.post = post
         self.is_allowed = is_allowed
@@ -2065,10 +2070,25 @@ class AIAnalyst(object):
             # exception string can carry a key-bearing URL, so it goes to the log and
             # NOWHERE else -- not the channel, not the model.
             log.exception('ai: tool %s raised', name)
+            await self._note(ctx, name, value, indicator_type, 'error')
             return f'The `{name}` lookup failed with an internal error.', True
+        if isinstance(text, tuple) and len(text) == 2 and isinstance(text[1], str):
+            text, status = text
+        else:
+            status = 'ok' if text else 'empty'
+        await self._note(ctx, name, value, indicator_type, status)
         if not text:
             return f'The `{name}` module returned no data for `{value}`.', True
         return self._prepare_output(text, command, value), True
+
+    async def _note(self, ctx, module, value, kind, status):
+        """Tell MatterBot that a lookup ran. A failure here stops nothing."""
+        if not self.note_lookup:
+            return
+        try:
+            await self.note_lookup(ctx, module, value, kind, status)
+        except Exception:
+            log.exception('ai: the lookup of %s in %s could not be noted', value, module)
 
     def _budget_spent(self, state, calls_this_turn):
         """Whether the next lookup of this turn would be refused for the budget."""
@@ -2368,7 +2388,8 @@ class AIAnalyst(object):
                      post_id, message):
         """One analyst turn, start to finish."""
         ctx = {'userid': userid, 'username': username, 'chanid': chanid,
-               'channame': channame, 'chaninfo': chaninfo, 'rootid': rootid}
+               'channame': channame, 'chaninfo': chaninfo, 'rootid': rootid,
+               'post_id': post_id}
         # One message id for this whole reply, so send_message's split parts can be
         # rejoined into a single assistant turn on the next reconstruction.
         ctx['message_id'] = uuid.uuid4().hex

@@ -70,6 +70,15 @@ Modules:
   cache_seconds: 900  # How long a lookup result is reused for the AI analyst and
                       # MCP clients. A module can set its own CACHE_SECONDS; 0
                       # means never. Commands typed in a channel always run.
+  # Which indicators people looked up, where and when, so that `@seen <indicator>`
+  # can say whether someone looked before (see docs/COMMANDS.md, "Who looked
+  # before"). Kept in the statefile; the answers themselves are not. MatterBot
+  # and an MCP server with keys need the same statefile, and this on in both.
+  seen: True
+  seen_days: 90         # Records older than this are deleted.
+  # Also keep WHO looked, and show it. Off: a record says in which channel, and
+  # its link leads to the post that asked. Read the docs before turning it on.
+  seen_names: False
   # The feed posts that mention a CVE or an ATT&CK technique, kept so that they
   # can be searched with @feedsearch, by the AI analyst and by MCP clients (see
   # docs/FEEDS.md, "Searching the feeds"). matterfeed writes the file, MatterBot

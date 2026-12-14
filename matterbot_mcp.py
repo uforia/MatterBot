@@ -34,6 +34,7 @@ hijacked client is that every exposed module is a read-only lookup.
 
 import ast
 import asyncio
+import functools
 import logging
 import os
 import sys
@@ -42,6 +43,7 @@ from pathlib import Path
 import feedstore
 import matterbot_core
 import matterbot_keys
+import matterbot_seen
 from commands import cmdutils
 
 log = logging.getLogger('MatterBot')
@@ -143,7 +145,7 @@ def aitool_candidates(commanddir):
 
 class ToolService(object):
 
-    def __init__(self, commands, config=None, runner=None, caller='mcp', quota=None, keys=None):
+    def __init__(self, commands, config=None, runner=None, caller='mcp', quota=None, keys=None, seen=None):
         self.config = dict(DEFAULTS)
         self.config.update(config or {})
         self.commands = commands
@@ -160,6 +162,8 @@ class ToolService(object):
         self._slots = asyncio.Semaphore(int(self.config['workers']))
         # A matterbot_keys.KeyStore when clients identify themselves with a key.
         self.keys = keys
+        # A matterbot_seen.Seen: which indicators were looked up, and by which key.
+        self.seen = seen
         self.share = float(self.config['quota_share'])
 
     @classmethod
@@ -285,6 +289,18 @@ class ToolService(object):
             await asyncio.get_running_loop().run_in_executor(
                 None, self.keys.record, key.name, module, outcome)
 
+    async def _remember(self, key, value, kind, command, modules):
+        """One record of this call (matterbot_seen), whatever its outcome.
+
+        Not for a call without a key (stdio: one local user, whom nobody else
+        could ever be shown), and not for the bot's own key: MatterBot records
+        its analyst's lookups itself, with the user and the channel.
+        """
+        if self.seen is None or key is None or key.bot:
+            return
+        await asyncio.get_running_loop().run_in_executor(None, functools.partial(
+            self.seen.record, value, kind, command, 'mcp', modules, key=key.name, user=key.owner))
+
     def _indicator(self, query):
         """The query as (normalised value, indicator type), or a refusal."""
         if not isinstance(query, str) or not query.strip():
@@ -311,6 +327,7 @@ class ToolService(object):
         if not cmdutils.accepts(entry, indicator_type):
             raise Denied('type', f'The `{name}` source does not accept {indicator_type} indicators.')
         text, status = await self._run(name, entry, value, self.max_result_chars, key)
+        await self._remember(key, value, indicator_type, name, {name: status})
         return text, status not in ('limited', 'timeout', 'error')
 
     async def _ioc_lookup(self, query, key=None):
@@ -323,6 +340,8 @@ class ToolService(object):
         limit = max(500, min(self.max_result_chars, self.max_total_chars // len(sources)))
         answers = await asyncio.gather(
             *(self._run(name, entry, value, limit, key) for name, entry in sources))
+        await self._remember(key, value, indicator_type, IOC_LOOKUP,
+                             {name: status for (name, _), (_answer, status) in zip(sources, answers)})
         parts = [f'Results for `{value}` ({indicator_type}) from {len(sources)} source(s).']
         parts.extend(f'### {name}\n{answer}' for (name, _), (answer, _status) in zip(sources, answers))
         return '\n\n'.join(parts)
@@ -482,7 +501,9 @@ async def serve_http(modules, config):
         raise SystemExit('--http needs Modules.statefile: the keys are kept in it.')
     keys = matterbot_keys.KeyStore(
         quota.path, grant_seconds=float((config or {}).get('self_service_grant', DEFAULTS['self_service_grant'])))
-    service = ToolService.load(modules.get('commanddir') or 'commands', config, quota=quota, keys=keys)
+    # Recorded only in a file MatterBot marked: see matterbot_seen.
+    seen = matterbot_seen.Seen.from_config(modules, require_marker=True)
+    service = ToolService.load(modules.get('commanddir') or 'commands', config, quota=quota, keys=keys, seen=seen)
     host, port = service.config['host'], int(service.config['port'])
     log.info(f"mcp: listening on http://{host}:{port}{service.config['path']}; {len(keys.list())} key(s) issued")
     # No TLS here: this belongs behind the reverse proxy that terminates it.

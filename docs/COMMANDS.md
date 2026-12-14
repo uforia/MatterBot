@@ -173,3 +173,76 @@ both use it, which is what makes them count together. It holds call times per
 module and the cached answers, with credentials stripped. If the file cannot be
 written, lookups carry on without limits and the log says so. Set `statefile`
 to `""` to switch limits and cache off.
+
+## Who looked before (`@seen`)
+
+```
+@seen 185.196.9[.]74
+```
+
+MatterBot can keep a record of which indicators people looked up, so that a
+lookup can answer "has anyone looked at this before?". The answer lists each
+earlier lookup, newest first: when, in which channel, with which command, how
+many sources it asked and how many had something, and a link to the post that
+asked. "Had data" means a source returned something, not that the indicator is
+malicious.
+
+It is switched on in the `Modules:` block, next to the state file it lives in:
+
+```yaml
+Modules:
+  statefile: "matterbot-state.db"
+  seen: True
+  seen_days: 90
+  seen_names: False
+```
+
+Left out, nothing is recorded: an existing `config.yaml` keeps working as it
+did, and `@seen` says that recording is off.
+
+**What is a record.** One lookup of one indicator: a command typed in a channel
+(`@ioc 185.196.9[.]74` that ran 30 modules is one record), the AI analyst
+answering one post (all its lookups of that indicator for that post are one
+record), or one call of an MCP client. Only an indicator counts: a value that
+`@ioc` would not recognise, such as `@lolbas certutil`, is not recorded. A
+lookup is recorded whatever came back, also when nothing did: someone still
+looked. The record holds the indicator, the command, the time, the channel, the
+post that asked, the key's name for an MCP call, and each module's outcome
+(`ok`, `empty`, `cached`, `limited`, `timeout`, `error`). It does not hold what
+the modules said: that stays in the thread.
+
+**Who sees what.**
+
+- A lookup made in a channel is seen by the members of that channel. `@seen`
+  in a channel answers with that channel's lookups only, because whatever it
+  posts there every member reads. In a direct message to the bot it answers
+  from every channel you are a member of; the bot asks Mattermost about each
+  channel that has a lookup of that indicator. If the bot has left a channel it
+  cannot ask, and that channel's lookups are shown to nobody.
+- A lookup made over MCP has no channel. It is seen in a direct message by the
+  person whose own key (`user.<name>`) made it, and with `seen_names` on by
+  everyone.
+
+**Naming people (`seen_names`).** Off, a record does not say who looked: the
+link to the post shows it to those who may open that post. On, a record also
+keeps the Mattermost user, and `@seen` shows who looked. That is for a server
+where everyone may see who looked up what, such as an invite-only server with
+pseudonymous accounts. On a server where people use their real names it is a
+log of each person's lookups, which a privacy officer or works council may want
+to review first. Turning it off removes the names already kept the next time
+MatterBot starts.
+
+**How long.** `seen_days` (90 by default). Each new record deletes those older
+than that; a search already leaves them out.
+
+**With an MCP server.** A server with keys (`--http`) records the lookups of
+each key in the same file, if MatterBot marked that file as its own: the bot
+does so when it starts with `seen: True`. A server whose `statefile` is another
+file, for instance on another host, records nothing and logs why, since
+neither side would ever see the other's lookups. The key of the bot's own AI
+analyst is issued with `bot=yes` (see [MCP.md](MCP.md#keys)): the server does
+not record its calls, because the bot records them itself, with the person
+and the channel. Lookups over stdio, with no key, are not recorded.
+
+Searching the lookups over MCP, and from the AI analyst, is not there yet:
+`@seen` is a command in Mattermost.
