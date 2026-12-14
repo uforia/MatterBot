@@ -99,14 +99,21 @@ class MattermostManager(object):
         # Load any new modules. The loader lives in matterbot_core so that it
         # can be used, and tested, without a Mattermost connection.
         commanddir = options.Modules['commanddir']
-        matterbot_core.discover_commands(commanddir, self.commands)
+        # Modules that cannot be imported are skipped, with why, for `@map status`.
+        self._load_failures = {}
+        matterbot_core.discover_commands(commanddir, self.commands, failed=self._load_failures)
+        # Their saved binds, which bindmap.json keeps until the module loads again.
+        self._unloaded_binds = {name: self.commands[name] for name in self._load_failures if name in self.commands}
         try:
             with open(options.Matterbot['bindmap'],'w') as f:
                 json.dump(self.commands,f)
         except Exception:
             log.exception("An error occurred writing the bindmap file: %s" % (options.Matterbot['bindmap'],))
         # Resolve function calls and update the module help
-        stale = matterbot_core.resolve_commands(commanddir, self.commands)
+        stale = matterbot_core.resolve_commands(commanddir, self.commands, failed=self._load_failures)
+        if self._load_failures:
+            log.warning(f"{len(self._load_failures)} command module(s) could not be imported and are not "
+                        f"loaded: {', '.join(sorted(self._load_failures))}; `@map status` shows why")
         if stale:
             log.warning(f"Dropped {len(stale)} saved bindmap entr{'y' if len(stale) == 1 else 'ies'} "
                         f"with no loadable command module: {', '.join(stale)}")
@@ -271,7 +278,7 @@ class MattermostManager(object):
     async def update_bindmap(self):
         try:
             from commands import cmdutils
-            self.bindmap = cmdutils.bindmap_entries(self.commands)
+            self.bindmap = cmdutils.bindmap_entries(self.commands, keep=self._unloaded_binds)
             with open(options.Matterbot['bindmap'],'w') as f:
                 json.dump(self.bindmap,f)
         except Exception:
@@ -731,7 +738,7 @@ class MattermostManager(object):
         rows = matterbot_admin.module_status(
             self.commands, lambda module: matterbot_core.command_settings(commanddir, module),
             joined=joined, paid=options.MCP.get('paid_modules'))
-        return matterbot_admin.status_text(rows, names)
+        return matterbot_admin.status_text(rows, names, failed=self._load_failures)
 
     def _mcp_store(self):
         return matterbot_keys.KeyStore(self._runner.quota.path)

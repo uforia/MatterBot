@@ -77,6 +77,11 @@ def _names(words):
     return '`' + '`, `'.join(_plain(word) for word in words) + '`' + (f' ({len(words)})' if len(words) > 3 else '')
 
 
+def _error_cell(text):
+    """An error message, on one line and safe inside `code` in a table."""
+    return ' '.join(str(text).split()).replace('`', "'").replace('|', '/')[:200] or '?'
+
+
 def _plain(word):
     """A word that came from a person or a settings file, safe inside `code` in a table."""
     return re.sub(r'[`|\s]', '', str(word))[:80] or '?'
@@ -205,25 +210,41 @@ def _channels_cell(row):
                      for channel in row.channels)
 
 
-def status_text(rows, names=()):
+def status_text(rows, names=(), failed=None):
     """The overview as Markdown.
 
     With no `names`: the modules that need attention. With names or groups
-    (`all`, `shodan free`): those modules, whatever their state.
+    (`all`, `shodan free`): those modules, whatever their state. `failed` is
+    {module: why} for the modules that could not be imported
+    (matterbot_core.load_commands()): always attention, shown when no names or
+    `all` are given, or when they are named.
     """
+    failed = dict(failed or {})
     lines = []
     if names:
         modules, unknown, _empty = select(names, {row.module: None for row in rows},
                                           [row.module for row in rows if row.group == 'paid'])
         shown = [row for row in rows if row.module in modules]
+        everything = any(ALIASES.get(str(name).lower(), str(name).lower()) == 'all' for name in names)
+        broken = sorted(failed) if everything else [name for name in unknown if name in failed]
+        unknown = [name for name in unknown if name not in failed]
         if unknown:
             lines.append(f"Not loaded: {_names(unknown)}.")
     else:
         shown = [row for row in rows if row.attention]
+        broken = sorted(failed)
     placeholders = sum(1 for row in rows if row.placeholders)
     unreachable = sum(1 for row in rows if not row.reachable)
-    lines.append(f'**Module status**: {len(rows)} modules are loaded. {placeholders} have a setting that '
-                 f'still holds its placeholder, {unreachable} cannot be used in any channel.')
+    lines.append(f'**Module status**: {len(rows)} modules are loaded'
+                 + (f', {len(failed)} could not be' if failed else '')
+                 + f'. {placeholders} have a setting that still holds its placeholder, {unreachable} cannot '
+                 'be used in any channel.')
+    if broken:
+        lines += ['', 'Not loaded, because they cannot be imported: a package they need is missing, or their '
+                  'code has an error. The bot log has the file.', '',
+                  '| Module | Error |', '| :- | :- |']
+        lines += [f'| {_plain(name)} | `{_error_cell(failed[name])}` |' for name in broken]
+        lines.append('')
     if shown:
         lines += ['', '| Module | Group | Settings | Channels |', '| :- | :- | :- | :- |']
         lines += [f'| {_plain(row.module)} | {row.group} | {_settings_cell(row)} | {_channels_cell(row)} |'

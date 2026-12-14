@@ -360,6 +360,18 @@ class BindmapTests(unittest.TestCase):
                                           'accepts': ['domain'], 'aitool': True})
         json.dumps(saved)
 
+    def test_a_kept_entry_is_saved_until_its_module_loads_again(self):
+        # A module that could not be imported on this start keeps its binds (#431).
+        commands = self._registry()
+        del commands['oldmodule']
+        keep = {'broken': {'binds': ['@mine'], 'chans': ['soc'], 'process': self._process},
+                'crtsh': {'binds': ['@stale'], 'chans': []}}
+        saved = cmdutils.bindmap_entries(commands, keep=keep)
+        self.assertEqual(saved['broken'], {'binds': ['@mine'], 'chans': ['soc']})
+        self.assertEqual(saved['crtsh']['binds'], ['@crtsh', '@ioc'])     # the loaded module wins
+        saved['broken']['binds'].append('@x')
+        self.assertEqual(keep['broken']['binds'], ['@mine'])
+
     def test_the_saved_copy_does_not_share_lists_with_the_registry(self):
         commands = self._registry()
         saved = cmdutils.bindmap_entries(commands)

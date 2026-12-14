@@ -199,6 +199,33 @@ class StatusTests(unittest.TestCase):
         # The header, the separator and one row for each of the four modules.
         self.assertEqual(matterbot_admin.status_text(self.rows(), ['all']).count('\n| '), 6)
 
+    FAILED = {'needspkg': "ModuleNotFoundError: No module named 'pkg'"}
+
+    def test_the_overview_shows_the_modules_that_could_not_be_imported(self):
+        text = matterbot_admin.status_text(self.rows(), failed=self.FAILED)
+        self.assertIn('4 modules are loaded, 1 could not be. 1 have a setting', text)
+        self.assertIn("| needspkg | `ModuleNotFoundError: No module named 'pkg'` |", text)
+        self.assertIn('| shodan | paid |', text)
+
+    def test_a_broken_module_is_shown_when_named_or_with_all_and_not_otherwise(self):
+        named = matterbot_admin.status_text(self.rows(), ['needspkg'], failed=self.FAILED)
+        self.assertIn('| needspkg |', named)
+        self.assertNotIn('Not loaded: `needspkg`', named)
+        self.assertIn('| needspkg |', matterbot_admin.status_text(self.rows(), ['all'], failed=self.FAILED))
+        other = matterbot_admin.status_text(self.rows(), ['crtsh'], failed=self.FAILED)
+        self.assertNotIn('needspkg', other.split('**Module status**')[1].split('\n', 1)[1])
+
+    def test_an_error_stays_in_its_cell(self):
+        failed = {'evil': "Error: `x` | y\n| forged | row |"}
+        text = matterbot_admin.status_text(self.rows(), failed=failed)
+        row = [line for line in text.splitlines() if line.startswith('| evil |')]
+        self.assertEqual(row, ["| evil | `Error: 'x' / y / forged / row /` |"])
+        self.assertNotIn('| forged |', text)
+
+    def test_without_failures_the_overview_is_as_before(self):
+        self.assertEqual(matterbot_admin.status_text(self.rows(), failed={}),
+                         matterbot_admin.status_text(self.rows()))
+
     def test_no_value_of_a_setting_is_ever_shown(self):
         settings = {'shodan': {'APIURL': {'shodan': {'key': 'sk-very-secret', 'other': '<your-other>'}}}}
         rows = matterbot_admin.module_status({'shodan': {'chans': ['any']}}, settings.get)
@@ -240,6 +267,16 @@ class WiringTests(unittest.TestCase):
     def test_bind_and_unbind_go_through_rebind(self):
         self.assertIn('matterbot_admin.rebind(self.commands, channame, params, enable,', self.source)
         self.assertIn("paid=options.MCP.get('paid_modules')", self.source)
+
+    def test_modules_that_could_not_be_imported_reach_the_status_and_keep_their_binds(self):
+        start = self.source.index("commanddir = options.Modules['commanddir']")
+        init = self.source[start:self.source.index('self._runner.commands = self.commands', start)]
+        self.assertIn('matterbot_core.discover_commands(commanddir, self.commands, failed=self._load_failures)', init)
+        self.assertIn('matterbot_core.resolve_commands(commanddir, self.commands, failed=self._load_failures)', init)
+        # Taken between the two passes: the second one removes them from the registry.
+        self.assertLess(init.index('self._unloaded_binds = '), init.index('matterbot_core.resolve_commands('))
+        self.assertIn('cmdutils.bindmap_entries(self.commands, keep=self._unloaded_binds)', self.source)
+        self.assertIn('matterbot_admin.status_text(rows, names, failed=self._load_failures)', self.source)
 
     def test_the_status_is_for_admins_in_a_direct_message(self):
         start = self.source.index('# The logic is in matterbot_admin.py')

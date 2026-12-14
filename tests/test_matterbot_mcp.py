@@ -97,6 +97,18 @@ class ExposureTests(ServiceCase):
         self.assertNotIn('plain', service.commands)
         self.assertNotIn('watch', service.commands)
 
+    def test_a_module_that_cannot_be_imported_is_left_out_and_the_rest_served(self):
+        tree = CommandTree(dict(FIXTURE, needspkg=_module(['domain'], "return None\n",
+                                                          extra="import a_package_that_is_not_installed\n")))
+        self.addCleanup(tree.close)
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            service = _load(tree)
+        self.addCleanup(lambda: service.runner.executor.shutdown(wait=False, cancel_futures=True))
+        names = [t['name'] for t in service.tool_definitions()]
+        self.assertNotIn('needspkg', names)
+        self.assertIn('domains', names)
+        self.assertTrue(any('could not be imported and are not exposed: needspkg' in line for line in logs.output))
+
     def test_the_never_exposed_list_beats_the_decorator_and_the_allow_list(self):
         service = self.service({'modules': ['watch', 'domains']})
         self.assertEqual(sorted(service.exposed()), ['domains'])
