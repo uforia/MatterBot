@@ -150,7 +150,7 @@ decorated with `@cmdutils.aitool`, and they cannot override a user's channel ACL
 
 MatterBot ships with these modules opted in: `abuseipdb`, `alienvault`, `apivoid`,
 `asnwhois`, `botscout`, `bssc`, `censys`, `circlpdns`, `crtsh`, `cyberthreat`,
-`dnsdumpster`, `domaintools`, `euvd`, `fofa`, `fullhunt`, `greynoise`, `hackertarget`, `honeydb`,
+`dnsdumpster`, `domaintools`, `euvd`, `feedsearch`, `fofa`, `fullhunt`, `greynoise`, `hackertarget`, `honeydb`,
 `hunterhow`, `hybridanalysis`, `ip2locationio`, `ipinfo`, `iplocation`, `ipwhois`,
 `kaspersky`, `leakix`, `malpedia`, `malshare`, `maltiverse`, `malwarebazaar`,
 `metadefender`, `misp`, `mwdb`, `netapi`, `netlas`, `onionlookup`, `onyphe`,
@@ -195,7 +195,8 @@ Those are the defaults. Every module not in `closed_sources` is an open source;
 with `closed_sources: []` the first limit applies to every source.
 
 The scale is for IP addresses, network ranges, domains, URLs and file hashes. A
-CVE or an AS number gets no verdict line: it is not good or bad in itself.
+CVE, an AS number or an ATT&CK technique gets no verdict line: it is not good or
+bad in itself.
 
 The scale is part of the built-in prompt: it is an instruction to the model, not
 something the bot checks. A `system_prompt` of your own replaces it. Every verdict
@@ -356,7 +357,7 @@ bot's own checks pass. None of them asks the model anything:
 
 | Check | A suggestion is dropped when |
 |---|---|
-| Verdict | the indicator's verdict in this reply is not in `followup_verdicts`. By default `BENIGN` and `NO KNOWN BAD` get none, and neither does an answer without a verdict line (a CVE, an AS number, plain conversation). |
+| Verdict | the indicator's verdict in this reply is not in `followup_verdicts`. By default `BENIGN` and `NO KNOWN BAD` get none, and neither does an answer without a verdict line (a CVE, an AS number, an ATT&CK technique, plain conversation). |
 | Kind | the verdict is `MALICIOUS` and a source of the same kind already answered for that indicator. "Ask one more feed whether this is tied to a campaign" changes nothing once the verdict is `MALICIOUS`; passive DNS after a feed, or a URL feed after a sample repository, is a pivot. Under `SUSPICIOUS` or `INCONCLUSIVE` one more source of the same kind can still move the verdict, so it is kept. The kinds are in `SOURCE_KINDS` in `ai_analyst.py` (intel, reputation, samples, distribution, web, pdns, certificates, scanning, exposure, network, registration, anonymizer, vulnerability); `source_kinds` adds or moves modules. A module with no kind always counts as new. |
 | Evidence | its reason names nothing that this turn's lookups returned for that indicator. What counts is a word that looks like a name or a value (a capital inside the sentence, a digit, or a dot inside the word) and that is in the lookup results: a malware family, a domain, a port, a tag. A source's own name, the indicator itself and general terms such as DNS or C2 do not count. A turn that ran no lookups has no evidence, so it shows none. |
 | Name | the query is a name and that name is not in this turn's lookup results. |

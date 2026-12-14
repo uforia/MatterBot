@@ -20,6 +20,7 @@ from mattermostdriver import Driver
 
 import feedhistory
 import feedscorer
+import feedstore
 
 
 def load_feedutils():
@@ -478,6 +479,8 @@ class MattermostManager(object):
         failed = False
         # Posts are recorded as they are sent; see feedhistory for why.
         history = None
+        # The posts this run sent, for the feed store; written once, at the end.
+        sent_posts = []
         cache = self.modules[module_name]['cache']
         try:
             history = feedhistory.PostHistory(cache, module_name)
@@ -588,6 +591,8 @@ class MattermostManager(object):
                                             if self.handleMsg(channel, module_name, content, uploads) is False:
                                                 delivered = False
                                                 unsent += 1
+                                            else:
+                                                sent_posts.append((content, feedstore.link_of(content, identity)))
                                         else:
                                             self.log.info(f"DbgMsg   : {module_name} => {channel} => {logcontent} ...")
                                     except Exception as e:
@@ -609,8 +614,8 @@ class MattermostManager(object):
                             else:
                                 self.log.info(f"DbgCache : {module_name} => {channel} => {logcontent} ...")
                 if waiting and not aborted:
-                    sent, missed, aborted = self.sendWaiting(module_name, waiting, batch_from, history, cache)
-                    seeded += sent
+                    recorded, missed, aborted = self.sendWaiting(module_name, waiting, batch_from, history, cache, sent_posts)
+                    seeded += recorded
                     unsent += missed
             # A first run only counts once the feed was actually recorded. A
             # fetch that failed (callModule returns None) or returned nothing,
@@ -641,15 +646,40 @@ class MattermostManager(object):
         finally:
             if history is not None:
                 history.close()
+            self.storePosts(module_name, sent_posts)
         return not failed
 
-    def sendWaiting(self, module_name, waiting, batch_from, history, cache):
+    def storePosts(self, module_name, posts):
+        """Keep the posts a run sent in the feed store, for `@feedsearch` (see feedstore).
+
+        Nothing here fails the run: the posts are out, and a store that cannot
+        be written only means they cannot be searched for.
+        """
+        if not posts or options.debug:
+            return
+        path = None
+        try:
+            path, days, private = feedstore.settings(getattr(options, 'Modules', None) or {})
+            if not path:
+                return
+            if module_name not in private and feedstore.logs_in(os.path.join(module_path, module_name)):
+                return
+            added = feedstore.record(path, module_name, posts, days)
+            if added:
+                self.log.info(f"Stored   : {module_name} {added} post(s) in the feed store {path} ...")
+        except Exception as e:
+            self.log.error(f"Error    : {module_name} could not keep its posts in the feed store {path}: "
+                           f"{type(e).__name__}: {e}; they were posted, but cannot be searched for ...")
+
+    def sendWaiting(self, module_name, waiting, batch_from, history, cache, sent=None):
         """Send the new posts runModule() held back, per channel. Returns (recorded, not sent, aborted).
 
         `batch_from` or more of them for one channel are one post. Fewer go out
         one by one, as they always did, except that two or more of one group
         (feedutils.grouped()) are one post. A post is recorded only when
         Mattermost took the post it is in, so the next cycle tries the rest again.
+        Each entry of a post that went out is added to `sent`, on its own, for
+        the feed store.
         """
         recorded, missed = 0, 0
         name = (self.feedmap.get('MODULES', {}).get(module_name) or {}).get('NAME') or module_name
@@ -670,6 +700,8 @@ class MattermostManager(object):
                     missed += len(group)
                     continue
                 for post, identity, *_ in group:
+                    if sent is not None:
+                        sent.append((post[1], feedstore.link_of(post[1], identity)))
                     try:
                         history.record(post, identity=identity)
                         recorded += 1

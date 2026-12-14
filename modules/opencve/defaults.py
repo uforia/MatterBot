@@ -54,3 +54,7 @@ ADVISORYCHANS = {
 ADVISORYTHRESHOLD = 7.0
 # History file used to prevent double-posting.
 HISTORY = "history.cache"
+
+# This module logs in to its source, so the feed store (Modules.feedstore) does
+# not keep its posts, unless Modules.feedstore_private names it.
+LOGS_IN = True

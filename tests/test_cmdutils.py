@@ -109,14 +109,26 @@ class ClassifyTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIsNone(self._type(value))
 
+    def test_attack_techniques(self):
+        self.assertEqual(('T1059', 'technique'), cmdutils.classify('T1059'))
+        self.assertEqual(('T1059.001', 'technique'), cmdutils.classify('t1059.001'))
+        self.assertEqual(('T1059.001', 'technique'), cmdutils.classify(' T1059.001 '))
+
+    def test_things_that_only_look_like_a_technique_are_not(self):
+        for value in ('T105', 'T10590', 'T1059.01', 'T1059.0012', 'T1059.', 'TA0001', 'T-1059',
+                      'T1059 001', '1059', 'XT1059'):
+            with self.subTest(value=value):
+                self.assertIsNone(self._type(value))
+
     def test_the_new_types_do_not_take_anything_from_the_old_ones(self):
         self.assertEqual('domain', self._type('as15169.net'))
         self.assertEqual('domain', self._type('cve-2021-44228.example.com'))
+        self.assertEqual('domain', self._type('t1059.example.com'))
         self.assertEqual('md5', self._type('a5' * 16))
 
     def test_every_returned_type_is_in_the_vocabulary(self):
         for value in ['8.8.8.8', '::1', 'a.io', 'http://a.io', 'a' * 32, 'a' * 40, 'a' * 64,
-                      'CVE-2021-44228', 'AS15169']:
+                      'CVE-2021-44228', 'AS15169', 'T1059.001']:
             self.assertIn(cmdutils.classify(value)[1], cmdutils.TYPES)
 
 

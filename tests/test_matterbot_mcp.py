@@ -330,7 +330,7 @@ class ImportTests(unittest.TestCase):
                 top_level.update(alias.name.split('.')[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom):
                 top_level.add((node.module or '').split('.')[0])
-        self.assertLessEqual(top_level - {'matterbot_core', 'matterbot_keys', 'commands'}, set(sys.stdlib_module_names))
+        self.assertLessEqual(top_level - {'matterbot_core', 'matterbot_keys', 'feedstore', 'commands'}, set(sys.stdlib_module_names))
 
 
 class ConfigAndPackagingTests(unittest.TestCase):
