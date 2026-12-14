@@ -57,7 +57,8 @@ at debug level.
 | `list_modules` | Lists the sources and the indicator types each accepts. |
 
 Every lookup takes one argument, `query`: an IP or IPv6 address, a CIDR range, a
-domain, a URL, a file hash, a CVE identifier or an AS number (`AS15169`). Defanged indicators (`8.8.8[.]8`, `hxxps://`) are
+domain, a URL, a file hash, a CVE identifier, an AS number (`AS15169`) or an ATT&CK
+technique (`T1059.001`). Defanged indicators (`8.8.8[.]8`, `hxxps://`) are
 accepted. Anything that is not an indicator is refused before a module sees it.
 
 ## Which modules are exposed

@@ -13,6 +13,7 @@ import traceback
 import configargparse
 from mattermostdriver import Driver
 
+import feedstore
 import matterbot_admin
 import matterbot_core
 import matterbot_keys
@@ -40,6 +41,8 @@ class MattermostManager(object):
             # the MCP server. See matterbot_core.Quota.
             quota=matterbot_core.quota_from_config(options.Modules),
         )
+        # The feed posts matterfeed keeps, for the feedsearch module.
+        feedstore.configure(options.Modules)
         # Maximum number of in-flight module dispatches per user. Prevents a
         # single user from saturating the bot (or the command thread-pool)
         # with parallel commands and starving other users. Further requests

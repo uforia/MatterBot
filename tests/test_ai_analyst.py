@@ -2838,7 +2838,7 @@ class HelpTextTests(unittest.TestCase):
         text = self._help()
         for label in ai_analyst.VERDICT_LABELS:
             self.assertIn(f'`{label}`', text)
-        self.assertIn('A CVE or an AS number gets no verdict.', text)
+        self.assertIn('A CVE, an AS number or an ATT&CK technique gets no verdict.', text)
 
     def test_it_shows_the_plan_and_groups_types_that_share_a_list(self):
         text = self._help({'lookup_plan': {

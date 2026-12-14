@@ -42,16 +42,17 @@ SHA1 = 'sha1'
 SHA256 = 'sha256'
 CVE = 'cve'
 ASN = 'asn'
+TECHNIQUE = 'technique'
 
 # CIDR is deliberately distinct from ip/ipv6: a module that looks up a single
 # address (ipinfo, honeydb) is not the same as one that queries a netblock
 # (abuseipdb check-block, CIRCL passive DNS). Keeping them separate is what lets
 # a bare IP and a network route to different modules.
-TYPES = (IP, IPV6, CIDR, DOMAIN, URL, MD5, SHA1, SHA256, CVE, ASN)
+TYPES = (IP, IPV6, CIDR, DOMAIN, URL, MD5, SHA1, SHA256, CVE, ASN, TECHNIQUE)
 
 # A human-readable list for the "that is not something I can look up" reply.
 TYPES_HUMAN = ('an IP or IPv6 address, a CIDR range, a domain, a URL, a file hash (MD5/SHA1/SHA256), '
-               'a CVE identifier, or an AS number (AS15169)')
+               'a CVE identifier, an AS number (AS15169), or an ATT&CK technique (T1059, T1059.001)')
 
 _MD5_RE = re.compile(r'^[A-Fa-f0-9]{32}$')
 _SHA1_RE = re.compile(r'^[A-Fa-f0-9]{40}$')
@@ -62,6 +63,9 @@ _CVE_RE = re.compile(r'^CVE-(\d{4})-(\d{4,8})$', re.IGNORECASE)
 # classifies.
 _ASN_RE = re.compile(r'^AS(\d{1,10})$', re.IGNORECASE)
 _ASN_MAX = 4294967295
+# An ATT&CK technique or sub-technique: T1059, T1059.001. Only the shape is
+# checked; whether MITRE defines that number is not.
+_TECHNIQUE_RE = re.compile(r'^T(\d{4})(?:\.(\d{3}))?$', re.IGNORECASE)
 _HOSTNAME_RE = re.compile(
     r'^(?=.{1,253}$)'
     r'(?:(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+'
@@ -105,14 +109,19 @@ def classify(value):
     if _MD5_RE.match(raw):
         return raw.lower(), MD5
 
-    # Identifiers with a fixed shape. Neither can be a hostname (no dot) or an
-    # address, so the order relative to those checks does not matter.
+    # Identifiers with a fixed shape. None can be a hostname (no dot, or a dot
+    # before digits only) or an address, so the order relative to those checks
+    # does not matter.
     match = _CVE_RE.match(raw)
     if match:
         return f'CVE-{match.group(1)}-{match.group(2)}', CVE
     match = _ASN_RE.match(raw)
     if match and int(match.group(1)) <= _ASN_MAX:
         return f'AS{int(match.group(1))}', ASN
+    match = _TECHNIQUE_RE.match(raw)
+    if match:
+        sub = f'.{match.group(2)}' if match.group(2) else ''
+        return f'T{match.group(1)}{sub}', TECHNIQUE
 
     norm = _refang(raw)
 

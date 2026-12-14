@@ -18,3 +18,7 @@ TOPICS = (
     "CTI",
 )
 ADMIN_ONLY = False
+
+# This module logs in to its source, so the feed store (Modules.feedstore) does
+# not keep its posts, unless Modules.feedstore_private names it.
+LOGS_IN = True

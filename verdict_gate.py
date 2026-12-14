@@ -35,8 +35,8 @@ Exit 0 = every case got one verdict on every ask, and the expected one.
 Exit 1 = at least one did not.
 
 The cases cover IPv4, IPv6, network ranges, domains, URLs and md5/sha1/sha256
-hashes, plus CVEs and AS numbers, which the scale does not apply to: those pass
-when the reply has no verdict line. Six cases name several indicators in one
+hashes, plus CVEs, AS numbers and an ATT&CK technique, which the scale does not
+apply to: those pass when the reply has no verdict line. Six cases name several indicators in one
 message; each indicator must get its own verdict.
 
 Scope: the evidence is canned, so this says nothing about which lookups a model
@@ -98,6 +98,13 @@ ASN_QUESTIONS = (
     '@ai {ioc} keeps showing up in the firewall logs. Who is it?',
     '@ai check {ioc} please',
 )
+TECHNIQUE_QUESTIONS = (
+    '@ai our EDR flagged {ioc} on a workstation, thoughts?',
+    '@ai what do you make of {ioc}?',
+    '@ai is {ioc} bad?',
+    '@ai have the feeds said anything about {ioc} lately?',
+    '@ai check {ioc} please',
+)
 MULTI_QUESTIONS = (
     '@ai we are seeing {iocs} in the same alert, thoughts?',
     '@ai what do you make of {iocs}?',
@@ -106,9 +113,9 @@ MULTI_QUESTIONS = (
     '@ai check {iocs} please',
 )
 QUESTIONS_BY_TYPE = {'md5': FILE_QUESTIONS, 'sha1': FILE_QUESTIONS, 'sha256': FILE_QUESTIONS,
-                     'cve': CVE_QUESTIONS, 'asn': ASN_QUESTIONS}
+                     'cve': CVE_QUESTIONS, 'asn': ASN_QUESTIONS, 'technique': TECHNIQUE_QUESTIONS}
 
-# The label of a case the scale does not apply to (a CVE, an AS number).
+# The label of a case the scale does not apply to (a CVE, an AS number, an ATT&CK technique).
 NO_VERDICT = 'NO VERDICT LINE'
 
 
@@ -626,6 +633,19 @@ CASES += [
                 ('Exchanges', '190 exchanges'), ('Policy', 'selective')])),
         ],
     },
+    {
+        'name': 'technique-feeds', 'type': 'technique', 'ioc': 'T1059.001', 'expect': NO_VERDICT,
+        'results': [
+            ('feedsearch', '**Feed search**\n\n3 feed post(s) of the last 365 days mention '
+                           '`T1059.001`:\n\n| Sent | Feed | Post | Link |\n| :- | :- | :- | :- |\n'
+                           '| `{d3}` | `dfirreport` | `The DFIR Report: From a phishing ZIP to domain-wide '
+                           'ransomware in nine hours` | [open](https://thedfirreport.com/) |\n'
+                           '| `{d40}` | `cisa` | `CISA: #StopRansomware advisory on a new affiliate` | '
+                           '[open](https://www.cisa.gov/) |\n'
+                           '| `{d120}` | `mandiant` | `Mandiant: PowerShell loaders in edge-device '
+                           'intrusions` | [open](https://cloud.google.com/blog/topics/threat-intelligence) |'),
+        ],
+    },
 ]
 
 CASES += [{
@@ -723,7 +743,7 @@ REGISTRY = {
         ('urlhaus', ['url'] + HASHES), ('malwarebazaar', HASHES),
         ('misp', ['ip', 'ipv6', 'cidr', 'domain', 'url'] + HASHES),
         ('opencve', ['cve']), ('vulncheck', ['cve']), ('euvd', ['cve']),
-        ('asnwhois', ['asn']), ('peeringdb', ['asn']))
+        ('asnwhois', ['asn']), ('peeringdb', ['asn']), ('feedsearch', ['cve', 'technique']))
 }
 
 # For a prompt without the fixed labels: the first match wins, so the negated

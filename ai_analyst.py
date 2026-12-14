@@ -1087,7 +1087,7 @@ A service its owner runs for everyone. An IP address or hostname that a source i
 
 A place where others publish. An IP address or hostname on which many unrelated parties put their own content (a CDN, a cloud provider's hosting, a file-sharing or code-hosting site) and that a source ties to malware is SUSPICIOUS, and the clause says it is shared. A full URL or a file hash is never shared in this sense.
 
-Use no other label and do not soften one ("likely", "probably"): doubt goes in the clause. If you gave a verdict on an indicator earlier in the thread, keep it unless new evidence changes it, and then say what changed. A reply that is not about an indicator has no verdict line. Neither does one about a CVE or an AS number: those are not good or bad in themselves, so say what it is and what matters about it.
+Use no other label and do not soften one ("likely", "probably"): doubt goes in the clause. If you gave a verdict on an indicator earlier in the thread, keep it unless new evidence changes it, and then say what changed. A reply that is not about an indicator has no verdict line. Neither does one about a CVE, an AS number or an ATT&CK technique: those are not good or bad in themselves, so say what it is and what matters about it.
 
 Rules you must follow:
 
@@ -1892,7 +1892,7 @@ class AIAnalyst(object):
         if builtin_prompt:
             labels = ', '.join(f'`{label}`' for label in VERDICT_LABELS)
             lines.append(f'**Verdicts**: the answer opens with one per indicator: {labels}. '
-                         f'A CVE or an AS number gets no verdict.')
+                         f'A CVE, an AS number or an ATT&CK technique gets no verdict.')
         else:
             lines.append('**Verdicts**: this bot runs the AI on its operator\'s own '
                          'instructions, so the built-in verdict scale is not in use.')

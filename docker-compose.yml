@@ -25,7 +25,8 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_TOOL_MODE: ${AI_TOOL_MODE:-auto}
     volumes:
-      # bindmap.json, feedmap.json and the log live here, so they survive a recreate.
+      # bindmap.json, feedmap.json, the log and the state files live here, so they
+      # survive a recreate.
       - matterbot-data:/data
       # Per-module credentials (commands/<module>/settings.py) are not baked into the
       # image. To use a module that needs an API key, bind-mount its settings.py, e.g.:

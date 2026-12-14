@@ -503,6 +503,64 @@ would not send the feed itself to.
 Not in the hook: holding a post back for a digest instead of dropping it, and
 recognising the same advisory from two sources.
 
+## Searching the feeds
+
+matterfeed can keep the posts it sends that mention a CVE identifier or an ATT&CK
+technique, so that they can be found again later:
+
+```
+@feedsearch CVE-2021-44228
+@feedsearch T1059
+```
+
+The answer lists the posts that mentioned it, newest first: the date it was sent,
+the feed, the post's first line and its link. A technique also finds its
+sub-techniques: `T1059` finds a post about `T1059.001`, but `T1059.001` does not
+find one that only says `T1059`. The AI analyst and MCP clients use the same
+lookup (the `feedsearch` module), so a question about a CVE can bring up what the
+feeds said about it.
+
+It is switched on in the `Modules:` block:
+
+```yaml
+Modules:
+  feedstore: "matterfeed-posts.db"
+  feedstore_days: 365
+  feedstore_private: []
+```
+
+- `feedstore` is the file. matterfeed writes it; MatterBot and the MCP server read
+  it, so all three need the same path. Left out or `""`, there is no store: an
+  existing `config.yaml` without this line keeps working as it did, and
+  `@feedsearch` says that the store is switched off. In the container the file is
+  in `/data`, next to the other state.
+- `feedstore_days` is how long a post is kept. Older posts are deleted when
+  matterfeed next stores a post, in the same transaction; a search already leaves
+  them out.
+- `feedstore_private`: see below.
+
+**What is kept.** Only a post that mentions a CVE or a technique: anywhere in it,
+its title, its description or its link. A post that goes to several channels is
+kept once, and each entry of a batch (see [Batches](#batches)) on its own. For each
+post the store has its text as it was posted, its link, the feed module, and the
+time it was first sent. It does not have the channel: everyone who can run
+`@feedsearch` can search every stored post, and the name of a channel can say more
+than the post does. Nothing is kept on a feed's first run (it posts nothing), for a
+post Mattermost did not take, or in debug mode.
+
+**Feeds that log in.** Five feed modules log in to their source and can post what
+only your own account can see: `wikijs`, `opencve`, `phishingcatcher`,
+`ransomleak` and `variot`. Their posts are not kept unless you name the module in
+`feedstore_private`. A module says it logs in with `LOGS_IN = True` in its
+`defaults.py`; give a module of your own that logs in the same line. Removing a
+module from `feedstore_private` does not delete what it stored: those posts go
+when they are older than `feedstore_days`.
+
+**Size.** A post takes about 1 KB, measured with posts that have the longest
+description a feed post gets. At 50 stored posts a day, a year is about 20 MB.
+matterfeed logs each run's new posts (`Stored   : <module> 3 post(s) in the feed
+store ...`), which gives your own rate.
+
 ## Failing feeds
 
 A module that fails says so in the log, and the line that closes a cycle names
