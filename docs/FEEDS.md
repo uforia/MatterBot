@@ -308,6 +308,23 @@ A value changed by hand in `feedmap.json` under `SETTINGS` is therefore
 replaced at the next start; put it in the module's `settings.py`. The channels
 and topics in `feedmap.json` are not touched by this.
 
+### Link previews
+
+Mattermost shows a preview of the first link in a post: the page's title, its
+description and, if the page has one, its picture. A source whose pages carry a
+large picture fills the screen with every post. Such a module turns the preview
+off in its settings:
+
+```python
+LINK_PREVIEWS = False                  # default: True
+```
+
+Its posts are then sent with the `remove_link_preview` prop, the same one a
+user sets with "Remove preview" on their own post. The link itself stays. Only
+`False` turns previews off. `offseq` ships with it off: its pages carry a
+1200×630 picture. A `settings.py` replaces `defaults.py` as a whole, so one
+written for such a module has to say `LINK_PREVIEWS = False` again.
+
 ## A channel per topic
 
 Every source has one or more topics, and nearly all of them post to one default
@@ -427,8 +444,9 @@ Modules:
 
 With `ignore`, an entry that was posted to a channel is not posted there again
 while its link stays the same. It applies to the modules that use
-`feedutils.rss_query()`; the others say nothing about which entry a post is,
-and keep being known by their text.
+`feedutils.rss_query()`, and to `offseq`, which rewrites the descriptions of
+entries it already published; the others say nothing about which entry a post
+is, and keep being known by their text.
 
 The links are recorded under either setting, so turning `ignore` on later
 does not make everything in a feed count as new. Two entries of one feed that
