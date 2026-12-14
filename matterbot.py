@@ -50,7 +50,7 @@ class MattermostManager(object):
         # its own lookups in it, and one that does not share it records none.
         self._seen = matterbot_seen.Seen.from_config(options.Modules)
         self._seen_permalink = matterbot_seen.permalink_base(options.Matterbot)
-        if self._seen and self._seen.mark():
+        if self._seen and self._seen.mark(permalink=self._seen_permalink):
             log.info(f"Lookups are recorded in {self._seen.path} for {self._seen.days} days "
                      f"({'with' if self._seen.names else 'without'} who looked)")
         # Maximum number of in-flight module dispatches per user. Prevents a
@@ -164,6 +164,7 @@ class MattermostManager(object):
                 llm=llm,
                 bot_id=self.my_id,
                 note_lookup=self._ai_note if self._seen else None,
+                seen_note=self._ai_seen if self._seen else None,
             )
             # Register the bind so handle_post's word scan matches it. Deliberately
             # NOT written to the bindmap: it belongs to no module.
@@ -750,23 +751,45 @@ class MattermostManager(object):
                     for module in exposable if module in self.commands}
         members = {}
         for channel in {name for channels in bindings.values() for name in channels if name != 'any'}:
-            members[channel] = set()
             chanid = self.channame_to_chanid(channel)
-            page = 0
-            while chanid:
-                batch = self.mmDriver.channels.get_channel_members(chanid, params={'page': page, 'per_page': 200})
-                if not batch:
-                    break
-                members[channel].update(member['user_id'] for member in batch)
-                page += 1
+            members[channel] = self._channel_members(chanid) if chanid else set()
         grants = {}
         for userid in userids:
             active = not self.mmDriver.users.get_user(userid).get('delete_at')
             grants[userid] = matterbot_keys.granted_modules(userid, bindings, members) if active else []
         return grants
 
+    def _channel_members(self, chanid):
+        """The user ids of a channel's members. Raises if the bot may not read them (it left)."""
+        members, page = set(), 0
+        while True:
+            batch = self.mmDriver.channels.get_channel_members(chanid, params={'page': page, 'per_page': 200})
+            if not batch:
+                return members
+            members.update(member['user_id'] for member in batch)
+            page += 1
+
+    def _seen_access(self, userids):
+        """{userid: {channel id: name}}: the channels whose lookups each user's own MCP key may see.
+
+        Worked out in matterbot_seen.channel_access(). Nothing for a deactivated
+        user, and nothing for anyone when recording is off or the check fails:
+        those keys then see no channel's lookups until a check succeeds.
+        """
+        if not self._seen:
+            return {}
+        try:
+            active = [userid for userid in userids if not self.mmDriver.users.get_user(userid).get('delete_at')]
+            return matterbot_seen.channel_access(self._seen, active, self._channel_members,
+                                                 self._seen_channel_name)
+        except Exception:
+            log.exception("mcp: the channels of self-service keys could not be checked; they see no "
+                          "channel's lookups until a check succeeds")
+            return {}
+
     def _mcp_sync_forever(self):
-        """Keep the modules of self-service keys in step with channel membership.
+        """Keep the modules of self-service keys in step with channel membership,
+        and the channels whose lookups they may see (`seen_before`).
 
         The MCP server holds no Mattermost credential, so it cannot check this
         itself: it trusts what is written here, for MCP.self_service_grant
@@ -780,8 +803,9 @@ class MattermostManager(object):
                 store = self._mcp_store()
                 owners = store.owners()
                 if owners:
+                    channels = self._seen_access(owners)
                     for userid, modules in self._mcp_grants(owners).items():
-                        store.refresh(userid, modules)
+                        store.refresh(userid, modules, channels.get(userid, {}))
             except Exception:
                 log.exception("mcp: self-service keys could not be re-checked; they open nothing "
                               "until a check succeeds")
@@ -1060,7 +1084,13 @@ class MattermostManager(object):
         """One lookup of the analyst, added to the record of the post it answers (matterbot_seen)."""
         await asyncio.get_running_loop().run_in_executor(None, functools.partial(
             self._seen.note, value, kind, self.ai.bind, module, status, ctx['chanid'], ctx['post_id'],
-            ctx['userid']))
+            ctx['userid'], name=ctx['username']))
+
+    async def _ai_seen(self, ctx, values, thread):
+        """What the analyst is told of earlier lookups in this channel, outside this thread (matterbot_seen)."""
+        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(
+            matterbot_seen.analyst_note, self._seen, values, ctx['chanid'], thread,
+            user_name=self.userid_to_username))
 
     async def _ai_get_thread(self, rootid, exclude_post_id=None):
         """The thread, oldest-first, minus the post being answered."""
@@ -1308,7 +1338,7 @@ class MattermostManager(object):
                                 await asyncio.get_running_loop().run_in_executor(None, functools.partial(
                                     self._seen.record, value, indicator_type, command, 'command',
                                     dict(zip(modules_to_run, outcomes)), channel=chanid, post=post['id'],
-                                    user=userid))
+                                    user=userid, name=username))
 
 if __name__ == '__main__' :
     '''

@@ -80,7 +80,9 @@ class KeyError_(Exception):
 # owner: the Mattermost user id a self-service key belongs to, else None.
 # checked: when MatterBot last wrote that key's modules.
 # bot: the key of MatterBot's own AI analyst; see matterbot_seen.
-_FIELDS = 'name modules per_hour per_day created issued_by expires revoked last_used owner checked bot'
+# channels: {channel id: name} whose lookup records a self-service key may
+# see (matterbot_seen); written by MatterBot with the modules.
+_FIELDS = 'name modules per_hour per_day created issued_by expires revoked last_used owner checked bot channels'
 
 
 class Key(namedtuple('Key', _FIELDS)):
@@ -134,9 +136,10 @@ class KeyStore(object):
                        'calls INTEGER NOT NULL DEFAULT 0, cached INTEGER NOT NULL DEFAULT 0, '
                        'refused INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, module, day))')
             # Added with self-service keys (owner, checked) and the lookup
-            # records (bot); a file from before has not got them.
+            # records (bot, channels); a file from before has not got them.
             have = {row[1] for row in db.execute('PRAGMA table_info(mcp_keys)')}
-            for column, kind in (('owner', 'TEXT'), ('checked', 'REAL'), ('bot', 'INTEGER')):
+            for column, kind in (('owner', 'TEXT'), ('checked', 'REAL'), ('bot', 'INTEGER'),
+                                 ('channels', 'TEXT')):
                 if column not in have:
                     db.execute(f'ALTER TABLE mcp_keys ADD COLUMN {column} {kind}')
         except BaseException:
@@ -145,7 +148,7 @@ class KeyStore(object):
         return db
 
     _COLUMNS = ('name, modules, per_hour, per_day, created, issued_by, expires, revoked, last_used, owner, '
-                'checked, bot')
+                'checked, bot, channels')
 
     @staticmethod
     def _key(row):
@@ -153,7 +156,17 @@ class KeyStore(object):
             modules = frozenset(json.loads(row[1]))
         except (ValueError, TypeError):
             modules = frozenset()   # a row that cannot be read grants nothing
-        return Key(row[0], modules, *row[2:-1], bool(row[-1]))
+        channels = {}
+        if row[9]:
+            # Only a person's own key is in channels; anything else that is
+            # stored there opens nothing.
+            try:
+                stored = json.loads(row[12] or '{}')
+            except (ValueError, TypeError):
+                stored = {}
+            if isinstance(stored, dict):
+                channels = {str(channel): str(name) for channel, name in stored.items()}
+        return Key(row[0], modules, *row[2:11], bool(row[11]), channels)
 
     # -- for the server --
 
@@ -187,7 +200,7 @@ class KeyStore(object):
         if key.owner and (key.checked is None or now - key.checked > self.grant_seconds or now < key.checked):
             # Still that person's key, but nobody has confirmed lately what
             # they may use. It opens nothing until MatterBot checks again.
-            return key._replace(modules=frozenset())
+            return key._replace(modules=frozenset(), channels={})
         return key
 
     def record(self, name, module, outcome):
@@ -295,13 +308,24 @@ class KeyStore(object):
             db.close()
         return self._key(row) if row else None
 
-    def refresh(self, owner, modules):
-        """Record what this user may use, as of now. False if they hold no live key."""
+    def refresh(self, owner, modules, channels=None):
+        """Record what this user may use, as of now. False if they hold no live key.
+
+        `channels` ({channel id: name}) are those whose lookup records the key
+        may see (matterbot_seen.channel_access()); None leaves them as they are.
+        """
         modules = sorted({str(module).lower() for module in modules} - GROUPS)
         db = self._connect()
         try:
-            done = db.execute('UPDATE mcp_keys SET modules = ?, checked = ? WHERE owner = ? AND revoked IS NULL',
-                              (json.dumps(modules), self.clock(), owner)).rowcount
+            if channels is None:
+                done = db.execute('UPDATE mcp_keys SET modules = ?, checked = ? WHERE owner = ? AND revoked IS NULL',
+                                  (json.dumps(modules), self.clock(), owner)).rowcount
+            else:
+                channels = {str(channel): str(name) for channel, name in channels.items()}
+                done = db.execute('UPDATE mcp_keys SET modules = ?, channels = ?, checked = ? '
+                                  'WHERE owner = ? AND revoked IS NULL',
+                                  (json.dumps(modules), json.dumps(channels, sort_keys=True), self.clock(),
+                                   owner)).rowcount
         finally:
             db.close()
         return bool(done)

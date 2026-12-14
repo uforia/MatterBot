@@ -1796,7 +1796,7 @@ class AIAnalyst(object):
     """
 
     def __init__(self, config, get_registry, run_tool, get_thread, post, is_allowed,
-                 llm, bot_id, note_lookup=None):
+                 llm, bot_id, note_lookup=None, seen_note=None):
         self.config = config or {}
         self._get_registry = get_registry
         # Returns the module's text, or (text, status) with a status of
@@ -1805,6 +1805,10 @@ class AIAnalyst(object):
         # Told of every lookup that ran: (ctx, module, value, type, status).
         # MatterBot keeps it for `@seen` (matterbot_seen).
         self.note_lookup = note_lookup
+        # Asked what the model should know of earlier lookups of the thread's
+        # indicators: (ctx, [values], {post ids of this thread}) -> text, or ''.
+        # MatterBot answers from its record of lookups (matterbot_seen).
+        self.seen_note = seen_note
         self.get_thread = get_thread
         self.post = post
         self.is_allowed = is_allowed
@@ -2080,6 +2084,18 @@ class AIAnalyst(object):
         if not text:
             return f'The `{name}` module returned no data for `{value}`.', True
         return self._prepare_output(text, command, value), True
+
+    async def _seen_context(self, ctx, state, posts):
+        """Earlier lookups of the thread's indicators, made outside this thread, or ''."""
+        if not self.seen_note or not state.authorized:
+            return ''
+        thread = {post.get('id') for post in posts} | {ctx['post_id'], ctx['rootid']}
+        try:
+            return await self.seen_note(ctx, sorted(state.authorized), thread) or ''
+        except Exception:
+            # The answer does not need it.
+            log.exception('ai: earlier lookups could not be read')
+            return ''
 
     async def _note(self, ctx, module, value, kind, status):
         """Tell MatterBot that a lookup ran. A failure here stops nothing."""
@@ -2455,6 +2471,9 @@ class AIAnalyst(object):
         followup_note = self._followup_note(ctx)
         if followup_note:
             system_prompt = f'{system_prompt}\n\n{followup_note}'
+        seen_note = await self._seen_context(ctx, state, posts)
+        if seen_note:
+            system_prompt = f'{system_prompt}\n\n{seen_note}'
         if not tools:
             system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]
