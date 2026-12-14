@@ -179,11 +179,27 @@ class McpToolsTests(unittest.TestCase):
         with self.assertLogs('MatterBot', level='WARNING'):
             self.assertEqual(self.call(), 'The crtsh lookup failed with an internal error.')
 
+    def test_the_outcome_of_a_call_for_the_lookup_records(self):
+        outcome = lambda: asyncio.run(self.tools.call_outcome('crtsh', 'example.com'))   # noqa: E731
+        self.assertEqual(outcome(), ('| a | b |', 'ok'))
+        self.server.answer = Result([])
+        self.assertEqual(outcome(), ('', 'empty'))
+        refusal = str(matterbot_core.QuotaExceeded('crtsh', 600, 60, 'per_hour', key='ai-analyst'))
+        self.server.answer = Result([refusal], is_error=True)
+        with self.assertLogs('MatterBot', level='WARNING'):
+            self.assertEqual(outcome(), (refusal, 'limited'))
+            self.server.answer = Result(['There is no `crtsh` tool available.'], is_error=True)
+            self.assertEqual(outcome()[1], 'error')
+        self.server.fail = RuntimeError('reset')
+        with self.assertLogs('MatterBot', level='ERROR'):
+            self.assertEqual(outcome()[1], 'error')
+
     def test_a_slow_server_is_given_up_on(self):
         tools = matterbot_mcpclient.McpTools(URL, KEY, timeout=0.05, connect=self.server.connect)
         self.server.delay = 5
         with self.assertLogs('MatterBot', level='WARNING') as logs:
             text = asyncio.run(tools.call('crtsh', 'example.com'))
+            self.assertEqual(asyncio.run(tools.call_outcome('crtsh', 'example.com'))[1], 'timeout')
         self.assertEqual(text, 'The crtsh lookup timed out.')
         self.assertIn('timed out after 0.05s', logs.output[0])
 
@@ -237,8 +253,8 @@ class BotWiringTests(unittest.TestCase):
         registry = _method('_ai_registry')
         self.assertIn('return self._ai_mcp.filter(registry)', registry)
         run = _method('_ai_run_tool')
-        self.assertLess(run.index('return await self._ai_mcp.call(module, params[0])'),
-                        run.index('self._runner.run_text('))
+        self.assertLess(run.index('return await self._ai_mcp.call_outcome(module, params[0])'),
+                        run.index('self._runner.run_outcome('))
 
     def test_the_analyst_itself_is_not_touched(self):
         # Its gates sit before run_tool is called; MCP mode replaces run_tool only.

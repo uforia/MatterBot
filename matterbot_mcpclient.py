@@ -107,21 +107,31 @@ class McpTools(object):
         The same contract as matterbot_core.CommandRunner.run_text(), whose
         place this takes: the reason for a failure goes to the log only.
         """
+        text, _status = await self.call_outcome(name, query)
+        return text
+
+    async def call_outcome(self, name, query):
+        """call(), with how it went: (text, status), as CommandRunner.run_outcome() says it.
+
+        The server does not say why it refused, so a refusal is 'limited'
+        when its sentence is about a limit and 'error' otherwise.
+        """
         try:
             async with asyncio.timeout(self.timeout):
                 async with self._connect(self.url, self._key, self.timeout) as session:
                     result = await session.call_tool(name, {'query': query})
         except asyncio.TimeoutError:
             log.warning(f"ai: MCP call {name} timed out after {self.timeout}s")
-            return f"The {name} lookup timed out."
+            return f"The {name} lookup timed out.", 'timeout'
         except Exception:
             log.exception(f"ai: MCP call {name} failed")
-            return f"The {name} lookup failed with an internal error."
+            return f"The {name} lookup failed with an internal error.", 'error'
         text = '\n'.join(part.text for part in (result.content or [])
                          if isinstance(getattr(part, 'text', None), str))
         if getattr(result, 'is_error', False):
             # A refusal by the server (a limit, a tool this key lost): its own
             # sentence says why. Logged here too, so the bot's log has it.
             log.warning(f"ai: MCP server refused {name}: {text[:200]!r}")
-            return text or f"The {name} lookup failed with an internal error."
-        return text
+            status = 'limited' if 'limit' in text.lower() or 'budget' in text.lower() else 'error'
+            return text or f"The {name} lookup failed with an internal error.", status
+        return text, 'ok' if text else 'empty'

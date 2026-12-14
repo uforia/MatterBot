@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import matterbot_core
+import matterbot_seen  # noqa: E402
 import matterbot_keys
 import matterbot_mcp
 from test_matterbot_core import CommandTree
@@ -233,6 +234,45 @@ class AdminCommandTests(StoreCase):
         with self.assertLogs('MatterBot', level='ERROR'):
             answer = self.run_command('list')
         self.assertEqual(answer, 'The key store could not be read or written. The log has the details.')
+
+
+class BotKeyTests(StoreCase):
+    """The key of MatterBot's own AI analyst: the server does not record its lookups (#435)."""
+
+    def run_command(self, line):
+        return matterbot_keys.admin_command(self.store, line.split(), actor='admin', known={'crtsh'})
+
+    def test_issued_with_bot_yes_and_shown_in_the_list(self):
+        answer = self.run_command('issue ai-analyst modules=crtsh bot=yes')
+        self.assertIn("It is the bot's key", answer)
+        self.assertIs(self.store.get('ai-analyst').bot, True)
+        self.assertIn('| ai-analyst (bot) | active |', self.run_command('list'))
+
+    def test_any_other_key_is_not_the_bots(self):
+        self.run_command('issue soc-agent modules=crtsh')
+        self.run_command('issue ci modules=crtsh bot=no')
+        self.assertIs(self.store.get('soc-agent').bot, False)
+        self.assertIs(self.store.get('ci').bot, False)
+        self.assertNotIn('(bot)', self.run_command('list'))
+
+    def test_only_yes_or_no(self):
+        self.assertEqual(self.run_command('issue ai-analyst modules=crtsh bot=maybe'), '`bot` is `yes` or `no`.')
+        self.assertIsNone(self.store.get('ai-analyst'))
+
+    def test_a_users_own_key_is_never_the_bots(self):
+        with self.assertRaises(matterbot_keys.KeyError_):
+            self.issue('user.alice', owner='uid-alice', bot=True)
+
+    def test_a_key_from_before_the_flag_is_not_the_bots(self):
+        db = sqlite3.connect(self.path)
+        db.execute('CREATE TABLE mcp_keys (name TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, modules TEXT NOT NULL, '
+                   'per_hour INTEGER NOT NULL, per_day INTEGER NOT NULL, created REAL NOT NULL, '
+                   'issued_by TEXT NOT NULL, expires REAL, revoked REAL, last_used REAL, owner TEXT, checked REAL)')
+        db.execute("INSERT INTO mcp_keys VALUES ('old', ?, '[\"crtsh\"]', 60, 500, 1.0, 'admin', NULL, NULL, NULL, "
+                   "NULL, NULL)", (matterbot_keys.digest('mbk_old'),))
+        db.commit()
+        db.close()
+        self.assertIs(self.store.authenticate('mbk_old').bot, False)
 
 
 class BudgetTests(StoreCase):
@@ -469,6 +509,55 @@ def _method(name):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
             return ast.get_source_segment(MATTERBOT.read_text(), node)
     raise AssertionError(name)
+
+
+class SeenTests(ServiceTests):
+    """The server records each lookup a key makes (#435)."""
+
+    def setUp(self):
+        super().setUp()
+        self.seen = matterbot_seen.Seen(self.path, clock=self.clock, require_marker=True)
+        matterbot_seen.Seen(self.path, clock=self.clock).mark()
+
+    def service(self, **config):
+        service = super().service(**config)
+        service.seen = self.seen
+        return service
+
+    def records(self, value):
+        return [(r['command'], r['origin'], r['key'], r['channel'], r['modules']) for r in self.seen.lookups(value)]
+
+    def test_one_record_per_call_with_its_modules(self):
+        service, key = self.service(), self.key(modules=['domains', 'silent'])
+        self.call(service, 'domains', 'Example[.]com', key)
+        self.call(service, 'ioc_lookup', 'example.com', key)
+        self.assertEqual(self.records('example.com'), [
+            ('ioc_lookup', 'mcp', 'alice', None, {'domains': 'ok', 'silent': 'empty'}),
+            ('domains', 'mcp', 'alice', None, {'domains': 'ok'}),
+        ])
+
+    def test_not_the_bots_key_nor_a_call_without_a_key(self):
+        service = self.service()
+        self.assertTrue(self.call(service, 'domains', 'example.com', self.key('ai-analyst', bot=True))[1])
+        self.assertTrue(asyncio.run(service.call('domains', {'query': 'example.com'}))[1])
+        self.assertEqual(self.records('example.com'), [])
+
+    def test_a_refused_call_is_no_lookup(self):
+        service = self.service()
+        with self.assertLogs('MatterBot', level='WARNING'):
+            self.call(service, 'addresses', '8.8.8.8', self.key())
+            self.call(service, 'domains', 'not an indicator', self.key('bob'))
+        self.assertEqual(self.records('8.8.8.8'), [])
+
+    def test_nothing_in_a_file_the_bot_never_marked(self):
+        db = sqlite3.connect(self.path)
+        db.execute('DELETE FROM seen_marker')
+        db.commit()
+        db.close()
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            self.call(self.service(), 'domains', 'example.com', self.key())
+        self.assertIn('has never marked this file', logs.output[-1])
+        self.assertEqual(self.records('example.com'), [])
 
 
 class BotWiringTests(unittest.TestCase):

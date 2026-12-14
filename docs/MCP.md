@@ -99,6 +99,7 @@ A key has:
 | Modules | The modules it may call: named one by one, or a group (`all`, `free`, `paid`). The holder sees no other tools. |
 | Budget | Calls per hour and per day, over all its modules together. |
 | Expiry | Optional, in days. |
+| Bot | `bot=yes` marks the key of MatterBot's own AI analyst. See below. |
 
 Bot admins (`Matterbot.botadmins`) manage keys in a direct message to the bot:
 
@@ -250,11 +251,18 @@ AI:
   mcp_key: "mbk_..."
 ```
 
-Issue the key like any other, for the modules the AI should have:
+Issue the key like any other, for the modules the AI should have, with
+`bot=yes`:
 
 ```
-@mcp issue ai-analyst modules=crtsh,abuseipdb,ipinfo per_hour=200 per_day=2000
+@mcp issue ai-analyst modules=crtsh,abuseipdb,ipinfo per_hour=200 per_day=2000 bot=yes
 ```
+
+With `Modules.seen` on, the server records the lookups made with each key
+([Who looked before](COMMANDS.md#who-looked-before-seen)). It does not record
+those of a `bot=yes` key: the bot records its analyst's lookups itself, with
+the person who asked and the channel, which the server never sees. Without
+`bot=yes` they are recorded twice, once under the key and once by the bot.
 
 What changes:
 

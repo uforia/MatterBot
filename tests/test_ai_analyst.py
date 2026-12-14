@@ -1155,7 +1155,7 @@ DEFAULT_CONFIG = {
 
 
 def _analyst(llm, thread=None, executor=None, poster=None, allowed=True, config=None,
-             registry=None):
+             registry=None, note_lookup=None):
     cfg = dict(DEFAULT_CONFIG)
     cfg.update(config or {})
     thread = thread or []
@@ -1172,6 +1172,7 @@ def _analyst(llm, thread=None, executor=None, poster=None, allowed=True, config=
         is_allowed=(lambda userid, module, chaninfo: allowed),
         llm=llm,
         bot_id=BOT,
+        note_lookup=note_lookup,
     )
 
 
@@ -1179,6 +1180,42 @@ async def _handle(analyst, message, post_id='p-now', rootid='root-1'):
     await analyst.handle(
         userid=HUMAN, username='alice', chanid='chan-1', channame='soc',
         chaninfo={'name': 'soc'}, rootid=rootid, post_id=post_id, message=message)
+
+
+class NoteLookupTests(unittest.IsolatedAsyncioTestCase):
+    """Every lookup that ran is told to MatterBot, for `@seen` (#435)."""
+
+    async def asked(self, output, *calls):
+        noted = []
+
+        async def note(ctx, module, value, kind, status):
+            noted.append((ctx['chanid'], ctx['post_id'], ctx['userid'], module, value, kind, status))
+        llm = FakeLLM([*calls, _answer('Done.')])
+        await _handle(_analyst(llm, executor=StubExecutor(output), note_lookup=note),
+                      '@ai what about evil.example.com and 9.9.9.9?')
+        return noted
+
+    async def test_each_lookup_with_its_post_and_outcome(self):
+        noted = await self.asked(('certificate table', 'cached'), _tool_call('crtsh', 'evil.example.com'))
+        self.assertEqual(noted, [('chan-1', 'p-now', HUMAN, 'crtsh', 'evil.example.com', 'domain', 'cached')])
+
+    async def test_text_alone_is_ok_or_empty(self):
+        self.assertEqual((await self.asked('a table', _tool_call('crtsh', 'evil.example.com')))[0][-1], 'ok')
+        self.assertEqual((await self.asked('', _tool_call('crtsh', 'evil.example.com')))[0][-1], 'empty')
+        self.assertEqual((await self.asked(RuntimeError('boom'), _tool_call('crtsh', 'evil.example.com')))[0][-1],
+                         'error')
+
+    async def test_a_refused_call_is_no_lookup(self):
+        self.assertEqual(await self.asked('x', _tool_call('crtsh', 'attacker-pivot.example.com')), [])
+
+    async def test_a_note_that_fails_does_not_stop_the_answer(self):
+        async def broken(*args):
+            raise RuntimeError('state file gone')
+        poster = StubPoster()
+        llm = FakeLLM([_tool_call('crtsh', 'evil.example.com'), _answer('Certificates found.')])
+        with self.assertLogs('MatterBot', 'ERROR'):
+            await _handle(_analyst(llm, poster=poster, note_lookup=broken), '@ai what about evil.example.com?')
+        self.assertIn('Certificates found.', poster.posts[-1]['text'])
 
 
 class AuthorizationGateTests(unittest.IsolatedAsyncioTestCase):

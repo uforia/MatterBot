@@ -233,4 +233,6 @@ class AiRegistryTests(unittest.TestCase):
 
     def test_the_ai_tool_runner_is_delegated_to_the_core(self):
         source = ast.get_source_segment(MATTERBOT.read_text(), _method("_ai_run_tool"))
-        self.assertIn("self._runner.run_text(", source)
+        # run_outcome(): run_text()'s promises (never raises, never leaks), with
+        # the status the lookup record needs (#435).
+        self.assertIn("self._runner.run_outcome(", source)

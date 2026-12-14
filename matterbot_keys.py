@@ -62,9 +62,11 @@ def allows(granted, module, paid=()):
 
 USAGE = (
     '**MCP keys**\n'
-    '- `issue <name> modules=<all|free|paid|a,b,...> [per_hour=N] [per_day=N] [expires=DAYS]`: '
+    '- `issue <name> modules=<all|free|paid|a,b,...> [per_hour=N] [per_day=N] [expires=DAYS] [bot=yes]`: '
     'create a key. It is shown once. `free` and `paid` follow `MCP.paid_modules` in the '
-    'configuration, and can be combined with names: `modules=free,shodan`.\n'
+    'configuration, and can be combined with names: `modules=free,shodan`. `bot=yes` is for the '
+    'key of MatterBot\'s own AI analyst (`AI.mcp_key`): the server does not record its lookups, '
+    'because MatterBot records them itself, with the user and the channel.\n'
     '- `list`: every key, with its modules, budget and state.\n'
     '- `revoke <name>`: stop a key working, at once.\n'
     '- `usage [name] [days=N]`: calls per key and module.'
@@ -77,7 +79,8 @@ class KeyError_(Exception):
 
 # owner: the Mattermost user id a self-service key belongs to, else None.
 # checked: when MatterBot last wrote that key's modules.
-_FIELDS = 'name modules per_hour per_day created issued_by expires revoked last_used owner checked'
+# bot: the key of MatterBot's own AI analyst; see matterbot_seen.
+_FIELDS = 'name modules per_hour per_day created issued_by expires revoked last_used owner checked bot'
 
 
 class Key(namedtuple('Key', _FIELDS)):
@@ -130,9 +133,10 @@ class KeyStore(object):
                        'key TEXT NOT NULL, module TEXT NOT NULL, day TEXT NOT NULL, '
                        'calls INTEGER NOT NULL DEFAULT 0, cached INTEGER NOT NULL DEFAULT 0, '
                        'refused INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, module, day))')
-            # Added with self-service keys; a file from before has neither.
+            # Added with self-service keys (owner, checked) and the lookup
+            # records (bot); a file from before has not got them.
             have = {row[1] for row in db.execute('PRAGMA table_info(mcp_keys)')}
-            for column, kind in (('owner', 'TEXT'), ('checked', 'REAL')):
+            for column, kind in (('owner', 'TEXT'), ('checked', 'REAL'), ('bot', 'INTEGER')):
                 if column not in have:
                     db.execute(f'ALTER TABLE mcp_keys ADD COLUMN {column} {kind}')
         except BaseException:
@@ -140,7 +144,8 @@ class KeyStore(object):
             raise
         return db
 
-    _COLUMNS = 'name, modules, per_hour, per_day, created, issued_by, expires, revoked, last_used, owner, checked'
+    _COLUMNS = ('name, modules, per_hour, per_day, created, issued_by, expires, revoked, last_used, owner, '
+                'checked, bot')
 
     @staticmethod
     def _key(row):
@@ -148,7 +153,7 @@ class KeyStore(object):
             modules = frozenset(json.loads(row[1]))
         except (ValueError, TypeError):
             modules = frozenset()   # a row that cannot be read grants nothing
-        return Key(row[0], modules, *row[2:])
+        return Key(row[0], modules, *row[2:-1], bool(row[-1]))
 
     # -- for the server --
 
@@ -205,11 +210,12 @@ class KeyStore(object):
 
     # -- for the admin --
 
-    def issue(self, name, modules, per_hour, per_day, expires_days=0, issued_by='', owner=None):
+    def issue(self, name, modules, per_hour, per_day, expires_days=0, issued_by='', owner=None, bot=False):
         """Create a key and return it. This is the only time it exists in full.
 
         With `owner`, a Mattermost user id, it is that user's self-service key
-        and replaces any they had: one person, one key.
+        and replaces any they had: one person, one key. `bot` marks the key of
+        MatterBot's own AI analyst, whose lookups the server does not record.
         """
         if not isinstance(name, str) or not NAME_RE.match(name):
             raise KeyError_('A key name is 1 to 80 characters: lower-case letters, digits, `.`, `_` and `-`.')
@@ -221,6 +227,8 @@ class KeyStore(object):
                             'or a group: `modules=all`, `modules=free`, `modules=paid`.')
         if owner and GROUPS.intersection(modules):
             raise KeyError_('A key someone requests themselves cannot hold a group of modules.')
+        if owner and bot:
+            raise KeyError_('A key someone requests themselves is not the bot\'s.')
         for label, value in (('per_hour', per_hour), ('per_day', per_day)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise KeyError_(f'`{label}` must be a whole number, 1 or more.')
@@ -240,17 +248,18 @@ class KeyStore(object):
                     db.execute('DELETE FROM mcp_keys WHERE owner = ?', (owner,))
                 db.execute('DELETE FROM mcp_keys WHERE name = ?', (name,))
                 db.execute('INSERT INTO mcp_keys (name, hash, modules, per_hour, per_day, created, issued_by, '
-                           'expires, owner, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                           'expires, owner, checked, bot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                            (name, digest(token), json.dumps(modules), per_hour, per_day, now, str(issued_by),
                             now + expires_days * 86400 if expires_days else None,
-                            owner or None, now if owner else None))
+                            owner or None, now if owner else None, 1 if bot else 0))
                 db.execute('COMMIT')
             except BaseException:
                 db.execute('ROLLBACK')
                 raise
         finally:
             db.close()
-        log.info(f"mcp: key {name} issued by {issued_by or '?'} for modules {', '.join(modules)}")
+        whose = " (the bot's)" if bot else ''
+        log.info(f"mcp: key {name}{whose} issued by {issued_by or '?'} for modules {', '.join(modules)}")
         return token
 
     def revoke(self, name, revoked_by=''):
@@ -382,9 +391,13 @@ def admin_command(store, words, actor='', known=None, defaults=None, paid=None):
 
 
 def _issue(store, plain, options, actor, known, settings, paid=()):
-    unknown = set(options) - {'modules', 'per_hour', 'per_day', 'expires'}
+    unknown = set(options) - {'modules', 'per_hour', 'per_day', 'expires', 'bot'}
     if len(plain) != 1 or unknown:
-        raise KeyError_('`issue <name> modules=<all|free|paid|a,b,...> [per_hour=N] [per_day=N] [expires=DAYS]`')
+        raise KeyError_('`issue <name> modules=<all|free|paid|a,b,...> [per_hour=N] [per_day=N] [expires=DAYS] '
+                        '[bot=yes]`')
+    bot = options.get('bot', 'no').lower()
+    if bot not in ('yes', 'no'):
+        raise KeyError_('`bot` is `yes` or `no`.')
     modules = [m.strip().lower() for m in options.get('modules', '').split(',') if m.strip()]
     if known is not None:
         strangers = sorted(set(modules) - set(known) - GROUPS)
@@ -395,12 +408,14 @@ def _issue(store, plain, options, actor, known, settings, paid=()):
     per_day = _number(options, 'per_day', settings['per_day'])
     expires = _number(options, 'expires', settings['expires_days'])
     name = plain[0].lower()
-    token = store.issue(name, modules, per_hour, per_day, expires, issued_by=actor)
+    token = store.issue(name, modules, per_hour, per_day, expires, issued_by=actor, bot=bot == 'yes')
+    note = ('\n\nIt is the bot\'s key: the server does not record the lookups made with it, because '
+            'MatterBot records them itself.' if bot == 'yes' else '')
     return (f'Key `{name}` is issued for `{"`, `".join(sorted(set(modules)))}`: {per_hour} calls an hour, '
             f'{per_day} a day, ' + (f'valid for {expires} days' if expires else 'no expiry') + '.\n\n'
             f'`{token}`\n\n'
             'This is the only time the key is shown. The client sends it as the header '
-            '`Authorization: Bearer <key>`.' + _group_note(modules, known, paid))
+            '`Authorization: Bearer <key>`.' + note + _group_note(modules, known, paid))
 
 
 def _group_note(modules, known, paid):
@@ -425,7 +440,7 @@ def _list(store):
     lines = ['| Key | State | Modules | Per hour | Per day | Issued | By | Expires | Last used |',
              '| :- | :- | :- | -: | -: | :- | :- | :- | :- |']
     for key in keys:
-        lines.append(f"| {key.name} | {key.state(now)} | {', '.join(sorted(key.modules))} | {key.per_hour} | "
+        lines.append(f"| {key.name}{' (bot)' if key.bot else ''} | {key.state(now)} | {', '.join(sorted(key.modules))} | {key.per_hour} | "
                      f"{key.per_day} | {_when(key.created)} | {key.issued_by or '-'} | {_when(key.expires)} | "
                      f"{_when(key.last_used)} |")
     return '\n'.join(lines)

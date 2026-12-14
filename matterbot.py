@@ -3,6 +3,7 @@
 import ast
 import asyncio
 import copy
+import functools
 import json
 import logging
 import pathlib
@@ -17,6 +18,7 @@ import feedstore
 import matterbot_admin
 import matterbot_core
 import matterbot_keys
+import matterbot_seen
 
 
 # Managing the MCP server's keys. Fixed, like the commands it sits next to.
@@ -43,6 +45,14 @@ class MattermostManager(object):
         )
         # The feed posts matterfeed keeps, for the feedsearch module.
         feedstore.configure(options.Modules)
+        # Which indicators people looked up, for `@seen` (matterbot_seen).
+        # Marked as the bot's, so that an MCP server sharing the file records
+        # its own lookups in it, and one that does not share it records none.
+        self._seen = matterbot_seen.Seen.from_config(options.Modules)
+        self._seen_permalink = matterbot_seen.permalink_base(options.Matterbot)
+        if self._seen and self._seen.mark():
+            log.info(f"Lookups are recorded in {self._seen.path} for {self._seen.days} days "
+                     f"({'with' if self._seen.names else 'without'} who looked)")
         # Maximum number of in-flight module dispatches per user. Prevents a
         # single user from saturating the bot (or the command thread-pool)
         # with parallel commands and starving other users. Further requests
@@ -153,6 +163,7 @@ class MattermostManager(object):
                 is_allowed=self.isallowed_module,
                 llm=llm,
                 bot_id=self.my_id,
+                note_lookup=self._ai_note if self._seen else None,
             )
             # Register the bind so handle_post's word scan matches it. Deliberately
             # NOT written to the bindmap: it belongs to no module.
@@ -820,6 +831,39 @@ class MattermostManager(object):
             text = await loop.run_in_executor(None, work)
         await self.send_message(chanid, text, rootid)
 
+    async def seen_message(self, userid, params, chaninfo, rootid):
+        """`@seen <indicator>`: who looked it up before, and where (matterbot_seen).
+
+        What may be shown is decided there; this only asks Mattermost what it
+        needs: in a direct message, whether the asker is a member of each
+        channel that has records.
+        """
+        chanid = chaninfo['id']
+        username = self.userid_to_username(userid)
+        base = self._seen_permalink
+
+        def work():
+            member_of = matterbot_seen.membership(
+                lambda channel: self.mmDriver.channels.get_channel_member(channel, userid), known={chanid})
+            return matterbot_seen.answer(
+                self._seen, params, chanid, chaninfo['type'] == 'D', member_of,
+                own_keys={matterbot_keys.SELF_PREFIX + str(username).lower()} if username else set(),
+                channel_name=self._seen_channel_name, user_name=self.userid_to_username,
+                permalink=(lambda post: base + post) if base else None)
+        result = await asyncio.get_running_loop().run_in_executor(None, work)
+        for message in result.get('messages', []):
+            card = message.get('card') if options.Matterbot.get('cards', True) else None
+            if card:
+                await self.send_message(chanid, card['text'], rootid, attachments=card['attachments'])
+            else:
+                await self.send_message(chanid, message.get('text') or '', rootid)
+
+    def _seen_channel_name(self, chanid):
+        chaninfo = self.chanid_to_chaninfo(chanid) or {}
+        if chaninfo.get('type') == 'D':
+            return 'direct message'
+        return chaninfo.get('display_name') or chaninfo.get('name')
+
     def _mcp_help(self, userid, chaninfo):
         """The help for `@mcp` as this user can use it here, or '' if they cannot."""
         return matterbot_keys.help_text(
@@ -841,6 +885,8 @@ class MattermostManager(object):
             if self._mcp_help(userid, chaninfo):
                 # Not a module either. Listed only where and for whom it works.
                 commands.add('`' + MCP_COMMANDS[1] + '`')
+            if self._seen:
+                commands.add('`' + matterbot_seen.COMMANDS[1] + '`')
             text =  "I know about: `"+'`, `'.join(sorted(options.Matterbot['helpcmds']))+"`, " + ', '.join(sorted(commands)) + " here.\n"
             text += "Every command has its own specific help. For example: `!help @dice` will show you how to use the `@dice` command.\n"
             text += "*Remember: not every command works in every channel: this depends on a module's configuration*"
@@ -854,6 +900,8 @@ class MattermostManager(object):
                 text = self._mcp_help(userid, chaninfo)
                 if text:
                     await self.send_message(chanid, text, rootid)
+            if self._seen and set(params) & set(matterbot_seen.COMMANDS):
+                await self.send_message(chanid, matterbot_seen.USAGE, rootid)
             # User is asking for specific module help
             for module in self.commands:
                 if self.isallowed_module(userid, module, chaninfo):
@@ -1002,10 +1050,17 @@ class MattermostManager(object):
         matterbot_mcpclient.McpTools.call() keeps the same promises.
         """
         if self._ai_mcp:
-            return await self._ai_mcp.call(module, params[0])
-        return await self._runner.run_text(
+            return await self._ai_mcp.call_outcome(module, params[0])
+        # (text, status): the status is for the lookup record (_ai_note).
+        return await self._runner.run_outcome(
             module, self.commands[module]['process'],
             command, channame, username, params, conn=self.mmDriver)
+
+    async def _ai_note(self, ctx, module, value, kind, status):
+        """One lookup of the analyst, added to the record of the post it answers (matterbot_seen)."""
+        await asyncio.get_running_loop().run_in_executor(None, functools.partial(
+            self._seen.note, value, kind, self.ai.bind, module, status, ctx['chanid'], ctx['post_id'],
+            ctx['userid']))
 
     async def _ai_get_thread(self, rootid, exclude_post_id=None):
         """The thread, oldest-first, minus the post being answered."""
@@ -1019,6 +1074,7 @@ class MattermostManager(object):
         await self.send_message(chanid, text, rootid, None, props)
 
     async def call_module(self, module, command, channame, rootid, username, params, files, conn):
+        """Run a module and post what it says. Returns how it went, as run_outcome() says it."""
         try:
             chanid = self.channame_to_chanid(channame)
             result = await self.run_module(module, command, channame, username, params, files, conn)
@@ -1050,14 +1106,17 @@ class MattermostManager(object):
                                                 attachments=card['attachments'])
                     else:
                         await self.send_message(chanid, text, rootid, uploads or None)
+            return 'ok' if matterbot_core.result_text(result) else 'empty'
         except matterbot_core.QuotaExceeded as refused:
             # Not an error: the module was deliberately not called.
             log.warning(f"call_module: module={module} not run for user={username}: {refused}")
             await self.send_message(chanid, str(refused), rootid)
+            return 'limited'
         except Exception as e:
             log.exception(f"call_module: error dispatching module={module}")
             text = "An error occurred during the %s module call: `%s`" % (str(module), str(e))
             await self.send_message(chanid, text, rootid)
+            return 'error'
 
     async def acknowledge(self, post):
         """React to the message that asked, so its writer sees the bot is working on it."""
@@ -1133,7 +1192,8 @@ class MattermostManager(object):
                         or (word in options.Matterbot['helpcmds']) \
                         or ((word in options.Matterbot['mapcmds']) and (message[idx-1] not in options.Matterbot['helpcmds'] )) \
                         or ((word in options.Matterbot['feedcmds']) and (message[idx-1] not in options.Matterbot['helpcmds'] )) \
-                        or (idx == 0 and word.lower() in MCP_COMMANDS)  ):
+                        or (idx == 0 and word.lower() in MCP_COMMANDS)
+                        or (idx == 0 and word.lower() in matterbot_seen.COMMANDS)  ):
                         messages.append({'command':word.lower(),'parameters':[]})
                         addparams = True
                     elif addparams:
@@ -1154,6 +1214,9 @@ class MattermostManager(object):
                 elif command in MCP_COMMANDS:
                     await self.log_message(userid, command, params, chaninfo, rootid)
                     await self.mcp_message(userid, params, chaninfo, rootid)
+                elif command in matterbot_seen.COMMANDS:
+                    await self.log_message(userid, command, params, chaninfo, rootid)
+                    await self.seen_message(userid, params, chaninfo, rootid)
                 elif self.ai and command == self.ai.bind:
                     await self.log_message(userid, command, params, chaninfo, rootid)
                     # The AI reads the thread itself; params are not enough (it needs
@@ -1190,8 +1253,9 @@ class MattermostManager(object):
                         # commands, or not-yet-annotated), so this only ever narrows
                         # an @ioc-style fanout, never a plain command.
                         from commands import cmdutils
+                        value = indicator_type = None
                         if params:
-                            _, indicator_type = cmdutils.classify(params[0])
+                            value, indicator_type = cmdutils.classify(params[0])
                             modules_to_run = [m for m in bound
                                               if cmdutils.accepts(self.commands[m], indicator_type)]
                             if bound and not modules_to_run:
@@ -1220,8 +1284,8 @@ class MattermostManager(object):
                                 try:
                                     async with asyncio.timeout(self._runner.timeout):
                                         # A module that declares its types gets the value classify() cleaned.
-                                        await self.call_module(module, command, channame, rootid, username,
-                                                               cmdutils.params_for(self.commands[module], params), files, self.mmDriver)
+                                        return await self.call_module(module, command, channame, rootid, username,
+                                                                      cmdutils.params_for(self.commands[module], params), files, self.mmDriver)
                                 except asyncio.TimeoutError:
                                     self._runner.recycle()
                                     log.warning(
@@ -1230,6 +1294,7 @@ class MattermostManager(object):
                                     )
                                     text = f"Error: the command to the {module} module timed out while processing/waiting for a response."
                                     await self.send_message(chanid, text, rootid)
+                                    return 'timeout'
 
                             # Per-user fairness gate is acquired ONCE per command
                             # invocation, not per subscribed module — otherwise an
@@ -1237,7 +1302,13 @@ class MattermostManager(object):
                             # user_concurrency=2 and lose most of the gather win.
                             await self.acknowledge(post)
                             async with self._semaphore_for(userid):
-                                await asyncio.gather(*(_run_module(m) for m in modules_to_run))
+                                outcomes = await asyncio.gather(*(_run_module(m) for m in modules_to_run))
+                            if self._seen and indicator_type:
+                                # One record for the whole command, whatever came back.
+                                await asyncio.get_running_loop().run_in_executor(None, functools.partial(
+                                    self._seen.record, value, indicator_type, command, 'command',
+                                    dict(zip(modules_to_run, outcomes)), channel=chanid, post=post['id'],
+                                    user=userid))
 
 if __name__ == '__main__' :
     '''
