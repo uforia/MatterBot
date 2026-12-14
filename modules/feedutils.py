@@ -383,6 +383,7 @@ class IdentifiedPost(str):
     identity = None
     group = None
     line = None
+    heading = None
 
 
 def identified(content, identity):
@@ -391,11 +392,13 @@ def identified(content, identity):
     return post
 
 
-def grouped(content, group, line, identity=None):
+def grouped(content, group, line, identity=None, heading=None):
     """A post that goes out with the other new posts of its source that share `group`.
 
     `group` is what the entries have in common (a CVE); `line` is this entry's
-    line in the group post, under a heading that names the group. The main loop
+    line in the group post, under a heading that names the group: `heading`
+    when the module gives one (what the entries share, said once), otherwise
+    the group itself. The main loop
     groups only the posts that are new, after the post history: each entry is
     still recorded by its own text, and one that is the only new entry of its
     group in a cycle is posted as `content`, as it always was.
@@ -403,6 +406,7 @@ def grouped(content, group, line, identity=None):
     post = identified(content, identity)
     post.group = str(group) if group else None
     post.line = str(line) if line else None
+    post.heading = str(heading) if heading else None
     return post
 
 

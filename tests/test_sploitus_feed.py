@@ -28,11 +28,14 @@ class _Entry(dict):
     __getattr__ = dict.__getitem__
 
 
-def _load(entries=ENTRIES, threshold=7.0, page_scores=None, pages=None, cache=None):
-    """The module with its feed, its threshold and its page reads faked. Returns (module, pages read).
+def _load(entries=ENTRIES, threshold=7.0, page_scores=None, pages=None, cache=None, kev=None, epss=None, kev_cache=None):
+    """The module with its feed, its threshold, its page reads and KEV and EPSS faked. Returns (module, pages read).
 
     `pages` maps a link to the HTML its page serves, or to an exception it
-    raises; a link not in it serves a page that names no repository.
+    raises; a link not in it serves a page that names no repository. `kev` is
+    {CVE: (date added, ransomware)} for the KEV catalog, 304 for "not changed",
+    or an exception; `epss` is {CVE: score} or an exception. The calls to
+    CISA and FIRST are in `module.asked`.
     """
     fake = {
         'bs4': types.SimpleNamespace(BeautifulSoup=None),
@@ -73,6 +76,28 @@ def _load(entries=ENTRIES, threshold=7.0, page_scores=None, pages=None, cache=No
 
     module.page_text = page_text
     module.REPO_CACHE = cache or _cache_path()
+    module.KEV_CACHE = kev_cache or str(Path(_cache_path()).with_name('sploitus.kev.json'))
+    module.asked = []
+
+    def kev_fetch(etag=None, modified=None):
+        module.asked.append(('kev', etag, modified))
+        if isinstance(kev, Exception):
+            raise kev
+        if kev == 304:
+            return None, etag, modified
+        listed = dict(kev or {}) or {'CVE-1999-0001': ('2021-11-03', False)}
+        return ({'vulnerabilities': [{'cveID': cve, 'dateAdded': added, 'knownRansomwareCampaignUse': 'Known' if ransomware else 'Unknown'}
+                                     for cve, (added, ransomware) in listed.items()]},
+                '"kev-1"', 'Fri, 11 Dec 2026 20:18:40 GMT')
+
+    def epss_fetch(cves):
+        module.asked.append(('epss', tuple(cves)))
+        if isinstance(epss, Exception):
+            raise epss
+        return {'status': 'OK', 'data': [{'cve': cve, 'epss': str(score)} for cve, score in (epss or {}).items() if cve in cves]}
+
+    module.kev_fetch = kev_fetch
+    module.epss_fetch = epss_fetch
     return module, read
 
 
@@ -97,13 +122,13 @@ def page_with(repository, quoted=False):
     return f'<html><head><title>x</title><script type={kind}>{json.dumps(graph)}</script></head><body></body></html>'
 
 
-def _posts(module, filter_on=True, entries=10, repos=True):
-    return [content for _, content in _result(module, filter_on, entries, repos).items]
+def _posts(module, filter_on=True, entries=10, repos=True, kev=True, epss=True):
+    return [content for _, content in _result(module, filter_on, entries, repos, kev, epss).items]
 
 
-def _result(module, filter_on=True, entries=10, repos=True):
+def _result(module, filter_on=True, entries=10, repos=True, kev=True, epss=True):
     settings = {'NAME': 'Sploitus Exploits', 'URL': 'https://sploitus.com/rss', 'CHANNELS': ('newsfeed',),
-                'ENTRIES': entries, 'FILTER': filter_on, 'REPOS': repos}
+                'ENTRIES': entries, 'FILTER': filter_on, 'REPOS': repos, 'KEV': kev, 'EPSS': epss}
     return module.query(settings)
 
 
@@ -204,14 +229,16 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(post, f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`, '
                                'repo `tylorie1337/IISKing_CVE-2026-142748`')
         self.assertEqual(post.group, 'CVE-2026-142748')
-        self.assertEqual(post.line, f'[tylorie1337/IISKing_CVE-2026-142748]({link}) - CVSS `9.8`')
+        self.assertEqual(post.line, f'[tylorie1337/IISKing_CVE-2026-142748]({link})')
+        self.assertEqual(post.heading, '`CVE-2026-142748` - CVSS `9.8`')
 
     def test_the_cve_in_the_title_is_the_group(self):
         link = sploitus('B')
         module, _ = _load(entries=[('Exploit for CVE-2026-145705', 'Proof-of-concept exploit for CVE-2026-145705. CVSS 7.5.', link)])
         [post] = _posts(module)
         self.assertEqual(post.group, 'CVE-2026-145705')
-        self.assertEqual(post.line, f'[Exploit for CVE-2026-145705]({link}) - CVSS `7.5`')
+        self.assertEqual(post.line, f'[Exploit for CVE-2026-145705]({link})')
+        self.assertEqual(post.heading, '`CVE-2026-145705` - CVSS `7.5`')
 
     def test_an_entry_without_a_cve_is_an_ordinary_post(self):
         module, _ = _load(entries=[('waf-sqli-lab exploit', 'Proof-of-concept exploit.', sploitus('C'))])
@@ -268,20 +295,152 @@ class RepositoryCacheTests(unittest.TestCase):
         Path(cache).write_text('[1, 2]')
         self.assertEqual(module.load_repos(cache), {})
 
-    def test_without_repos_no_page_is_read_and_nothing_is_kept(self):
-        link, cache = sploitus('A'), _cache_path()
-        module, read = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache)
+    def test_without_repos_no_page_is_read(self):
+        link = sploitus('A')
+        module, read = _load(entries=[(MS, MS_DESCRIPTION, link)])
         [post] = _posts(module, repos=False)
         self.assertEqual(read, [])
+        self.assertEqual(post.line, f'[{MS}]({link})')
+
+    def test_with_nothing_to_look_up_nothing_is_kept(self):
+        link, cache = sploitus('A'), _cache_path()
+        module, read = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache)
+        [post] = _posts(module, repos=False, kev=False, epss=False)
+        self.assertEqual((read, module.asked), ([], []))
         self.assertFalse(Path(cache).exists())
-        self.assertEqual(post.line, f'[{MS}]({link}) - CVSS `9.8`')
+        self.assertEqual(post, f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`')
 
     def test_a_cache_that_cannot_be_written_is_reported(self):
         link = sploitus('A')
         module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], cache='/nonexistent-dir/sploitus.repos.json')
         result = _result(module)
         self.assertEqual(len(result.items), 1)
-        self.assertIn('repositories not kept', result.errors[0][1])
+        self.assertIn('what was found is not kept', result.errors[0][1])
+
+
+
+KEV_MS = {'CVE-2026-142748': ('2026-12-09', True)}
+SHOWN = 'KEV `2026-12-09` (ransomware), EPSS `99.99%`'
+
+
+class ExploitationTests(unittest.TestCase):
+    """KEV and EPSS: whether a CVE is exploited, and how likely, shown next to its exploits."""
+
+    def test_a_post_and_its_heading_say_whether_the_cve_is_exploited(self):
+        link = sploitus('A')
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], kev=KEV_MS, epss={'CVE-2026-142748': 0.9999},
+                          pages={link: page_with('https://github.com/owner/one')})
+        [post] = _posts(module)
+        self.assertEqual(post, f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`, {SHOWN}, repo `owner/one`')
+        self.assertEqual(post.heading, f'`CVE-2026-142748` - CVSS `9.8`, {SHOWN}')
+        self.assertEqual(post.line, f'[owner/one]({link})')
+
+    def test_a_cve_that_is_not_in_kev_and_not_scored_shows_neither(self):
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('A'))])
+        [post] = _posts(module)
+        self.assertEqual(post.heading, '`CVE-2026-142748` - CVSS `9.8`')
+        self.assertNotIn('KEV', post)
+        self.assertNotIn('EPSS', post)
+
+    def test_kev_without_ransomware_and_a_small_score(self):
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('A'))], kev={'CVE-2026-142748': ('2026-01-02', False)},
+                          epss={'CVE-2026-142748': 0.0306})
+        [post] = _posts(module)
+        self.assertTrue(post.endswith(' - `CVE-2026-142748`, CVSS `9.8`, KEV `2026-01-02`, EPSS `3.06%`'))
+
+    def test_a_score_is_rounded_down(self):
+        module, _ = _load()
+        self.assertEqual([module.epss_percent(value) for value in (0.99999, 1.0, 0.0306, 0.00043, 0.0)],
+                         ['99.99%', '100.00%', '3.06%', '0.04%', '0.00%'])
+
+    def test_one_question_to_each_for_the_new_entries_of_a_cycle(self):
+        entries = [(MS, MS_DESCRIPTION, sploitus('A')), (MS, MS_DESCRIPTION, sploitus('B')),
+                   ('Exploit for CVE-2026-145705', 'Proof-of-concept exploit for CVE-2026-145705. CVSS 7.5.', sploitus('C')),
+                   ('waf-sqli-lab exploit', 'Proof-of-concept exploit.', sploitus('D'))]
+        module, _ = _load(entries=entries)
+        _posts(module)
+        self.assertEqual(module.asked, [('kev', None, None), ('epss', ('CVE-2026-142748', 'CVE-2026-145705'))])
+
+    def test_what_was_shown_first_is_kept_while_kev_and_epss_move_on(self):
+        link, cache, kev_cache = sploitus('A'), _cache_path(), str(Path(_cache_path()).with_name('sploitus.kev.json'))
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache, kev_cache=kev_cache, epss={'CVE-2026-142748': 0.74})
+        first = _posts(module)
+        # Next cycle: the CVE is in KEV now and its score went up. The entry was posted
+        # with what was known then; anything else would make it a new post.
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache, kev_cache=kev_cache, kev=KEV_MS,
+                          epss={'CVE-2026-142748': 0.9999})
+        self.assertEqual(_posts(module), first)
+        self.assertEqual(module.asked, [])
+        self.assertIn('EPSS `74.00%`', first[0])
+
+    def test_an_entry_kept_before_kev_and_epss_keeps_its_text(self):
+        link, cache = sploitus('A'), _cache_path()
+        Path(cache).write_text(json.dumps({link: {'repo': 'owner/one', 'seen': 1}}))
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache, kev=KEV_MS, epss={'CVE-2026-142748': 0.9999})
+        self.assertEqual(_posts(module), [f'Sploitus Exploits: [{MS}]({link}) - `CVE-2026-142748`, CVSS `9.8`, repo `owner/one`'])
+        self.assertEqual(module.asked, [])
+
+    def test_cisa_is_asked_at_most_hourly_and_only_if_changed(self):
+        kev_cache = str(Path(_cache_path()).with_name('sploitus.kev.json'))
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('A'))], kev_cache=kev_cache, kev=KEV_MS)
+        _posts(module)
+        # Within the hour: the kept catalog, CISA is not asked.
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('B'))], kev_cache=kev_cache, kev={})
+        [post] = _posts(module)
+        self.assertIn('KEV `2026-12-09`', post)
+        self.assertEqual([call[0] for call in module.asked], ['epss'])
+        # An hour on: asked "if changed since", and "not changed" keeps the catalog.
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('C'))], kev_cache=kev_cache, kev=304)
+        module.time = types.SimpleNamespace(time=lambda: __import__('time').time() + module.KEV_CHECK + 1)
+        [post] = _posts(module)
+        self.assertIn('KEV `2026-12-09`', post)
+        self.assertEqual(module.asked[0], ('kev', '"kev-1"', 'Fri, 11 Dec 2026 20:18:40 GMT'))
+
+    def test_cisa_unreadable_uses_the_catalog_from_before_or_shows_no_kev(self):
+        kev_cache = str(Path(_cache_path()).with_name('sploitus.kev.json'))
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('A'))], kev=OSError('refused'), kev_cache=kev_cache)
+        result = _result(module)
+        self.assertEqual(len(result.items), 1)
+        self.assertNotIn('KEV', result.items[0][1])
+        self.assertIn('KEV not read: OSError: refused', result.errors[0][1])
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('B'))], kev=KEV_MS, kev_cache=kev_cache)
+        _posts(module)
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('C'))], kev=OSError('refused'), kev_cache=kev_cache)
+        module.time = types.SimpleNamespace(time=lambda: __import__('time').time() + module.KEV_CHECK + 1)
+        result = _result(module)
+        self.assertIn('KEV `2026-12-09`', result.items[0][1])
+        self.assertIn('the copy from before is used', result.errors[0][1])
+
+    def test_epss_unreadable_is_reported_and_not_asked_again_for_that_entry(self):
+        link, cache = sploitus('A'), _cache_path()
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache, epss=OSError('timed out'))
+        result = _result(module)
+        self.assertNotIn('EPSS', result.items[0][1])
+        self.assertIn('EPSS not read', result.errors[0][1])
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, link)], cache=cache, epss={'CVE-2026-142748': 0.9})
+        self.assertNotIn('EPSS', _posts(module)[0])
+        self.assertEqual(module.asked, [])
+
+    def test_switched_off_they_are_not_asked(self):
+        module, _ = _load(entries=[(MS, MS_DESCRIPTION, sploitus('A'))], kev=KEV_MS, epss={'CVE-2026-142748': 0.9})
+        [post] = _posts(module, kev=False, epss=False)
+        self.assertEqual(module.asked, [])
+        self.assertNotIn('KEV', post)
+
+    def test_only_well_formed_values_are_shown(self):
+        module, _ = _load()
+        self.assertEqual(module.kev_index({'vulnerabilities': [
+            {'cveID': 'cve-2026-1111', 'dateAdded': '2026-12-09', 'knownRansomwareCampaignUse': 'Known'},
+            {'cveID': 'CVE-2026-2222', 'dateAdded': '9 Dec 2026'},
+            {'cveID': '`@channel`', 'dateAdded': '2026-12-09'}, 'junk']}), {'CVE-2026-1111': ['2026-12-09', True]})
+        for catalog in ({}, {'vulnerabilities': []}, [1], None):
+            with self.assertRaises(ValueError):
+                module.kev_index(catalog)
+        module.epss_fetch = lambda cves: {'data': [{'cve': 'CVE-2026-1111', 'epss': '1.5'}, {'cve': 'CVE-2026-2222', 'epss': 'nan'},
+                                                   {'cve': 'CVE-2026-3333', 'epss': 'x'}, {'cve': '@all', 'epss': '0.5'},
+                                                   {'cve': 'CVE-2026-4444', 'epss': '0.25'}, 'junk']}
+        self.assertEqual(module.epss_scores(['CVE-2026-1111'], []), {'CVE-2026-4444': 0.25})
+        self.assertEqual(module._shown({'repo': '', 'kev': ['soon', True], 'epss': True}), (None, None, None))
 
 
 if __name__ == '__main__':

@@ -256,11 +256,15 @@ GitHub repository of each, so that five proofs of concept for one CVE are one
 post and can be told apart:
 
 ```
-**Sploitus Exploits**: 3 new for `CVE-2026-142748`
-- [Nancy521926/IISHotFixer](https://sploitus.com/exploit?id=...) - CVSS `9.8`
-- [lidrissiwalid/NemesIIS-CVE-2026-142748](https://sploitus.com/exploit?id=...) - CVSS `9.8`
-- [nemo1991/CVE-2026-142748](https://sploitus.com/exploit?id=...) - CVSS `9.8`
+**Sploitus Exploits**: 3 new for `CVE-2026-142748` - CVSS `9.8`, KEV `2026-12-09` (ransomware), EPSS `99.99%`
+- [Nancy521926/IISHotFixer](https://sploitus.com/exploit?id=...)
+- [lidrissiwalid/NemesIIS-CVE-2026-142748](https://sploitus.com/exploit?id=...)
+- [nemo1991/CVE-2026-142748](https://sploitus.com/exploit?id=...)
 ```
+
+What the entries of a group share (for Sploitus: the CVE's score, whether it
+is in CISA's Known Exploited Vulnerabilities catalog and its EPSS score) is said
+once, in the heading the module gives with `feedutils.grouped(..., heading=...)`.
 
 - Only new entries are grouped, after the post history, and each is recorded
   on its own: an exploit for that CVE in a later cycle is a post of its own,
@@ -272,6 +276,16 @@ post and can be told apart:
   without a repository, so that its text, by which the post history knows it,
   does not change. `REPOS = False` in the module's settings stops the page
   reads; the grouping stays.
+- KEV and EPSS are shown, not filtered on: the CVSS filter decides what is
+  posted, as before. They too are looked up once, when an entry is first seen,
+  and kept with it: a post shows what was known when it was posted, and an
+  EPSS score that moves or a CVE that CISA adds later does not post it again.
+  For the new entries of a cycle that is one question to FIRST's EPSS API,
+  and CISA's catalog is kept in `modules/sploitus/sploitus.kev.json` and asked
+  for at most once an hour, "only if changed". When CISA cannot be read the
+  catalog from before is used; what cannot be looked up is reported
+  (`Partial  : sploitus ...`) and left out of the post. `KEV = False` and
+  `EPSS = False` switch them off.
 
 ## A feed module's settings
 

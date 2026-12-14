@@ -21,6 +21,7 @@ except ImportError:  # run directly (`python feed.py`): modules/ is not on the p
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import feedutils
 import json
+import math
 import os
 import re
 import requests
@@ -40,9 +41,18 @@ _PAGES = 'https://sploitus.com/'
 # {"@graph": [{"@type": "TechArticle", "hasPart": {"codeRepository": "https://github.com/<owner>/<name>"}}]}
 _LD_RE = re.compile(r'<script[^>]*\btype=["\']?application/ld\+json["\']?[^>]*>(.*?)</script>', re.S | re.I)
 _REPO_RE = re.compile(r'https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/?')
+# What was found for each entry when it was first seen: its repository, and its
+# CVE's KEV listing and EPSS score. (The name is from when it held repositories only.)
 REPO_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sploitus.repos.json')
 # As long as the post history remembers an entry (feedhistory.RETENTION_DAYS).
 REPO_DAYS = 90
+_AGENT = {'User-Agent': 'MatterBot RSS Automation 1.0'}
+KEV_URL = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json'
+KEV_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sploitus.kev.json')
+# CISA's catalog (some 2 MB) is asked for at most this often, and then only "if changed since".
+KEV_CHECK = 3600
+EPSS_URL = 'https://api.first.org/data/v1/epss'
+_DATE_RE = re.compile(r'\d{4}-\d{2}-\d{2}')
 
 
 def entry_title(title):
@@ -82,23 +92,37 @@ def _label(title):
     return entry_title(title).replace('[', '(').replace(']', ')')
 
 
-def _extras(cves, score, repo=None):
+def _extras(cves, score, repo=None, kev=None, epss=None):
     extra = [f'`{cve}`' for cve in cves]
     if score:
         extra.append(f'CVSS `{score}`')
+    if kev:
+        extra.append(f'KEV `{kev[0]}`' + (' (ransomware)' if kev[1] else ''))
+    if epss is not None:
+        extra.append(f'EPSS `{epss_percent(epss)}`')
     if repo:
         extra.append(f'repo `{repo}`')
     return ' - ' + ', '.join(extra) if extra else ''
 
 
-def entry_post(name, title, link, cves, score, repo=None):
+def epss_percent(epss):
+    """An EPSS probability as a percentage, rounded down: 0.99999 is not "100.00%"."""
+    return f'{math.floor(round(epss * 10000, 6)) / 100:.2f}%'
+
+
+def entry_post(name, title, link, cves, score, repo=None, kev=None, epss=None):
     """One post: the title as a link, then what the title does not say."""
-    return f'{name}: [{_label(title)}]({link})' + _extras(cves, score, repo)
+    return f'{name}: [{_label(title)}]({link})' + _extras(cves, score, repo, kev, epss)
 
 
-def entry_line(title, link, cves, score, repo, cve):
+def entry_heading(cve, score, kev=None, epss=None):
+    """What the exploits for one CVE share, said once at the top of their post."""
+    return f'`{cve}`' + _extras([], score, kev=kev, epss=epss)
+
+
+def entry_line(title, link, cves, repo, cve):
     """The entry's line in the post of its CVE: the repository (or the title) as the link, then what the heading does not say."""
-    return f'[{repo or _label(title)}]({link})' + _extras([other for other in cves if other != cve], score)
+    return f'[{repo or _label(title)}]({link})' + _extras([other for other in cves if other != cve], None)
 
 
 def page_repo(html):
@@ -143,31 +167,136 @@ def page_text(link):
         return response.text
 
 
-def entry_repo(repos, link, now):
-    """(the entry's repository or None, what went wrong or None). An entry's page is read once, ever.
+def page_repository(link):
+    """(the repository the entry's page names, '' for none; what went wrong, or None)."""
+    if not link.startswith(_PAGES):
+        return '', None
+    try:
+        found = page_repo(page_text(link))
+    except requests.exceptions.RequestException as e:
+        return '', f'repository not read: {type(e).__name__}: {e}'
+    if found is None:
+        return '', 'repository not read: the page has no JSON-LD'
+    return found, None
 
-    The post history knows a post by its text, so an entry's text may not
-    change from one cycle to the next: what the first look found, nothing
-    included, is kept in `repos` and used from then on. A page that could not
-    be read is therefore not read again, and its entry goes without a repository.
+
+def kev_index(catalog):
+    """{CVE: [date added, known ransomware use]} from CISA's KEV catalog. Raises ValueError for anything else."""
+    listed = catalog.get('vulnerabilities') if isinstance(catalog, dict) else None
+    if not isinstance(listed, list):
+        raise ValueError('not a KEV catalog')
+    index = {}
+    for item in listed:
+        if not isinstance(item, dict):
+            continue
+        cve, added = str(item.get('cveID', '')).upper(), str(item.get('dateAdded', ''))
+        if _CVE_RE.fullmatch(cve) and _DATE_RE.fullmatch(added):
+            index[cve] = [added, item.get('knownRansomwareCampaignUse') == 'Known']
+    if not index:
+        raise ValueError('the KEV catalog lists no vulnerabilities')
+    return index
+
+
+def kev_fetch(etag=None, modified=None):
+    """(CISA's KEV catalog, or None when it has not changed since `etag`/`modified`; its ETag; its Last-Modified)."""
+    headers = dict(_AGENT)
+    if etag:
+        headers['If-None-Match'] = etag
+    if modified:
+        headers['If-Modified-Since'] = modified
+    with requests.Session() as session:
+        response = session.get(KEV_URL, headers=headers, timeout=(10, 60))
+        if response.status_code == 304:
+            return None, etag, modified
+        response.raise_for_status()
+        return response.json(), response.headers.get('ETag'), response.headers.get('Last-Modified')
+
+
+def known_exploited(now, errors):
+    """{CVE: [date added, known ransomware use]} of CISA's KEV catalog, or None when there is none to go by.
+
+    The catalog is kept in KEV_CACHE and asked for again at most every
+    KEV_CHECK seconds, "only if changed". When CISA cannot be read, the copy
+    from before is used.
     """
-    known = repos.get(link)
-    error = None
-    if not isinstance(known, dict) or not isinstance(known.get('repo'), str):
-        repo = ''
-        if link.startswith(_PAGES):
-            try:
-                found = page_repo(page_text(link))
-                if found is None:
-                    error = 'repository not read: the page has no JSON-LD'
-                else:
-                    repo = found
-            except requests.exceptions.RequestException as e:
-                error = f'repository not read: {type(e).__name__}: {e}'
-        known = {'repo': repo}
-        repos[link] = known
-    known['seen'] = now
-    return known['repo'] or None, error
+    kept = load_repos(KEV_CACHE)
+    cves = kept.get('cves') if isinstance(kept.get('cves'), dict) else None
+    checked = kept.get('checked') if isinstance(kept.get('checked'), (int, float)) else 0
+    if cves is not None and 0 <= now - checked < KEV_CHECK:
+        return cves
+    etag, modified = (kept.get('etag'), kept.get('modified')) if cves is not None else (None, None)
+    try:
+        catalog, etag, modified = kev_fetch(etag if isinstance(etag, str) else None,
+                                            modified if isinstance(modified, str) else None)
+        if catalog is not None or cves is None:
+            cves = kev_index(catalog)
+    except (requests.exceptions.RequestException, ValueError) as e:
+        kept_note = ', the copy from before is used' if cves is not None else ''
+        errors.append((KEV_URL, f'KEV not read{kept_note}: {type(e).__name__}: {e}'))
+        return cves
+    try:
+        _write(KEV_CACHE, {'checked': now, 'etag': etag, 'modified': modified, 'cves': cves})
+    except OSError as e:
+        errors.append((KEV_CACHE, f'KEV catalog not kept, CISA is asked again next time: {e}'))
+    return cves
+
+
+def epss_fetch(cves):
+    with requests.Session() as session:
+        response = session.get(EPSS_URL, params={'cve': ','.join(cves)}, headers=_AGENT, timeout=(10, 30))
+        response.raise_for_status()
+        return response.json()
+
+
+def epss_scores(cves, errors):
+    """{CVE: EPSS probability} from FIRST for `cves`. A CVE EPSS has not scored is left out."""
+    try:
+        answer = epss_fetch(cves)
+    except (requests.exceptions.RequestException, ValueError) as e:
+        errors.append((EPSS_URL, f'EPSS not read: {type(e).__name__}: {e}'))
+        return {}
+    rows = answer.get('data') if isinstance(answer, dict) else None
+    scores = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        cve = str(row.get('cve', '')).upper()
+        try:
+            value = float(row.get('epss'))
+        except (TypeError, ValueError):
+            continue
+        if _CVE_RE.fullmatch(cve) and 0 <= value <= 1:
+            scores[cve] = value
+    return scores
+
+
+def learn(known, new, look, now, errors):
+    """Keep in `known` what is shown of each new (link, CVE): its repository, its CVE's KEV listing and EPSS score.
+
+    Looked up once, when the entry is first seen, and never again. The post
+    history knows a post by its text, so an entry's text may not change while
+    it is in the feed: an EPSS score that moves, a page that works again or a
+    CVE that is added to KEV later would make it a new post. What could not be
+    found the first time stays unknown, and is reported.
+    """
+    cves = sorted({cve for _, cve in new if cve})
+    kev = (known_exploited(now, errors) or {}) if look['KEV'] and cves else {}
+    epss = epss_scores(cves, errors) if look['EPSS'] and cves else {}
+    for link, cve in new:
+        repo, error = page_repository(link) if look['REPOS'] else ('', None)
+        if error:
+            errors.append((link, error))
+        known[link] = {'repo': repo, 'kev': kev.get(cve), 'epss': epss.get(cve)}
+
+
+def _shown(facts):
+    """(repository, KEV listing, EPSS score) of an entry's kept facts, each None when there is none."""
+    kev, epss = facts.get('kev'), facts.get('epss')
+    if not (isinstance(kev, list) and len(kev) == 2 and isinstance(kev[0], str) and _DATE_RE.fullmatch(kev[0])):
+        kev = None
+    if isinstance(epss, bool) or not isinstance(epss, (int, float)) or not 0 <= epss <= 1:
+        epss = None
+    return facts.get('repo') or None, kev, epss
 
 
 def load_repos(path):
@@ -181,12 +310,16 @@ def load_repos(path):
 
 def save_repos(path, repos, now):
     """Written whole, or not at all. An entry not in the feed for REPO_DAYS is forgotten."""
-    kept = {link: known for link, known in repos.items()
-            if isinstance(known, dict) and isinstance(known.get('seen'), (int, float))
-            and now - known['seen'] < REPO_DAYS * 86400}
+    _write(path, {link: known for link, known in repos.items()
+                  if isinstance(known, dict) and isinstance(known.get('seen'), (int, float))
+                  and now - known['seen'] < REPO_DAYS * 86400})
+
+
+def _write(path, value):
+    """Written whole, or not at all."""
     temporary = f'{path}.{os.getpid()}.new'
     with open(temporary, 'w', encoding='utf-8') as f:
-        json.dump(kept, f)
+        json.dump(value, f)
     os.replace(temporary, path)
 
 
@@ -242,10 +375,11 @@ def query(settings=None):
         except ImportError:
             pass
     feed = feedutils.parse(settings.URL, agent='MatterBot RSS Automation 1.0')
-    lookup = getattr(settings, 'REPOS', True)
-    repos = load_repos(REPO_CACHE) if lookup else {}
+    look = {name: bool(getattr(settings, name, True)) for name in ('REPOS', 'KEV', 'EPSS')}
+    keep = any(look.values())
+    known = load_repos(REPO_CACHE) if keep else {}
     now = time.time()
-    items, errors, looked = [], [], False
+    items, errors, wanted = [], [], []
     for entry in feed.entries[:settings.ENTRIES]:
         title, link = entry.title, entry.link
         description = entry.get('description', '')
@@ -253,27 +387,32 @@ def query(settings=None):
         # "Proof-of-concept exploit for CVE-2023-3452. CVSS 9.8."
         cves, score = entry_facts(title, description)
         if settings.FILTER:
-            wanted, score = scored(link, score)
-            if not wanted:
+            posted, score = scored(link, score)
+            if not posted:
                 continue
-        repo = None
-        if lookup:
-            looked = True
-            repo, error = entry_repo(repos, link, now)
-            if error:
-                errors.append((link, error))
-        content = entry_post(settings.NAME, title, link, cves, score, repo)
+        wanted.append((title, link, cves, score, entry_cve(title, description)))
+    if keep and wanted:
+        new = {link: cve for _, link, _, _, cve in wanted
+               if not (isinstance(known.get(link), dict) and isinstance(known[link].get('repo'), str))}
+        if new:
+            learn(known, list(new.items()), look, now, errors)
+    for title, link, cves, score, cve in wanted:
+        facts = known.get(link) if keep else None
+        facts = facts if isinstance(facts, dict) else {}
+        facts['seen'] = now
+        repo, kev, epss = _shown(facts)
+        content = entry_post(settings.NAME, title, link, cves, score, repo, kev, epss)
         # Several new exploits for one CVE in a cycle are one post (feedutils.grouped()).
-        cve = entry_cve(title, description)
         if cve:
-            content = feedutils.grouped(content, cve, entry_line(title, link, cves, score, repo, cve))
+            content = feedutils.grouped(content, cve, entry_line(title, link, cves, repo, cve),
+                                        heading=entry_heading(cve, score, kev, epss))
         for channel in settings.CHANNELS:
             items.append([channel, content])
-    if looked:
+    if keep and wanted:
         try:
-            save_repos(REPO_CACHE, repos, now)
+            save_repos(REPO_CACHE, known, now)
         except OSError as e:
-            errors.append((REPO_CACHE, f'repositories not kept, the next cycle reads the pages again: {e}'))
+            errors.append((REPO_CACHE, f'what was found is not kept, the next cycle looks it up again: {e}'))
     return feedutils.result(items, errors)
 
 if __name__ == "__main__":
