@@ -537,7 +537,11 @@ class MattermostManager(object):
                         # in the history, so that it is known by the text that is posted.
                         # Which entry this is, apart from its text, if the module says so.
                         identity = getattr(content, 'identity', None)
+                        # The group and its line (feedutils.grouped()) go when the text is rendered.
+                        group = getattr(content, 'group', None)
+                        line = getattr(content, 'line', None)
                         content = feedutils.render_mentions(content)
+                        line = feedutils.render_mentions(line) if group and line else None
                         post = [channel, content, uploads]
                         logcontent = content.replace('\n', '. ')[:40]
                         try:
@@ -570,9 +574,9 @@ class MattermostManager(object):
                                 # A post the scorer withholds is still recorded below,
                                 # like one that was sent, so it is judged once.
                                 if not self.withheld(module_name, channel, content, logcontent):
-                                    if batch_from and not options.debug and not uploads and batch_line('', content) is not None:
+                                    if (batch_from or line) and not options.debug and not uploads and batch_line('', content) is not None:
                                         # Sent, and recorded, after the loop: alone or with the others.
-                                        waiting.setdefault(channel, []).append((post, identity))
+                                        waiting.setdefault(channel, []).append((post, identity, group, line))
                                         continue
                                     try:
                                         if not options.debug:
@@ -640,17 +644,18 @@ class MattermostManager(object):
     def sendWaiting(self, module_name, waiting, batch_from, history, cache):
         """Send the new posts runModule() held back, per channel. Returns (recorded, not sent, aborted).
 
-        `batch_from` or more of them for one channel are one post; fewer are
-        sent one by one, as they always were. A post is recorded only when
+        `batch_from` or more of them for one channel are one post. Fewer go out
+        one by one, as they always did, except that two or more of one group
+        (feedutils.grouped()) are one post. A post is recorded only when
         Mattermost took the post it is in, so the next cycle tries the rest again.
         """
         recorded, missed = 0, 0
         name = (self.feedmap.get('MODULES', {}).get(module_name) or {}).get('NAME') or module_name
         for channel, entries in waiting.items():
-            if len(entries) >= batch_from:
-                groups = [(batch_text(name, [post[1] for post, _ in entries]), entries)]
+            if batch_from and len(entries) >= batch_from:
+                groups = [(batch_text(name, [entry[0][1] for entry in entries]), entries)]
             else:
-                groups = [(post[1], [(post, identity)]) for post, identity in entries]
+                groups = group_posts(name, entries)
             for text, group in groups:
                 logcontent = text.replace('\n', '. ')[:40]
                 self.log.info(f"Posting  : {module_name} => {channel} => {logcontent} ...")
@@ -662,7 +667,7 @@ class MattermostManager(object):
                 if not delivered:
                     missed += len(group)
                     continue
-                for post, identity in group:
+                for post, identity, *_ in group:
                     try:
                         history.record(post, identity=identity)
                         recorded += 1
@@ -860,6 +865,34 @@ def batch_text(name, contents):
     """Several new entries of one source as one post: the source once, then a line for each."""
     lines = [batch_line(name, content) for content in contents]
     return f'**{name}**: {len(lines)} new\n' + '\n'.join(f'- {line}' for line in lines)
+
+
+def group_text(name, group, lines):
+    """New entries of one group (a CVE) as one post: the source and the group once, then each entry's line."""
+    group = str(group).replace('`', '')
+    return f'**{name}**: {len(lines)} new for `{group}`\n' + '\n'.join(f'- {line}' for line in lines)
+
+
+def group_posts(name, entries):
+    """[(text, entries)] for one channel's waiting (post, identity, group, line) entries, in feed order.
+
+    Two or more entries of one group are one post, where the first of them
+    stood; every other entry is a post of its own, with its own text.
+    """
+    members = {}
+    for entry in entries:
+        if entry[2] and entry[3]:
+            members.setdefault(entry[2], []).append(entry)
+    posts, sent = [], set()
+    for entry in entries:
+        together = members.get(entry[2]) if entry[2] and entry[3] else None
+        if together and len(together) > 1:
+            if entry[2] not in sent:
+                sent.add(entry[2])
+                posts.append((group_text(name, entry[2], [member[3] for member in together]), together))
+            continue
+        posts.append((entry[0][1], [entry]))
+    return posts
 
 
 def split_message(text, limit):
