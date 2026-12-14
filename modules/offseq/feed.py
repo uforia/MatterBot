@@ -57,6 +57,9 @@ def query(settings=None):
                         if len(description)>400:
                             description = description[:396]+' ...'
                         content += '\n>'+description+'\n'
+                    # Known by its link, so that Modules.edited_posts: ignore holds when
+                    # OffSeq rewrites the description of an entry that was posted.
+                    content = feedutils.identified(content, link)
                     for channel in settings.CHANNELS:
                         items.append([channel, content])
             count+=1

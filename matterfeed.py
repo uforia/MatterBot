@@ -157,10 +157,13 @@ class MattermostManager(object):
         except Exception:
             self.log.exception("An error occurred updating the `%s` feedmap file; config changes were not successfully saved!" % (options.Matterbot['feedmap'],))
 
-    def createPost(self, channel, text, uploads = []):
+    def createPost(self, channel, text, uploads = [], previews = True):
         # Raises when Mattermost does not take the post. It used to catch that
         # here and say so only in debug mode, so the caller recorded the post
         # as sent and it was never tried again.
+        # previews=False: Mattermost shows no preview of the post's links
+        # (the web, desktop and mobile apps read this prop).
+        props = {} if previews else {'props': {'remove_link_preview': 'true'}}
         for block in split_message(text, options.Matterbot['msglength']):
             if len(uploads):
                 file_ids = []
@@ -177,11 +180,22 @@ class MattermostManager(object):
                 self.mmDriver.posts.create_post(options={'channel_id': channel,
                                                         'message': block,
                                                         'file_ids': file_ids,
+                                                        **props,
                                                         })
             else:
                 self.mmDriver.posts.create_post(options={'channel_id': channel,
                                                         'message': block,
+                                                        **props,
                                                         })
+
+    def linkPreviews(self, module_name):
+        """Whether Mattermost may preview the links in this module's posts: its LINK_PREVIEWS setting, on by default.
+
+        For a source whose pages carry a large preview picture, which makes
+        every post of it take up a screen.
+        """
+        entry = ((getattr(self, 'feedmap', None) or {}).get('MODULES') or {}).get(module_name) or {}
+        return (entry.get('SETTINGS') or {}).get('LINK_PREVIEWS', True) is not False
 
     def handleMsg(self, channel, module_name, content, uploads = None):
         """Post to a channel. False when Mattermost did not take the post, so the caller can try it again.
@@ -196,7 +210,7 @@ class MattermostManager(object):
             self.log.error(f"Error   : Cannot handle {module_name} message: the bot is not in the '{channel}' channel")
             return True
         try:
-            self.createPost(self.channels[channel], content, uploads or [])
+            self.createPost(self.channels[channel], content, uploads or [], previews=self.linkPreviews(module_name))
             return True
         except Exception as e:
             # The message can quote what the server answered; keep it on one line.
