@@ -18,7 +18,8 @@ import matterfeed  # noqa: E402
 FEED = """
     import feedutils
     def query(settings=None):
-        return [['news', feedutils.grouped(text, group, line) if group else text] for text, group, line in %r]
+        return [['news', feedutils.grouped(text, group, line, heading=rest[0] if rest else None) if group else text]
+                for text, group, line, *rest in %r]
 """
 
 
@@ -41,6 +42,16 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(matterfeed.group_text('S', 'CVE-1', ['a', 'b']), '**S**: 2 new for `CVE-1`\n- a\n- b')
         # A group cannot close its code span.
         self.assertEqual(matterfeed.group_text('S', 'x`y', ['a']), '**S**: 1 new for `xy`\n- a')
+
+    def test_a_heading_names_the_group_on_one_line(self):
+        self.assertEqual(matterfeed.group_text('S', 'CVE-1', ['a', 'b'], '`CVE-1` - CVSS `9.8`,\nKEV'),
+                         '**S**: 2 new for `CVE-1` - CVSS `9.8`, KEV\n- a\n- b')
+
+    def test_the_first_entrys_heading_is_the_groups(self):
+        entries = [(['news', text, []], None, cve, line, heading) for text, cve, line, heading in
+                   (exploit(1) + ('first',), exploit(2) + ('second',))]
+        [(text, _)] = matterfeed.group_posts('Sploitus', entries)
+        self.assertTrue(text.startswith('**Sploitus**: 2 new for first\n'))
 
     def test_a_group_stands_where_its_first_entry_stood(self):
         entries = [(['news', text, []], None, cve, line) for text, cve, line in
@@ -106,6 +117,19 @@ class RunModuleTests(MatterfeedTestCase):
         [post] = self.serve([loud, exploit(1)])
         self.assertNotIn('[@channel]', post)
         self.assertIn('[@​channel]', post)
+
+    def test_a_heading_says_once_what_the_entries_share(self):
+        self.configure()
+        self.serve([plain(0)])
+        heading = '`CVE-2026-1` - CVSS `9.8`, KEV `2026-12-09` (ransomware), EPSS `99.99%`'
+        posts = self.serve([exploit(1) + (heading,), exploit(2) + (heading,)])
+        self.assertEqual(posts, [group(1, 2).replace('for `CVE-2026-1`', f'for {heading}')])
+
+    def test_a_mention_in_a_heading_notifies_nobody(self):
+        self.configure()
+        self.serve([plain(0)])
+        [post] = self.serve([exploit(1) + ('@all look',), exploit(2) + ('@all look',)])
+        self.assertTrue(post.startswith('**Sploitus**: 2 new for @\u200ball look\n'))
 
     def test_a_group_mattermost_did_not_take_is_tried_again(self):
         self.configure()

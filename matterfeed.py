@@ -540,8 +540,10 @@ class MattermostManager(object):
                         # The group and its line (feedutils.grouped()) go when the text is rendered.
                         group = getattr(content, 'group', None)
                         line = getattr(content, 'line', None)
+                        heading = getattr(content, 'heading', None)
                         content = feedutils.render_mentions(content)
                         line = feedutils.render_mentions(line) if group and line else None
+                        heading = feedutils.render_mentions(heading) if line and heading else None
                         post = [channel, content, uploads]
                         logcontent = content.replace('\n', '. ')[:40]
                         try:
@@ -576,7 +578,7 @@ class MattermostManager(object):
                                 if not self.withheld(module_name, channel, content, logcontent):
                                     if (batch_from or line) and not options.debug and not uploads and batch_line('', content) is not None:
                                         # Sent, and recorded, after the loop: alone or with the others.
-                                        waiting.setdefault(channel, []).append((post, identity, group, line))
+                                        waiting.setdefault(channel, []).append((post, identity, group, line, heading))
                                         continue
                                     try:
                                         if not options.debug:
@@ -867,17 +869,21 @@ def batch_text(name, contents):
     return f'**{name}**: {len(lines)} new\n' + '\n'.join(f'- {line}' for line in lines)
 
 
-def group_text(name, group, lines):
-    """New entries of one group (a CVE) as one post: the source and the group once, then each entry's line."""
-    group = str(group).replace('`', '')
-    return f'**{name}**: {len(lines)} new for `{group}`\n' + '\n'.join(f'- {line}' for line in lines)
+def group_text(name, group, lines, heading=None):
+    """New entries of one group (a CVE) as one post: the source and the group once, then each entry's line.
+
+    `heading`, when the module gave one, names the group in place of the bare group.
+    """
+    label = ' '.join(str(heading).split()) if heading else f"`{str(group).replace('`', '')}`"
+    return f'**{name}**: {len(lines)} new for {label}\n' + '\n'.join(f'- {line}' for line in lines)
 
 
 def group_posts(name, entries):
-    """[(text, entries)] for one channel's waiting (post, identity, group, line) entries, in feed order.
+    """[(text, entries)] for one channel's waiting (post, identity, group, line, heading) entries, in feed order.
 
     Two or more entries of one group are one post, where the first of them
-    stood; every other entry is a post of its own, with its own text.
+    stood, under the first one's heading; every other entry is a post of its
+    own, with its own text.
     """
     members = {}
     for entry in entries:
@@ -889,7 +895,8 @@ def group_posts(name, entries):
         if together and len(together) > 1:
             if entry[2] not in sent:
                 sent.add(entry[2])
-                posts.append((group_text(name, entry[2], [member[3] for member in together]), together))
+                heading = together[0][4] if len(together[0]) > 4 else None
+                posts.append((group_text(name, entry[2], [member[3] for member in together], heading), together))
             continue
         posts.append((entry[0][1], [entry]))
     return posts
