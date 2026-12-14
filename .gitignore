@@ -44,6 +44,8 @@ CVE-*
 !tests/fixtures/commands/*.json
 !tests/fixtures/virustotal/*.json
 !tests/fixtures/greynoise/*.json
+# MISP warninglists for the indicators taken from feed articles (warninglists/update.py)
+!warninglists/*.json
 *.log
 develop-eggs/
 dist/

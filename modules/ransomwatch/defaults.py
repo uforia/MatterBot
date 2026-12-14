@@ -11,3 +11,7 @@ TOPICS = (
 ADMIN_ONLY = False
 ENTRIES = 20
 HISTORY = "ransomwatch.cache"
+
+# This module posts from leak sites, whose text the attackers write: the
+# articles behind its posts are never read (Modules.feedstore_articles).
+LEAK_SITE = True

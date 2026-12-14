@@ -298,7 +298,7 @@ _FILE_EXT_BLOCKLIST = frozenset({
 })
 
 
-def _is_plausible_tld(tld):
+def is_plausible_tld(tld):
     """Is `tld` a TLD an analyst would plausibly mean, vs. a file extension?
 
     cmdutils._HOSTNAME_RE only requires the final label to be alphabetic, so
@@ -366,7 +366,7 @@ def _is_highlightable(core):
     if not indicator_type:
         return False
     return not (indicator_type == cmdutils.DOMAIN and not _signals_intent(core, core)
-                and not _is_plausible_tld(value.rsplit('.', 1)[-1]))
+                and not is_plausible_tld(value.rsplit('.', 1)[-1]))
 
 
 def _highlight_word(match):
@@ -427,7 +427,7 @@ def extract_indicators(text):
     `authorized` set (what the model is allowed to look up at all) and it decides
     which modules are exposed this turn.
 
-    A domain result additionally passes a plausibility gate (_is_plausible_tld):
+    A domain result additionally passes a plausibility gate (is_plausible_tld):
     cmdutils._HOSTNAME_RE only requires an alphabetic final label, so ordinary
     prose ("checked it.Then rebooted") and filenames ("malware.exe") classify as
     domains just as readily as real ones do, and SOC chat is full of both. The
@@ -446,7 +446,7 @@ def extract_indicators(text):
             if not indicator_type:
                 continue
             if indicator_type == cmdutils.DOMAIN and not _signals_intent(token, candidate):
-                if not _is_plausible_tld(value.rsplit('.', 1)[-1]):
+                if not is_plausible_tld(value.rsplit('.', 1)[-1]):
                     # This is the ONLY place an indicator-shaped token gets
                     # silently dropped. Log it -- an operator debugging "why
                     # didn't the AI look that up?" needs something to grep for.

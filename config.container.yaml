@@ -81,6 +81,13 @@ Modules:
   # post what only your account sees, and anyone who can run @feedsearch can
   # search the store. Such a module's posts are kept only if it is named here.
   feedstore_private: []
+  # The feed modules whose articles matterfeed reads after posting, to keep the
+  # IP addresses, domains, URLs and hashes the article publishes, so that
+  # @feedsearch finds the post by them (see docs/FEEDS.md, "Indicators from the
+  # article"). It fetches each article from its site. Never for a module that
+  # logs in or posts from leak sites, even if named. For instance:
+  # [dfirreport, huntress, ciscotalos, harfanglab]
+  feedstore_articles: []
 
 # Optional conversational AI analyst. Leave `enabled: False` (or delete this whole
 # block) and MatterBot behaves exactly as it always has: the @ai bind is never
