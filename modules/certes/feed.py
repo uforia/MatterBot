@@ -64,7 +64,7 @@ def query(settings=None):
             try:
                 title = entry.title
                 if settings.TRANSLATION:
-                    title = translate.translate(title, from_lan, to_lan)
+                    title = feedutils.translated(title, translate.translate(title, from_lan, to_lan))
                 link = entry.link
                 content = settings.NAME + ': [' + title + '](' + link + ')'
                 for channel in settings.CHANNELS:

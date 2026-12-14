@@ -349,6 +349,30 @@ def advisory_threshold():
 AGENT = 'MatterBot RSS Automation 1.0'
 
 
+# A fragment of 2 to 30 characters, five times or more in a row.
+_REPEATED = re.compile(r'(.{2,30}?)\1{4,}', re.S)
+
+
+def translated(original, translation):
+    """`translation` of a feed's text, or `original` when the translation is broken.
+
+    A translation model that is broken or does not match its library does not
+    fail: it returns text, often one fragment repeated until it runs out
+    ("mainstremainstre..."). Posted, that is noise; and because a post is known
+    by its text, every entry of the feed goes out again with it. A translation
+    far longer than its original, or with a fragment repeated that the original
+    has not got, is taken for broken, and the original is posted instead.
+    """
+    original = str(original)
+    if not isinstance(translation, str) or not translation.strip():
+        return original
+    if len(translation) > 3 * len(original) + 50:
+        return original
+    if _REPEATED.search(translation) and not _REPEATED.search(original):
+        return original
+    return translation
+
+
 def link_text(title):
     """A feed's title as the text of a Markdown link: on one line, its brackets not ending the link.
 

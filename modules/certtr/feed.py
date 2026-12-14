@@ -68,7 +68,7 @@ def query(settings=None):
         if not title or not _SLUG_RX.fullmatch(slug):
             continue
         if settings.TRANSLATION:
-            title = translate.translate(str(title), from_lan, to_lan)
+            title = feedutils.translated(str(title), translate.translate(str(title), from_lan, to_lan))
         content = settings.NAME + ': [' + _title(title) + '](' + settings.DETAILURL + slug + ')'
         for channel in settings.CHANNELS:
             items.append([channel, content])
