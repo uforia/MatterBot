@@ -1,0 +1,56 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": [
+  {
+   "id": "17383412688",
+   "cert_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "dns_names": [
+    "*.example.com",
+    "example.com"
+   ],
+   "issuer": {
+    "friendly_name": "Sectigo",
+    "name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36",
+    "caa_domains": [
+     "sectigo.com",
+     "comodo.com"
+    ]
+   },
+   "not_before": "2026-09-24T00:00:00Z",
+   "not_after": "2026-12-21T09:32:54Z",
+   "revoked": false
+  },
+  {
+   "id": "18605570098",
+   "cert_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "dns_names": [
+    "www.example.com"
+   ],
+   "issuer": {
+    "friendly_name": "Let's Encrypt",
+    "name": "C=US, O=Let's Encrypt, CN=E7",
+    "caa_domains": [
+     "letsencrypt.org"
+    ]
+   },
+   "not_before": "2026-11-02T00:00:00Z",
+   "not_after": "2027-01-31T00:00:00Z",
+   "revoked": true
+  }
+ ],
+ "reply": "SSLMate Certificate Transparency lookup for `example.com`:\n\n| Hostname(s) | Certificate Authority | SHA256 hash | Revocation Status |\n| :- | :- | :- | :- |\n| `www.example.com` | `Let's Encrypt` | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` | **Revoked** |\n| `*.example.com, example.com` | `Sectigo` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | Not revoked |",
+ "unreached": {
+  "0.id": "not shown",
+  "1.id": "not shown",
+  "0.issuer.name": "the issuer shows by its friendly_name, its full name only without one",
+  "1.issuer.name": "the issuer shows by its friendly_name, its full name only without one",
+  "0.issuer.caa_domains.0": "the CA's CAA domains are not shown",
+  "0.issuer.caa_domains.1": "the CA's CAA domains are not shown",
+  "1.issuer.caa_domains.0": "the CA's CAA domains are not shown",
+  "0.not_before": "used to show the newest first, not shown",
+  "0.not_after": "used to show the newest first, not shown",
+  "1.not_before": "used to show the newest first, not shown",
+  "1.not_after": "used to show the newest first, not shown"
+ }
+}

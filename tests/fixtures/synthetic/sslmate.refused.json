@@ -1,0 +1,13 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Cert Spotter refuses with an object holding `code` and `message`.",
+ "query": "example.com",
+ "status": 401,
+ "answer": {
+  "code": "bad_credentials",
+  "message": "The API key is not valid."
+ },
+ "reply": "SSLMate: Cert Spotter refused the lookup: `The API key is not valid.`",
+ "unreached": {
+  "code": "the message is shown; the code only without one"
+ }
+}

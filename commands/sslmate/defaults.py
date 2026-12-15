@@ -12,6 +12,8 @@ EXPANDFIELDS = (
     'issuer.friendly_name',
     'issuer.caa_domains',
 )
+# The most certificates one lookup shows, the newest first.
+MAX_ROWS = 20
 HELP = {
     'DEFAULT': {
         'args': '<domain> or <url>',
