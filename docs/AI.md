@@ -244,14 +244,23 @@ list keeps its text as the card's text. An answer about several indicators has
 a verdict line for each; those do not fit one heading and are the first lines
 of the card.
 
+An answer with no verdict line that rests on lookups, such as one about a CVE,
+an AS number or an ATT&CK technique, is a card too when it has a list of
+evidence. It is laid out the same way, without a heading: its first paragraph
+is the **Summary**. Its border has Mattermost's default colour, unless a
+verdict line further down gives it one. Without lookups or without a list it
+stays plain text, because **Evidence** would be the wrong name for a list in,
+say, an answer on what the analyst can do.
+
 - **Mattermost does not search attachments.** With the verdict in the card, an
   answer is no longer found by searching for its indicator or its label. The
   question that was asked is still found, and the answer is in its thread.
 - A notification shows the card's fallback text: the verdict line without its
-  markup.
-- An answer without a verdict line (a refusal, a question back, a hunt query)
-  is plain text. So is one whose text after the verdict is longer than 8,000
-  characters, because a long text is split over several posts and a card is not.
+  markup, or the first paragraph of an answer without one.
+- A hunt query is plain text, and so is a reply without a verdict line that
+  has no lookups or no list, such as a refusal. So is an answer whose text
+  after its first paragraph is longer than 8,000 characters, because a long
+  text is split over several posts and a card is not.
 - The thread is the analyst's memory. The answer as the model wrote it is kept
   with the post (`ai_card_head` and `ai_card_text` in its props) and read from
   there, so a follow-up question sees the same text as before. A card posted
