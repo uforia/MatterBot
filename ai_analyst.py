@@ -1282,7 +1282,9 @@ def extract_verdicts(text):
 # An answer that opens with its verdict line(s) is posted as a card (a Mattermost
 # message attachment) that holds all of it: the verdict as the card's heading,
 # everything after it below, and a border in the colour of the worst verdict.
-# The post itself has no message. The price: Mattermost does not search
+# An answer with no verdict line that rests on lookups (one about a CVE, an AS
+# number or an ATT&CK technique) is a card too when it has a list of evidence,
+# laid out the same way, without a heading. The post itself has no message. The price: Mattermost does not search
 # attachments, so a verdict is not found by searching for it. The thread is the
 # analyst's memory, so the answer as written is kept in the post's props and
 # reply_text() reads it back, character for character.
@@ -1434,31 +1436,44 @@ def _card_heading(lines):
 def answer_card(body):
     """(message, attachments) for an answer; attachments is None when it is no card.
 
-    A card needs a first paragraph made of verdict lines only, and something
-    after it. The card holds the whole answer and the message is empty: the
-    verdict is the card's heading (see _card_heading()), and what follows is
-    laid out in fields when it has a list of evidence (see card_fields()) and
-    is the card's text otherwise. card_parts() gives the two parts of `body` as
-    written, to keep with the post.
+    A card needs a first paragraph and something after it. The card holds the
+    whole answer and the message is empty. card_parts() gives the two parts of
+    `body` as written, to keep with the post.
+
+    - A first paragraph made of verdict lines only is the card's heading (see
+      _card_heading()). What follows is laid out in fields when it has a list
+      of evidence (see card_fields()) and is the card's text otherwise.
+    - An answer with no verdict line is a card only when it rests on lookups
+      (it has the `Queried` line) and has a list of evidence: all of it is laid
+      out in fields, the first paragraph as "Summary". A reply with no lookups
+      or no list stays text: "Evidence" would be the wrong name for its list.
+
+    The border has the colour of the worst verdict anywhere in the answer, and
+    no colour without one.
     """
     head, rest = card_parts(body)
     lines = [line for line in head.split('\n') if line.strip()]
-    if (not rest.strip() or not lines or len(head) > CARD_HEAD_MAX
-            or len(rest) > CARD_TEXT_MAX or not all(extract_verdicts(line) for line in lines)):
+    if not rest.strip() or not lines or len(head) > CARD_HEAD_MAX or len(rest) > CARD_TEXT_MAX:
         return body, None
-    labels = [label for _, label in extract_verdicts(body)]
     attachment = {'fallback': ' '.join(head.replace('*', '').replace('`', '').split())}
-    title, text = _card_heading(lines)
-    if title:
-        attachment['title'] = title
-    fields = card_fields(rest)
-    if fields:
-        attachment['fields'] = fields
+    if all(extract_verdicts(line) for line in lines):
+        title, text = _card_heading(lines)
+        if title:
+            attachment['title'] = title
+        fields = card_fields(rest)
+        if fields:
+            attachment['fields'] = fields
+        else:
+            text = _CARD_SEP.join(part for part in (text, rest) if part)
+        if text:
+            attachment['text'] = text
     else:
-        text = _CARD_SEP.join(part for part in (text, rest) if part)
-    if text:
-        attachment['text'] = text
-    colour = CARD_COLOURS.get(min(labels, key=_CARD_SEVERITY.index))
+        fields = card_fields(body)
+        if not fields or not any(field['title'] == 'Sources queried' for field in fields):
+            return body, None
+        attachment['fields'] = fields
+    labels = [label for _, label in extract_verdicts(body)]
+    colour = CARD_COLOURS.get(min(labels, key=_CARD_SEVERITY.index)) if labels else None
     if colour:
         attachment['color'] = colour
     return '', [attachment]

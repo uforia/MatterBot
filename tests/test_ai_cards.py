@@ -3,7 +3,8 @@
 import unittest
 
 import ai_analyst
-from test_ai_analyst import BOT, FakeLLM, StubPoster, _analyst, _answer, _handle, _reply, _reply_post, _user
+from test_ai_analyst import (BOT, FakeLLM, StubPoster, _analyst, _answer, _handle, _reply, _reply_post,
+                             _tool_call, _user)
 
 VERDICT = '**Verdict for evil.example.com: MALICIOUS** -- ThreatFox lists it as LockBit C2.'
 PROSE = 'ThreatFox saw it on 2026-12-01.\n\nNothing else knows it.'
@@ -158,6 +159,59 @@ class LayoutTests(unittest.TestCase):
         for piece in ('40% confidence', 'possibly malicious', 'only SSH exposed', 'low-tier attacker host', '@ai hunt kql'):
             self.assertIn(piece, shown)
 
+# An answer about a CVE has no verdict line (see the system prompt). This one is the
+# analyst's answer to "what can you tell about cve-2026-142748 in relation to
+# winhost.exe", on 2026-12-15, posted as text before cards took answers without a verdict.
+CVE_SUMMARY = ("CVE-2026-142748 is a .NET Framework code-injection RCE. "
+               "Nothing I could reach ties it to winhost.exe.")
+CVE_EVIDENCE = (
+    "- EUVD (EUVD-2026-149816): improper control of code generation in .NET Framework, unauthenticated "
+    "attacker executes code over a network. CVSS 9.8, published 8 Dec, last updated 14 Dec.\n"
+    "- EPSS 99.99% \u2014 exploitation is expected imminently; treat this as patch-now.\n"
+    "- winhost.exe is the .NET/IIS host process, so a .NET Framework RCE is plausibly reachable "
+    "through it \u2014 but that's my inference, not evidence.")
+CVE_NEXT = 'Next: patch .NET Framework on IIS hosts and hunt for winhost.exe/w3wp spawning unusual children.'
+CVE_QUERIED = '_Queried `CVE-2026-142748`: euvd \u2192 ok, vulncheck \u2192 not configured, variot \u2192 ok_'
+CVE_BODY = '\n\n'.join([CVE_SUMMARY, CVE_EVIDENCE, CVE_NEXT, CVE_QUERIED])
+
+
+class NoVerdictCardTests(unittest.TestCase):
+    def test_an_answer_on_a_cve_with_evidence_is_a_card_without_a_heading(self):
+        message, attachments = ai_analyst.answer_card(CVE_BODY)
+        self.assertEqual(message, '')
+        (attachment,) = attachments
+        self.assertEqual(set(attachment), {'fallback', 'fields'})
+        self.assertEqual(attachment['fallback'], CVE_SUMMARY)
+        self.assertEqual([(f['title'], f['value']) for f in attachment['fields']], [
+            ('Summary', CVE_SUMMARY),
+            ('Evidence', CVE_EVIDENCE),
+            ('What to do next', CVE_NEXT),
+            ('Sources queried', 'euvd, variot \u00b7 **no answer:** vulncheck (not configured)'),
+        ])
+
+    def test_without_lookups_or_without_a_list_it_stays_text(self):
+        for body in ('\n\n'.join([CVE_SUMMARY, CVE_EVIDENCE, CVE_NEXT]),
+                     '\n\n'.join([CVE_SUMMARY, CVE_NEXT, CVE_QUERIED]),
+                     '\n\n'.join(['x' * (ai_analyst.CARD_HEAD_MAX + 1), CVE_EVIDENCE, CVE_QUERIED]),
+                     '\n\n'.join([CVE_SUMMARY, CVE_EVIDENCE + 'x' * ai_analyst.CARD_TEXT_MAX, CVE_QUERIED])):
+            with self.subTest(body=body[:60]):
+                self.assertEqual(ai_analyst.answer_card(body), (body, None))
+
+    def test_a_verdict_further_down_gives_it_its_colour(self):
+        body = '\n\n'.join(['Two indicators, one of them bad.', VERDICT, '- ThreatFox: LockBit C2.', CVE_QUERIED])
+        attachment = ai_analyst.answer_card(body)[1][0]
+        self.assertEqual(attachment['color'], '#D24B4E')
+        self.assertNotIn('title', attachment)
+
+    def test_it_comes_back_as_the_whole_answer(self):
+        message, attachments = ai_analyst.answer_card(CVE_BODY)
+        post = _reply(message)
+        post['props']['attachments'] = attachments
+        post['props'][ai_analyst.PROP_CARD_HEAD], post['props'][ai_analyst.PROP_CARD_TEXT] = ai_analyst.card_parts(CVE_BODY)
+        state = ai_analyst.reconstruct([_user('@ai what about CVE-2026-142748'), post], BOT, 'compact', 20, '@ai')
+        self.assertEqual(state.history[-1], {'role': 'assistant', 'content': CVE_BODY})
+
+
 class ReconstructTests(unittest.TestCase):
     def test_a_laid_out_card_comes_back_as_the_whole_answer(self):
         message, attachments = ai_analyst.answer_card(LAID_OUT)
@@ -234,6 +288,26 @@ class PostTests(unittest.IsolatedAsyncioTestCase):
         post = await self._post('Just prose, no verdict.')
         self.assertEqual(post['message'], 'Just prose, no verdict.')
         self.assertNoCard(post)
+
+    async def test_an_answer_without_a_verdict_that_rests_on_lookups_is_posted_as_a_card(self):
+        poster = StubPoster()
+        registry = {'euvd': {'binds': ['@euvd'], 'accepts': ['cve'],
+                             'help': {'DEFAULT': {'desc': 'Look a CVE up in the EUVD.'}}, 'aitool': True}}
+        llm = FakeLLM([_tool_call('euvd', 'CVE-2026-142748'),
+                       _answer('\n\n'.join([CVE_SUMMARY, CVE_EVIDENCE, CVE_NEXT]))])
+        await _handle(_analyst(llm, poster=poster, registry=registry), '@ai what about CVE-2026-142748')
+        post = _reply_post(poster)
+        self.assertEqual(post['message'], '')
+        (attachment,) = post['props']['attachments']
+        self.assertNotIn('title', attachment)
+        self.assertNotIn('color', attachment)
+        fields = {field['title']: field['value'] for field in attachment['fields']}
+        self.assertEqual(list(fields), ['Summary', 'Evidence', 'What to do next', 'Sources queried'])
+        self.assertEqual(fields['Sources queried'], 'euvd')
+        # A later turn reads back the answer as it was written, with the bot's Queried line.
+        whole = ai_analyst.reply_text(post['message'], post['props'])
+        self.assertTrue(whole.endswith('_Queried `CVE-2026-142748`: euvd \u2192 ok_'))
+        self.assertIn('- EPSS 99.99%', whole)
 
     async def test_cards_can_be_switched_off(self):
         post = await self._post(BODY, config={'cards': False})
