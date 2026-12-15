@@ -133,7 +133,7 @@ def _format(asn, net_record, ix_records, fac_records, max_ix, max_fac):
             ips = ' / '.join(filter(None, [ipv4, ipv6]))
             speed_label = f"{speed/1000:g} Gbps" if isinstance(speed, (int, float)) and speed else '?'
             extra = ips or '—'
-            lines.append(f"- `{_cell(ix_name)}` · {speed_label} · {_cell(extra)}")
+            lines.append(f"- `{_cell(ix_name)}` · {speed_label} · `{_cell(extra)}`")
         if truncated:
             lines.append(f"_…{total - max_ix} more not shown._")
 
@@ -151,7 +151,7 @@ def _format(asn, net_record, ix_records, fac_records, max_ix, max_fac):
             city = r.get('city')
             country = r.get('country')
             loc_bits = ', '.join(filter(None, [city, country]))
-            lines.append(f"- `{_cell(fac_name)}`" + (f" — {_cell(loc_bits)}" if loc_bits else ''))
+            lines.append(f"- `{_cell(fac_name)}`" + (f" — `{_cell(loc_bits)}`" if loc_bits else ''))
         if truncated:
             lines.append(f"_…{total - max_fac} more not shown._")
 

@@ -14,7 +14,8 @@ folder for each answer, so a module that keeps the API's answer in a file (a
 catalog it downloads once) writes it there, and reads the answer under test.
 `params`, when given, are the words of the command instead of the one `query`
 (`["sw", "openssl"]`). With `"raw": true` the answer is a string, sent as the
-response's text instead of as JSON, for a module that reads plain text. With
+response's text instead of as JSON, for a module that reads plain text; `json()`
+parses that text, as in `requests`, so a module that falls back to it gets there. With
 `"routes": true` the answer maps a part of a URL to the answer for requests to it,
 for a module that asks two services (a request no part matches gets `{}`).
 `without` names packages the module must not find, so a reply does not depend on
@@ -26,7 +27,9 @@ and `weasyprint`, empty, for `ewa`, whose PDF path alone uses them.
 `module` sets module globals before each answer, as `settings` sets settings, for a
 module that keeps an API's answer between commands (`cyberthreat`'s actor list).
 `status` is the HTTP status of every response (200 when not given), for the reply a
-module gives when its API refuses.
+module gives when its API refuses. `keys` lists the objects of the answer, as paths
+(`[["records"]]`), whose keys the module shows (`validin`'s record types): each of
+their keys is renamed in turn as well, and named `<path>.<key> (key)`.
 
 Lines inside a code block are left alone, as R1 leaves them: there a quote or a
 heading is text. What a value must not do there is open or close a block, so a
@@ -157,12 +160,40 @@ def with_value(answer, path, value):
     return value if not path else safety._with_value(answer, path, value)
 
 
+def with_key(answer, path, key, value):
+    """The answer with `key` of the object at `path` renamed to `value`, in its place."""
+    answer = json.loads(json.dumps(answer))
+    target = answer
+    for part in path:
+        target = target[part]
+    renamed = {(value if name == key else name): item for name, item in target.items()}
+    target.clear()
+    target.update(renamed)
+    return answer
+
+
+def fields(fixture):
+    """(name, the answer with that field replaced by a given text) for every string and listed key."""
+    answer = fixture['answer']
+    found = [('.'.join(map(str, path)), lambda text, path=path: with_value(answer, path, text))
+             for path in safety._string_paths(answer)]
+    for path in fixture.get('keys') or ():
+        target = answer
+        for part in path:
+            target = target[part]
+        found += [('.'.join(map(str, [*path, key])) + ' (key)', lambda text, path=path, key=key: with_key(answer, path, key, text))
+                  for key in target]
+    return found
+
+
 def replies(name, fixture, answers):
     """The module's reply to each answer: (text, the exception process() raised or None)."""
-    text_property, request = safety._Response.text, safety._Wire.request
+    text_property, json_method, request = safety._Response.text, safety._Response.json, safety._Wire.request
     if fixture.get('raw'):
         safety._Response.text = property(lambda response: response._payload if isinstance(response._payload, str)
                                          else text_property.fget(response))
+        safety._Response.json = lambda response, **kwargs: (json.loads(response._payload) if isinstance(response._payload, str)
+                                                            else json_method(response, **kwargs))
     if fixture.get('routes'):
         def routed(wire, method, url, headers=None, **kwargs):
             # Set on the response, not on the wire: a module may ask from several threads.
@@ -175,7 +206,7 @@ def replies(name, fixture, answers):
     try:
         return _replies(name, fixture, answers)
     finally:
-        safety._Response.text, safety._Wire.request = text_property, request
+        safety._Response.text, safety._Response.json, safety._Wire.request = text_property, json_method, request
         for package, module in hidden.items():
             if module is None:
                 sys.modules.pop(package, None)
@@ -248,9 +279,8 @@ class SyntheticAnswerTests(unittest.TestCase):
 
     def test_text_from_the_api_stays_in_its_place(self):
         for name, fixture in fixtures():
-            paths = list(safety._string_paths(fixture['answer']))
-            answers = [with_value(fixture['answer'], path, payload)
-                       for path in paths for payload in (safety.HOSTILE, MARKDOWN)]
+            found = fields(fixture)
+            answers = [replace(payload) for _, replace in found for payload in (safety.HOSTILE, MARKDOWN)]
             with self.subTest(fixture=name, step='the module answers'):
                 results = None
                 results = replies(name, fixture, answers)  # a module that cannot be loaded fails here, alone
@@ -260,14 +290,14 @@ class SyntheticAnswerTests(unittest.TestCase):
             expected = set(fixture.get('unreached', {}))
             # A marker the ordinary reply already holds (an answer hostile in a key) tells nothing.
             marks = [mark for mark in ('zq1', 'zq2', 'zq4', 'zq5', 'zq6') if mark not in fixture['reply'].lower()]
-            for (path, payload), (text, crash) in zip([(p, h) for p in paths for h in ('R1', '#430')], results):
-                with self.subTest(fixture=name, field='.'.join(map(str, path)), payload=payload):
+            for (field, payload), (text, crash) in zip([(f, h) for f, _ in found for h in ('R1', '#430')], results):
+                with self.subTest(fixture=name, field=field, payload=payload):
                     self.assertIsNone(crash)
                     self.assertEqual([], breakouts(text, fixture['reply']))
                     if any(mark in text.lower() for mark in marks):
-                        reached.add('.'.join(map(str, path)))
+                        reached.add(field)
             with self.subTest(fixture=name):
-                self.assertEqual(sorted(expected), sorted({'.'.join(map(str, p)) for p in paths} - reached),
+                self.assertEqual(sorted(expected), sorted({field for field, _ in found} - reached),
                                  'the fields hostile text does not reach, against those `unreached` names')
 
 

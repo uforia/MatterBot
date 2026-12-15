@@ -1,0 +1,19 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "Zone": "Green",
+  "IpGeneralInfo": {
+   "CountryCode": "US",
+   "Ip": "8.8.8.8",
+   "Status": "Known",
+   "HitsCount": 100,
+   "FirstSeen": "2019-01-01T00:00:00Z",
+   "LastSeen": "2026-12-01T00:00:00Z"
+  },
+  "Categories": [
+   "DNS"
+  ]
+ },
+ "reply": "Kaspersky OpenTIP record for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Query** | `8.8.8.8 (IP)` |\n| **Verdict zone** | `Green (safe)` |\n| **Country** | `US` |\n| **IP** | `8.8.8.8` |\n| **Status** | `Known` |\n| **Hits count** | `100` |\n| **First seen** | `2019-01-01T00:00:00Z` |\n| **Last seen** | `2026-12-01T00:00:00Z` |\n| **Categories** | `DNS` |"
+}

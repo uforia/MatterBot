@@ -1,0 +1,34 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "items": [
+   {
+    "data": {
+     "ip": "93.184.215.14",
+     "asn": {
+      "number": "AS15133",
+      "organization": "EDGECAST"
+     },
+     "geo": {
+      "country": "US",
+      "city": "Los Angeles"
+     },
+     "domain": [
+      "example.com",
+      "www.example.com"
+     ],
+     "ports": [
+      {
+       "port": 443,
+       "protocol": "tcp",
+       "service": "https",
+       "banner": "HTTP/1.1 200 OK Server: ECAcc"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "reply": "Netlas host record for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Target** | `example.com (domain)` |\n| **IP** | `93.184.215.14` |\n| **ASN** | `AS15133` |\n| **AS organisation** | `EDGECAST` |\n| **Country** | `US / Los Angeles` |\n| **Domains** | `example.com, www.example.com` |\n\n**Ports / services (1 of 1):**\n| Port | Protocol | Service | Banner |\n| :- | :- | :- | :- |\n| `443` | `tcp` | `https` | `HTTP/1.1 200 OK Server: ECAcc` |"
+}

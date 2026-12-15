@@ -1,0 +1,28 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "data": {
+   "severity": "low",
+   "score": {
+    "value": 10
+   },
+   "first_seen": "2020-01-01",
+   "last_seen": "2026-12-01",
+   "actor": [
+    "None known"
+   ],
+   "campaign": [
+    "None"
+   ],
+   "malware": [
+    "None"
+   ],
+   "tags": [
+    "dns",
+    "resolver"
+   ]
+  }
+ },
+ "reply": "ThreatRip record for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Query** | `8.8.8.8 (IP)` |\n| **Severity** | `low` |\n| **Risk score** | `10` |\n| **First seen** | `2020-01-01` |\n| **Last seen** | `2026-12-01` |\n| **Actor** | `None known` |\n| **Campaign** | `None` |\n| **Malware** | `None` |\n| **Tags** | `dns, resolver` |"
+}

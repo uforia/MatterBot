@@ -1,0 +1,7 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. MalShare answers a miss with plain text, not JSON: the module shows it.",
+ "query": "0123456789abcdef0123456789abcdef",
+ "raw": true,
+ "answer": "Sample not found by hash",
+ "reply": "MalShare: `Sample not found by hash`"
+}

@@ -1,0 +1,50 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The module keeps the index it downloads in CACHE.",
+ "query": "tar",
+ "settings": {
+  "CACHE": "{tmp}/gtfobins.json"
+ },
+ "answer": {
+  "executables": {
+   "tar": {
+    "comment": "GNU tar.",
+    "functions": {
+     "shell": [
+      {
+       "code": "tar -cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec=/bin/sh",
+       "comment": "Spawns an interactive shell.",
+       "version": "GNU",
+       "from": "busybox",
+       "contexts": {
+        "sudo": {},
+        "suid": {
+         "code": "./tar -cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec=/bin/sh -p"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gtar": {
+    "alias": "tar"
+   }
+  },
+  "functions": {
+   "shell": {
+    "label": "Shell"
+   }
+  },
+  "contexts": {
+   "sudo": {
+    "label": "Sudo"
+   },
+   "suid": {
+    "label": "SUID"
+   }
+  }
+ },
+ "reply": "**GTFOBins**\n\n| Field | Value |\n| :- | :- |\n| **Executable** | `tar` |\n| **Note** | `GNU tar.` |\n| **Functions** | `Shell` |\n| **Page** | [GTFOBins: tar](https://gtfobins.org/gtfobins/tar/) |\n\n#### Commands\n\n| Function | Context | Command | Note |\n| :- | :- | :- | :- |\n| `Shell` | `Sudo` | `tar -cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec=/bin/sh` | `GNU version. Inherits the functions of busybox. Spawns an interactive shell.` |\n| `Shell` | `SUID` | `./tar -cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec=/bin/sh -p` | `GNU version. Inherits the functions of busybox. Spawns an interactive shell.` |\n**GTFOBins**\nExecutable\n`tar`\nNote\n`GNU tar.`\nFunctions\n`Shell`\nPage\n[GTFOBins: tar](https://gtfobins.org/gtfobins/tar/)\nCommands\n- **Function**: `Shell` · **Context**: `Sudo` · **Command**: `tar -cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec=/bin/sh` · **Note**: `GNU version. Inherits the functions of busybox. Spawns an interactive shell.`\n- **Function**: `Shell` · **Context**: `SUID` · **Command**: `./tar -cf /dev/null /dev/null --checkpoint=1 --checkpoint-action=exec=/bin/sh -p` · **Note**: `GNU version. Inherits the functions of busybox. Spawns an interactive shell.`",
+ "unreached": {
+  "executables.gtar.alias": "the lookup asks for `tar`; gtfobins.alias asks for `gtar`"
+ }
+}

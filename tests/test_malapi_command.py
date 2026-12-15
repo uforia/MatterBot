@@ -1,6 +1,8 @@
 """malapi reads the API's page on malapi.io: the site has no JSON to ask for."""
 
+import html as markup
 import importlib
+import re
 import sys
 import types
 import unittest
@@ -12,6 +14,24 @@ if str(REPO_ROOT) not in sys.path:
 
 # https://malapi.io/winapi/CreateRemoteThread as served on 2026-12-13.
 PAGE = (REPO_ROOT / 'tests' / 'fixtures' / 'malapi' / 'CreateRemoteThread.html').read_text()
+# The texts and link addresses of the page that reach the reply. Not reached, as meant: the breadcrumb's
+# "APIs" and the page's own links and actions; a link's text when the fact is only that link (its address
+# is shown); the address beside "mr.d0x" (the text is shown).
+REACHED = [
+    '/ Kernel32.dll',
+    '2026-12-02',
+    '@mrd0x',
+    'CreateRemoteThread',
+    'CreateRemoteThread is used to create a t',
+    'Injection',
+    'Most recent update',
+    'Original contributor',
+    'Reference',
+    'Sample',
+    'https://github.com/vxunderground/Malware',
+    'https://learn.microsoft.com/en-us/window',
+    'mr.d0x',
+]
 
 
 class FakeResponse(object):
@@ -70,6 +90,25 @@ class PageTests(unittest.TestCase):
         self.assertEqual((library.count('|'), library.count('`')), (3, 2))
         # A link that is no web address is shown as its text, not as an address.
         self.assertIn('| **Reference** | `Microsoft documentation` |', text)
+
+    def test_no_text_of_the_page_leaves_its_place(self):
+        # What tests/test_command_render.py does with an API's JSON (#430), here with the page: each of its
+        # texts in turn, and each link address, holds R1's hostile text and then #430's.
+        from test_command_output_safety import HOSTILE
+        from test_command_render import MARKDOWN, breakouts
+        ordinary = _text(PAGE)[0]
+        inside = range(PAGE.index('<main'), PAGE.index('</main>'))
+        spots = [(m.start(1), m.end(1), '') for m in re.finditer(r'>([^<]*[^<\s][^<]*)<', PAGE) if m.start(1) in inside]
+        spots += [(m.start(1), m.end(1), 'https://x.example/') for m in re.finditer(r'href="([^"]*)"', PAGE) if m.start(1) in inside]
+        reached = set()
+        for start, end, prefix in spots:
+            for payload in (HOSTILE, MARKDOWN):
+                with self.subTest(text=PAGE[start:end].strip()[:40], payload=payload[:3]):
+                    text = _text(PAGE[:start] + markup.escape(prefix + payload) + PAGE[end:])[0]
+                    self.assertEqual([], breakouts(text, ordinary))
+                    if 'zq' in text.lower():
+                        reached.add(PAGE[start:end].strip()[:40])
+        self.assertEqual(REACHED, sorted(reached))
 
     def test_a_page_laid_out_differently_says_so(self):
         for html in ('', '<html><body><h1>Elsewhere</h1></body></html>', '{"library": "Kernel32.dll"}'):

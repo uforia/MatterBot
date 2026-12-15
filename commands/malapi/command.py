@@ -180,7 +180,9 @@ def _format(api, html, max_techniques):
     lines.append('| Field | Value |')
     lines.append('| :- | :- |')
     for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
+        # A label of the page's facts is the site's text: as it is when it is words, else in a code span.
+        label = k if re.fullmatch(r'[A-Za-z][A-Za-z ]{0,40}', str(k)) else f"`{_cell(k)}`"
+        lines.append(f"| **{label}** | `{_cell(v)}` |")
     return '\n'.join(lines)
 
 

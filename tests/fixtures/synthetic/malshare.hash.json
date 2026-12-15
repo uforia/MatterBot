@@ -1,0 +1,16 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "0123456789abcdef0123456789abcdef",
+ "answer": {
+  "md5": "0123456789abcdef0123456789abcdef",
+  "sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+  "ssdeep": "3:abc:def",
+  "f_type": "PE32",
+  "added": 1700000000,
+  "sources": [
+   "http://bad.example/payload.exe"
+  ]
+ },
+ "reply": "MalShare record for `0123456789abcdef0123456789abcdef`:\n| Field | Value |\n| :- | :- |\n| **Query** | `0123456789abcdef0123456789abcdef (md5)` |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **SHA256** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` |\n| **ssdeep** | `3:abc:def` |\n| **File type** | `PE32` |\n| **First seen** | `2023-11-14 22:13:20 UTC` |\n| Reference | [MalShare sample](https://malshare.com/sample.php?action=detail&hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab) |\n\n**Sources (1 of 1):**\n- `hxxp://bad[.]example/payload.exe`"
+}
