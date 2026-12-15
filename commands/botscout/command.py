@@ -83,6 +83,11 @@ def _ask(url, query, headers):
         return response.status_code, response.content.decode('utf-8', 'replace').strip()
 
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -115,8 +120,8 @@ def process(command, channel, username, params, files, conn):
                     message += "| **Verdict** "
                     message += "| `Bot / Malicious` :red_circle: |\n" if verdict == 'y' else "| `Not listed` :white_circle: |\n"
                     for kind, hits in seen:
-                        message += f"| **Seen As** | `{kind}` |\n"
-                        message += f"| **Detected** | `{hits}` times |\n"
+                        message += f"| **Seen As** | `{_cell(kind)}` |\n"
+                        message += f"| **Detected** | `{_cell(hits)}` times |\n"
                     message += "\n\n"
                     messages.append({'text': message})
         except Exception:

@@ -34,6 +34,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 # URL only: the module gates on '://', so bare domains are not accepted.
 @cmdutils.handles(cmdutils.URL)
 @cmdutils.aitool
@@ -77,9 +82,13 @@ def process(command, channel, username, params, files, conn):
                                     message = f"| Wayback Machine result | `{query}` |\n"
                                     message += "| :- | -: |\n"
                                     message += f"| **Available** | {available} |\n"
-                                    message += f"| **HTTP Status** | `{status}` |\n"
+                                    message += f"| **HTTP Status** | `{_cell(status)}` |\n"
                                     message += f"| **Newest Snapshot Time** | `{timestamp}` |\n"
-                                    message += f"| **Newest Snapshot Link** | [Wayback Machine]({url}) |\n"
+                                    # A link only for a plain web address; anything else in a code span.
+                                    if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)):
+                                        message += f"| **Newest Snapshot Link** | [Wayback Machine]({url}) |\n"
+                                    else:
+                                        message += f"| **Newest Snapshot Link** | `{_cell(url)}` |\n"
                                     url = settings.APIURL['wayback']['cdx']+encoded
                                     with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                                         if response.status_code in (200,):
@@ -87,7 +96,9 @@ def process(command, channel, username, params, files, conn):
                                             snapshotcount = len(cdxlist)
                                             oldestentry = cdxlist[0] if cdxlist else b''
                                             cdxfields = oldestentry.split(b' ')
-                                        if response.status_code in (200,) and len(cdxfields) > 1:
+                                        # The oldest row only for a line whose second field is a timestamp: anything
+                                        # else failed the whole lookup, the newest snapshot with it.
+                                        if response.status_code in (200,) and len(cdxfields) > 1 and re.fullmatch(rb'\d{14}', cdxfields[1]):
                                             rawtimestamp = cdxfields[1].decode('utf-8')
                                             timestamp = datetime.datetime.strptime(rawtimestamp, "%Y%m%d%H%M%S").strftime("%B %d, %Y at %H:%M:%S UTC")
                                             url = f"http://web.archive.org/web/{rawtimestamp}/{query}"

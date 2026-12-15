@@ -222,7 +222,7 @@ def process(command, channel, username, params, files, conn):
                         message += '\n| :- | :- |'
                         for field, label in (('offering', 'Offering'), ('plan', 'Plan'), ('expiration', 'Expiration')):
                             if json_response.get(field):
-                                message += '\n| **%s** | `%s` |' % (label, regex.sub('', str(json_response[field])))
+                                message += '\n| **%s** | `%s` |' % (label, _plain(json_response[field]))
                         message += '\n\n'
                         messages.append({'text': message})
             else:
@@ -251,7 +251,7 @@ def process(command, channel, username, params, files, conn):
                                 }
                                 for field in fields:
                                     if field in json_response:
-                                        message += '\n| **%s** | `%s` |' % (fields[field],json_response[field])
+                                        message += '\n| **%s** | `%s` |' % (fields[field],_plain(json_response[field]))
                                 message += '\n\n'
                                 messages.append({'text': message})
                     if querytype in ('ipcontext', 'ipquick', 'riot'):

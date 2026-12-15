@@ -14,7 +14,9 @@ folder for each answer, so a module that keeps the API's answer in a file (a
 catalog it downloads once) writes it there, and reads the answer under test.
 `params`, when given, are the words of the command instead of the one `query`
 (`["sw", "openssl"]`). With `"raw": true` the answer is a string, sent as the
-response's text instead of as JSON, for a module that reads plain text.
+response's text instead of as JSON, for a module that reads plain text. With
+`"routes": true` the answer maps a part of a URL to the answer for requests to it,
+for a module that asks two services (a request no part matches gets `{}`).
 
 Lines inside a code block are left alone, as R1 leaves them: there a quote or a
 heading is text. What a value must not do there is open or close a block, so a
@@ -61,14 +63,21 @@ def with_value(answer, path, value):
 
 def replies(name, fixture, answers):
     """The module's reply to each answer: (text, the exception process() raised or None)."""
-    text_property = safety._Response.text
+    text_property, request = safety._Response.text, safety._Wire.request
     if fixture.get('raw'):
         safety._Response.text = property(lambda response: response._payload if isinstance(response._payload, str)
                                          else text_property.fget(response))
+    if fixture.get('routes'):
+        def routed(wire, method, url, headers=None, **kwargs):
+            # Set on the response, not on the wire: a module may ask from several threads.
+            response = request(wire, method, url, headers=headers, **kwargs)
+            response._payload = next((value for part, value in wire.payload.items() if part in str(url)), {})
+            return response
+        safety._Wire.request = routed
     try:
         return _replies(name, fixture, answers)
     finally:
-        safety._Response.text = text_property
+        safety._Response.text, safety._Wire.request = text_property, request
 
 
 def _replies(name, fixture, answers):

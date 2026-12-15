@@ -121,7 +121,7 @@ def process(command, channel, username, params, files, conn):
                         if not actornames:
                             continue
                         # Now find the common tools this actor uses
-                        text += '\n**Actor names/synonyms**: `' + '`, `'.join(sorted(actornames, key=str.lower)) + '`'
+                        text += '\n**Actor names/synonyms**: `' + '`, `'.join(_cell(name) for name in sorted(actornames, key=str.lower)) + '`'
                         for actorname in actornames:
                             if re.search(r"^G[0-9]{4}$", actorname):
                                 mitre_lookups.append(actorname)
@@ -162,7 +162,9 @@ def process(command, channel, username, params, files, conn):
                             text += '|:- |\n'
                             text += '| '
                             for mitreid, name in sorted(items[subtree]):
-                                text += '**'+mitreid+'**: '+name+', '
+                                # A MITRE ID in bold only when it is one; every name in a code span.
+                                shown = '**'+mitreid+'**' if re.fullmatch(r'[A-Z]{1,2}\d{4}(\.\d{3})?', str(mitreid)) else '`'+_cell(mitreid)+'`'
+                                text += shown+': `'+_cell(name)+'`, '
                             text = text[:-2]
                             text += ' |\n'
                             text += '\n\n'
@@ -174,7 +176,7 @@ def process(command, channel, username, params, files, conn):
                                         if isinstance(name, str)]
                         if not malwarenames:
                             continue
-                        entry = '`, `'.join(sorted(malwarenames, key=str.lower))
+                        entry = '`, `'.join(_cell(name) for name in sorted(malwarenames, key=str.lower))
                         text += '\n**Malware family**: `' + entry + '`'
                     if '**Malware family**' in text:
                         messages.append({'text': text})

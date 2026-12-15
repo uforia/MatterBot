@@ -1,0 +1,18 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "CVE-2021-44228",
+ "answer": {
+  "total": 1,
+  "items": [
+   {
+    "id": "EUVD-2021-28495",
+    "datePublished": "2021-12-10T10:15:09Z",
+    "dateUpdated": "2026-12-01T00:00:00Z",
+    "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.",
+    "epss": "94.36",
+    "baseScore": "10.0"
+   }
+  ]
+ },
+ "reply": "**EUVD results for `search CVE-2021-44228`: 2 found**\n\n| EUVD ID | Description | CVSS | EPSS | Created At | Last Update |\n| -: | :- | -: | -: | -: | -: |\n| [EUVD-2021-28495](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-28495) | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.` | `10.0` | `94.36%` | `2021-12-10T10:15:09Z` | `2026-12-01T00:00:00Z` |\n| [EUVD-2021-28495](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-28495) | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.` | `10.0` | `94.36%` | `2021-12-10T10:15:09Z` | `2026-12-01T00:00:00Z` |\n\n\n"
+}

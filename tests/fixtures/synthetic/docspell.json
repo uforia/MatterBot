@@ -1,0 +1,52 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "evil",
+ "params": [
+  "evil"
+ ],
+ "settings": {
+  "APIURL": {
+   "docspell": {
+    "url": "https://docspell.probe.example/api/v1",
+    "username": "collective/bot",
+    "password": "probe"
+   }
+  }
+ },
+ "answer": {
+  "token": "probe-token",
+  "validMs": 300000,
+  "groups": [
+   {
+    "name": "Results",
+    "items": [
+     {
+      "name": "Incident report Q4",
+      "date": 1764590400000,
+      "attachments": [
+       {
+        "id": "att1",
+        "pageCount": 12
+       }
+      ],
+      "highlighting": [
+       {
+        "name": "content",
+        "lines": [
+         "the **evil** twin access point was seen near the office"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "reply": "**Docspell Search Results for**: evil\n\n| Date             | Name | Pages | Highlights |\n| ---------------- | :- | -: | :- |\n| 2025/12/01 | `Incident report Q4` | `12` | `... the` **`evil`** `twin access point was seen near the office ...` |\n\nRelated Downloads:",
+ "unreached": {
+  "groups.0.items.0.attachments.0.id": "the attachment to download: it goes in the request, not in the reply",
+  "groups.0.items.0.highlighting.0.name": "the field the match is in: not shown",
+  "groups.0.name": "a status the module checks, not text it shows",
+  "token": "the login token: it goes in the next request, not in the reply"
+ }
+}

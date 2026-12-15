@@ -1,0 +1,17 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "ping",
+ "params": [
+  "ping"
+ ],
+ "answer": {
+  "message": "pong",
+  "offering": "community",
+  "plan": "free",
+  "expiration": "2027-01-01"
+ },
+ "reply": "\n| **GreyNoise** | `Account Information` |\n| :- | :- |\n| **Offering** | `community` |\n| **Plan** | `free` |\n| **Expiration** | `2027-01-01` |\n\n",
+ "unreached": {
+  "message": "a status the module checks, not text it shows"
+ }
+}

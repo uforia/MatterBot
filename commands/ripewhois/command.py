@@ -34,6 +34,11 @@ settings = SimpleNamespace(**_settings_dict)
 log = logging.getLogger('MatterBot')
 
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.handles(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -78,13 +83,15 @@ def process(command, channel, username, params, files, conn):
                                         if key == 'country':
                                             values = values.split(', ')
                                             for value in values:
-                                                countries.add('`' + value + '` :flag-' + value.lower() + ':')
+                                                # A flag only for a two-letter country code.
+                                                flag = ' :flag-' + value.lower() + ':' if re.fullmatch('[A-Za-z]{2}', value) else ''
+                                                countries.add('`' + _cell(value) + '`' + flag)
                         orgs = orgs if len(orgs) > 0 else ["Unknown"]
                         ranges = ranges if len(ranges) > 0 else ["Unknown"]
                         countries = countries if len(countries) > 0 else ["`Unknown`"]
-                        message += ' | Orgs: `' + '`, `'.join(orgs) + '`'
-                        message += ' | CIDR: `' + '`, `'.join(ranges) + '`'
-                        message += ' | Geo: ' + ', '.join(countries)
+                        message += ' | Orgs: `' + '`, `'.join(_cell(org) for org in sorted(orgs)) + '`'
+                        message += ' | CIDR: `' + '`, `'.join(_cell(cidr) for cidr in sorted(ranges)) + '`'
+                        message += ' | Geo: ' + ', '.join(sorted(countries))
                         return {'messages': [
                             {'text': message.strip()}
                         ]}

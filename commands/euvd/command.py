@@ -33,6 +33,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.CVE)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -160,9 +165,13 @@ def process(command, channel, username, params, files, conn):
                             euvd = euvds[count]
                             for field in fields:
                                 if field in ('EUVD ID'):
-                                    text += '| [%s](%s) ' % (euvd[field],euvd['URL'])
+                                    # A link only for an ID that is an EUVD ID.
+                                    if re.fullmatch(r'EUVD-\d{4}-\d+', str(euvd[field]), re.IGNORECASE):
+                                        text += '| [%s](%s) ' % (euvd[field],euvd['URL'])
+                                    else:
+                                        text += '| `%s` ' % (_cell(euvd[field]),)
                                 else:
-                                    text += '| `%s` ' % (euvd[field],)
+                                    text += '| `%s` ' % (_cell(euvd[field]),)
                             text += '|\n'
                             count += 1
                         text += '\n\n'

@@ -1,0 +1,7 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "raw": true,
+ "answer": "Y|MULTI|IP|1|MAIL|948|NAME|0",
+ "reply": "| BotScout results | `192.0.2.10` |\n| :- | -: |\n| **Verdict** | `Bot / Malicious` :red_circle: |\n| **Seen As** | `IP Address` |\n| **Detected** | `1` times |\n| **Seen As** | `E-mail Address` |\n| **Detected** | `948` times |\n| **Seen As** | `Name / Text` |\n| **Detected** | `0` times |\n\n\n"
+}
