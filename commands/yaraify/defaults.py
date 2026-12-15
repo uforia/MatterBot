@@ -21,10 +21,6 @@ APIURL = {
 # bot's own 30s command timeout caps this further regardless.
 TIMEOUT = 30
 
-# Soft cap on the rendered message body. Mattermost rejects very large
-# messages; anything above this is truncated with a footer note.
-MAX_OUTPUT_CHARS = 6000
-
 # Cap the number of YARA-rule hits we render. A single sample can match
 # dozens of rules; channel readers want the triage view, not the full
 # rule fan-out.

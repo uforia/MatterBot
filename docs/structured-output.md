@@ -131,6 +131,8 @@ Ported so far:
 | `alienvault` | several endpoints merged into one record, in a fixed order, without repeated rows; a count of the endpoints that did not answer |
 | `virustotal` | one record per indicator type, its fields in groups (DNS, Certificate, Verdict); a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
 | `mwdb` | a module moved from a vendor library to `requests` so the harness can drive it; the kind of record chosen by the `type` in the answer; an id from the answer checked before it goes into the next request's path |
+| `ip2locationio` | one record in three groups (Location, Network, Detection); a country flag outside the code span, shown only when the code and the name pass a check, as `x-mb:markdown` |
+| `yaraify` | the file in groups (File, Seen, Detection) and the matched rules as a second section, one line per rule in the card; values collected over all scans and shown once |
 
 1. Return the structured shape on success. Error and usage replies can stay
    legacy `messages`.
