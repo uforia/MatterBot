@@ -169,9 +169,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({site['module'] for site in self.sites}, modules)
         self.assertGreater(len({site['module'] for site in self.sites}), 50)
 
-    def test_honeydbs_table_cells_keep_newlines(self):
-        self.assertIn(('honeydb', 'code-cell', '_cell(last_seen)', ['\n']),
-                      [(s['module'], s['context'], s['value'], s['missing']) for s in self.sites])
+    def test_honeydbs_table_cells_are_complete(self):
+        # #448 made honeydb's _cell() drop newlines too; a value it escapes completely is not listed.
+        honeydb = [site['value'] for site in self.sites if site['module'] == 'honeydb']
+        self.assertTrue(honeydb)
+        self.assertNotIn('_cell(last_seen)', honeydb)
 
     def test_the_shared_cell_function_is_recognised(self):
         # In a code span it is enough; outside one, its text is still Markdown (exposed).
