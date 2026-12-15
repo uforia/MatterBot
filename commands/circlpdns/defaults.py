@@ -11,7 +11,6 @@ APIURL = {
 }
 CONTENTTYPE = 'application/json'
 MAX_ROWS = 50
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<domain|IP|CIDR>',

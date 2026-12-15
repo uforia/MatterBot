@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import re
+import ipaddress
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -33,77 +33,80 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+_EMPTY = (None, '')
+_LOCATION = (('city', 'City'), ('region', 'Region'), ('postal', 'Postal Code'), ('timezone', 'Timezone'))
+
+
+def _address(value):
+    """The address, as ipaddress writes it; None for anything else.
+
+    Not with an IPv6 zone (fe80::1%eth0): ipaddress takes any text after the %, a backtick too.
+    """
+    value = value.strip().replace('[.]', '.').replace('[:]', ':')
+    if '%' in value:
+        return None
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return None
+
+
+def _fields(answer):
+    """The answer's location and network, in two groups."""
+    fields = []
+    if answer.get('country') not in _EMPTY:
+        fields.append(cmdutils.country_field(answer['country'], group='Location'))
+    fields += [{'name': name, 'value': str(answer[key]), 'group': 'Location'}
+               for key, name in _LOCATION if answer.get(key) not in _EMPTY]
+    if answer.get('loc') not in _EMPTY:
+        fields.append({'name': 'Coordinates', 'value': str(answer['loc']).replace(',', ', '), 'group': 'Location'})
+    network = [('Hostname', answer.get('hostname')), ('Organisation', answer.get('org')),
+               ('Anycast', 'Yes' if answer.get('anycast') else None)]
+    fields += [{'name': name, 'value': str(value), 'group': 'Network'} for name, value in network if value not in _EMPTY]
+    return fields
+
+
+def _failed(text):
+    return {'messages': [{'text': text}]}
+
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-
     if not params:
-
-        return {'messages': [{'text': "No parameters provided."}]}
-    
-    param = params[0]
-    
+        return _failed("No parameters provided.")
+    address = _address(params[0])
+    if not address:
+        return {'messages': []}
+    headers = {
+        'Accept': 'application/json',
+        'User-Agent': 'MatterBot integration for ipinfo v0.1',
+    }
+    # In a header, not in the URL. Without a token ipinfo still answers, with a lower limit.
+    token = settings.APIURL['ipinfo'].get('key')
+    if token and not str(token).startswith('<'):
+        headers['Authorization'] = f'Bearer {token}'
     try:
-        messages = []
-
-        # API URL for fetching data
-        api_url = f"{settings.APIURL['ipinfo']['url']}{param}?token={settings.APIURL['ipinfo']['key']}"
-
-        # Request headers
-        headers = {
-            'Content-Type': settings.CONTENTTYPE,
-            'User-Agent': 'MatterBot integration for ipinfo v0.1',
-        }
-
-        # Request data from the API
-        response = requests.get(api_url, timeout=(10, 30))
-
-        #  Ensure we raise an error for bad status codes
-        response.raise_for_status()
-
-        # Assign response to variable
-        json_response = response.json()
-
-        # Parse and process the data
-        unique_common_names = set()
-        
-        message = ""
-
-        ip_address = json_response.get('ip', 'Unknown IP')
-        city = json_response.get('city', 'Unknown City')
-        region = json_response.get('region', 'Unknown Region')
-        country = str(json_response.get('country', 'Unknown Country')).lower()
-        # A flag only for a two-letter country code; any other text stays in a code span.
-        flag = f":flag-{country}:" if re.fullmatch(r'[a-z]{2}', country) else f"`{_cell(country)}`"
-        location = json_response.get('loc', 'Unknown Location')
-        org = json_response.get('org', 'Unknown Organization')
-        postal_code = json_response.get('postal', 'Unknown Postal Code')
-        timezone = json_response.get('timezone', 'Unknown Timezone')
-
-        # Create a Markdown formatted table with the information
-        message += f"Here are the IPInfo results for: {param}\n\n\n"
-        message += (
-            "| IP Address      | City            | Region          | Country         | GPS Coordinates | Organization    | Postal Code     | Timezone        |\n"
-            "|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|\n"
-            f"| `{_cell(ip_address)}`    | `{_cell(city)}`          | `{_cell(region)}`        | {flag} | `{_cell(location)}`      "
-            f"| `{_cell(org)}`           | `{_cell(postal_code)}`   | `{_cell(timezone)}`     |"
-        )
-        if message:
-            messages.append({'text': message.strip()})
-        else:
-            messages.append({'text': f"No IPinfo data found for `{param}`."})
-
+        response = requests.get(settings.APIURL['ipinfo']['url'] + address, headers=headers, timeout=(10, 30))
     except requests.exceptions.RequestException:
-        # Handle HTTP request errors
         log.exception("ipinfo module error")
-        messages.append({'text': 'The ipinfo lookup failed; see the bot log for details.'})
-    except Exception:
-        # Catch other unexpected errors
-        log.exception("ipinfo module error")
-        messages.append({'text': 'The ipinfo lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return _failed('The ipinfo lookup failed; see the bot log for details.')
+    if response.status_code == 429:
+        return _failed('ipinfo: rate-limited (HTTP 429).')
+    if response.status_code in (401, 403):
+        return _failed(f'ipinfo refused the token (HTTP {response.status_code}).')
+    if response.status_code != 200:
+        return _failed(f'ipinfo returned HTTP {response.status_code}.')
+    try:
+        answer = response.json()
+    except ValueError:
+        log.exception("ipinfo returned non-JSON")
+        return _failed('ipinfo returned a non-JSON response.')
+    if not isinstance(answer, dict):
+        return _failed(f'ipinfo has no data for `{address}`.')
+    if answer.get('bogon'):
+        return _failed(f'ipinfo: `{address}` is a bogon address (private or reserved), with no location or network.')
+    fields = _fields(answer)
+    if not fields:
+        return _failed(f'ipinfo has no data for `{address}`.')
+    return {'source': 'IPinfo', 'responses': [{'preamble': f'Lookup of `{address}`:', 'records': [{'fields': fields}]}]}

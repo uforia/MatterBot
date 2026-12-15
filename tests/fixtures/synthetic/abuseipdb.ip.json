@@ -30,8 +30,8 @@
    ]
   }
  },
- "reply": "**AbuseIPDB lookup for 8.8.8.8**\n\n| IP Address | Hostnames | Usage | ISP | Country | Abuse (%) | White-/Blacklisted | TOR | Last reported at | # Reports | Reported for |\n| -: | :- | :- | :- | -: | -: | -: | -: | -: | -: | :- |\n| `8.8.8.8` | `dns.google` | `Content Delivery Network` | `Google LLC` | :flag-us: | `0` | :waving_white_flag: | - | `2026-12-01T00:00:00+00:00` | `3` | `Brute-force`, `Credential stuffing`, `SSH abuse` |\n\n\n",
+ "reply": "**AbuseIPDB**\n\nAbuseIPDB lookup for `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| **Abuse Confidence** | `0%` |\n| **Reports** | `3` |\n| **Last Reported** | `2026-12-01T00:00:00+00:00` |\n| **Categories** | `Brute-force, Credential stuffing, SSH abuse` |\n| **Whitelisted** | `Yes` |\n| **Tor** | `No` |\n| ***Network*** |  |\n| **Hostnames** | `dns.google` |\n| **Usage** | `Content Delivery Network` |\n| **ISP** | `Google LLC` |\n| **Country** | :flag-us: `US` |\n**AbuseIPDB**\n\nAbuseIPDB lookup for `8.8.8.8`:\nAbuse Confidence\n`0%`\nReports\n`3`\nLast Reported\n`2026-12-01T00:00:00+00:00`\nCategories\n`Brute-force, Credential stuffing, SSH abuse`\nWhitelisted\n`Yes`\nTor\n`No`\nNetwork\n\nHostnames\n`dns.google`\nUsage\n`Content Delivery Network`\nISP\n`Google LLC`\nCountry\n:flag-us: `US`",
  "unreached": {
-  "data.countryCode": "shown only as a flag, for a two-letter code"
+  "data.ipAddress": "the address shown is the one asked for"
  }
 }

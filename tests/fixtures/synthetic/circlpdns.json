@@ -8,5 +8,5 @@
   "time_first": 1700000000,
   "time_last": 1700086400
  },
- "reply": "CIRCL Passive DNS for `example.com` (domain) — showing 1 of 1 record:\n| First seen | Last seen | rrtype | rrname | rdata |\n| :- | :- | :- | :- | :- |\n| `2023-11-14 22:13:20` | `2023-11-15 22:13:20` | `A` | `www.example.com` | `93.184.215.14` |"
+ "reply": "**CIRCL Passive DNS**\n\nCIRCL Passive DNS for `example.com` (domain), 1 of 1 record, newest first:\n\n| First Seen | Last Seen | Type | Name | Data |\n| :- | :- | :- | :- | :- |\n| `2023-11-14 22:13:20` | `2023-11-15 22:13:20` | `A` | `www.example.com` | `93.184.215.14` |\n**CIRCL Passive DNS**\n\nCIRCL Passive DNS for `example.com` (domain), 1 of 1 record, newest first:\n- **First Seen**: `2023-11-14 22:13:20` · **Last Seen**: `2023-11-15 22:13:20` · **Type**: `A` · **Name**: `www.example.com` · **Data**: `93.184.215.14`"
 }

@@ -11,5 +11,8 @@
   "postal": "94043",
   "timezone": "America/Los_Angeles"
  },
- "reply": "Here are the IPInfo results for: 8.8.8.8\n\n\n| IP Address      | City            | Region          | Country         | GPS Coordinates | Organization    | Postal Code     | Timezone        |\n|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|\n| `8.8.8.8`    | `Mountain View`          | `California`        | :flag-us: | `37.4056,-122.0775`      | `AS15169 Google LLC`           | `94043`   | `America/Los_Angeles`     |"
+ "reply": "**IPinfo**\n\nLookup of `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| ***Location*** |  |\n| **Country** | :flag-us: `US` |\n| **City** | `Mountain View` |\n| **Region** | `California` |\n| **Postal Code** | `94043` |\n| **Timezone** | `America/Los_Angeles` |\n| **Coordinates** | `37.4056, -122.0775` |\n| ***Network*** |  |\n| **Organisation** | `AS15169 Google LLC` |\n**IPinfo**\n\nLookup of `8.8.8.8`:\nLocation\n\nCountry\n:flag-us: `US`\nCity\n`Mountain View`\nRegion\n`California`\nPostal Code\n`94043`\nTimezone\n`America/Los_Angeles`\nCoordinates\n`37.4056, -122.0775`\nNetwork\n\nOrganisation\n`AS15169 Google LLC`",
+ "unreached": {
+  "ip": "the address shown is the one asked for"
+ }
 }
