@@ -44,6 +44,7 @@ CVE-*
 !tests/fixtures/commands/*.json
 !tests/fixtures/virustotal/*.json
 !tests/fixtures/onionlookup/*.json
+!tests/fixtures/cyberthreat/*.json
 !tests/fixtures/greynoise/*.json
 # Answers built from a module's code, that tests/test_command_render.py checks it against
 !tests/fixtures/synthetic/*.json

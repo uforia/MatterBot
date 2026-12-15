@@ -140,8 +140,8 @@ def _tldextract(wire):
     """tldextract without its public-suffix list: a name's registered domain is its last two labels."""
     def extract(name):
         labels = str(name).split('.')
-        return types.SimpleNamespace(registered_domain='.'.join(labels[-2:]) if len(labels) > 1 else '')
-    return _module('tldextract', types.SimpleNamespace(extract=extract))
+        return types.SimpleNamespace(top_domain_under_public_suffix='.'.join(labels[-2:]) if len(labels) > 1 else '')
+    return _module('tldextract', types.SimpleNamespace(TLDExtract=lambda **options: extract))
 
 
 class _Frame:
@@ -340,9 +340,9 @@ class SyntheticAnswerTests(unittest.TestCase):
 
 
 # Recorded answers a module keeps in a folder of its own, checked here but not by R0-R4 in
-# the harness: virustotal has several shapes of answer; onionlookup declares domains and
+# the harness: virustotal and cyberthreat have several shapes of answer; onionlookup declares domains and
 # URLs so that `@ioc` sends it onion addresses, and asks nothing about example.com (R4).
-MODULE_FIXTURES = ('virustotal', 'onionlookup')
+MODULE_FIXTURES = ('virustotal', 'onionlookup', 'cyberthreat')
 
 
 def recorded():
@@ -374,7 +374,13 @@ class RecordedAnswerTests(unittest.TestCase):
                                              for path in paths for payload in (safety.HOSTILE, MARKDOWN)]
             with self.subTest(fixture=label, step='the module answers'):
                 results = None
-                results = replies(module, fixture, answers)  # a module that cannot be loaded fails here, alone
+                try:
+                    results = replies(module, fixture, answers)  # a module that cannot be loaded fails here, alone
+                except ImportError as error:
+                    missing = safety.missing_preloaded(error)
+                    if not missing:
+                        raise
+                    self.skipTest(f'{module} needs {missing}, which is not installed here')
             if results is None:
                 continue
             (ordinary, crash), results = results[0], results[1:]

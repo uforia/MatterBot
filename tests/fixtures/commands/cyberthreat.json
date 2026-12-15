@@ -1,0 +1,13 @@
+{
+  "note": "Recorded from the cyberthreat.nl API on 2026-12-15 for an address it lists. No indicators are published in this repository: the address in the answer is <REDACTED>, and the query is a value reserved for documentation.",
+  "query": "192.0.2.1",
+  "answer": [
+    {
+      "address": "<REDACTED>",
+      "actor": "abushost",
+      "type": "Fastflux",
+      "last_seen": "2026-12-15T07:58:06.786933Z",
+      "credibility": 4
+    }
+  ]
+}

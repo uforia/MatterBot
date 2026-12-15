@@ -10,6 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_command_output_safety as harness  # noqa: E402
+from matterbot_structured import to_legacy  # noqa: E402
 
 
 class _Isolated:
@@ -39,6 +40,7 @@ class _Isolated:
     def run(self, *params):
         self.wire.calls = []
         out = self.command.process(f'@{self.module}', 'soc', 'alice', list(params), [], None)
+        out = to_legacy(out)
         messages = (out.get('messages') or []) if isinstance(out, dict) else []
         return '\n'.join(str(m.get('text', '')) for m in messages), [call['url'] for call in self.wire.calls]
 
@@ -81,7 +83,7 @@ class CyberthreatTests(unittest.TestCase):
 
     def isolated(self):
         tldextract = types.ModuleType('tldextract')
-        tldextract.extract = lambda value: types.SimpleNamespace(registered_domain='')
+        tldextract.TLDExtract = lambda **options: (lambda value: types.SimpleNamespace(top_domain_under_public_suffix=''))
         return _Isolated('cyberthreat', {'tldextract': tldextract})
 
     def test_loading_the_module_sends_no_request(self):

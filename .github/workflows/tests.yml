@@ -22,5 +22,10 @@ jobs:
         with:
           python-version: '3.12'
 
+      # cyberthreat finds a name's registered domain with tldextract (requirements.txt);
+      # without it the module does not load and its recorded answers fail R0.
+      - name: Install the packages the tests import
+        run: python -m pip install 'tldextract==5.4.0'
+
       - name: Run tests
         run: python -m unittest discover -s tests -v

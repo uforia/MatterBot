@@ -139,6 +139,7 @@ Ported so far:
 | `crtsh` | several records as a table, one line each in the card: the newest certificate per common name |
 | `sslmate` | several records as a table, one line each in the card; a note on the older certificates not shown |
 | `onionlookup` | one record in two groups (Seen, Content); its recorded answers in `tests/fixtures/onionlookup/`, see below |
+| `cyberthreat` | a record per hit on an address, one per domain with its subdomains, one for an actor; `tone` warning for a hit; recorded answers without indicators, see below |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot
@@ -165,6 +166,16 @@ leave its code span, and as a plain data field otherwise.
    for a module that asks several endpoints it covers one endpoint's shape. The
    others are safe for the same reason, as long as every API value is a field
    `value`; cover their parsing in the module's own tests.
+   No indicator from a source that lists bad infrastructure goes into this
+   repository: in its recorded answer, replace the addresses, domains, host
+   names and URLs it lists with `<REDACTED>`, and use a value reserved for
+   documentation as the query (`192.0.2.1`, `example.com`), as `cyberthreat`
+   does.
+   A package a module imports that loads `requests` itself when it is imported
+   (`tldextract`) is in `PRELOADED` in `tests/test_command_output_safety.py`,
+   so the harness loads it before it fakes `requests`. CI installs it
+   (`.github/workflows/tests.yml`); to run the tests locally, install it too
+   (`pip install tldextract`).
 
 ## Decisions
 

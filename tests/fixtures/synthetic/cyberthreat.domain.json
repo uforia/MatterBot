@@ -38,14 +38,5 @@
    ]
   }
  },
- "reply": "cyberthreat.nl *Hosting Intelligence* API search for `www.evil-hosting.example`:\nThe domainname `evil-hosting.example` is probably hosted on the `Bulletproof` network of actor **`Bulletproofhost`**.\nLast seen: 2026-11-30.\nWe have found the following subdomains: \n- `mail.evil-hosting.example`\n- `www.evil-hosting.example`.",
- "unreached": {
-  "domains?.results.0.actor": "the actor and network shown are the last result's",
-  "domains?.results.0.type": "the actor and network shown are the last result's",
-  "domains?.results.1.actor": "the actor and network shown are the last result's",
-  "domains?.results.1.type": "the actor and network shown are the last result's",
-  "domains?.results.0.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply",
-  "domains?.results.1.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply",
-  "domains?.results.2.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply"
- }
+ "reply": "**cyberthreat.nl**\n\ncyberthreat.nl *Hosting Intelligence* for `evil-hosting.example`:\n\n| Field | Value |\n| :- | :- |\n| **Domain** | `evil-hosting.example` |\n| **Actor** | `bulletproofhost` |\n| **Network** | `Bulletproof, Fastflux` |\n| **Credibility** | `2 \u00b7 Probable` |\n| **Last Seen** | `2026-11-30` |\n| **Subdomains** | `mail.evil-hosting.example, www.evil-hosting.example` |\n**cyberthreat.nl**\n\ncyberthreat.nl *Hosting Intelligence* for `evil-hosting.example`:\nDomain\n`evil-hosting.example`\nActor\n`bulletproofhost`\nNetwork\n`Bulletproof, Fastflux`\nCredibility\n`2 \u00b7 Probable`\nLast Seen\n`2026-11-30`\nSubdomains\n`mail.evil-hosting.example, www.evil-hosting.example`"
 }
