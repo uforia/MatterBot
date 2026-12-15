@@ -17,7 +17,11 @@ ADMIN_ONLY = True
 PUBLICDESCURL = True
 # API endpoint URL
 API = "/api"
-# Username and password to connect to the API endpoint.
+# An organization API token (opc_org.<token_id>.<secret>), made on the
+# organization's settings page in OpenCVE. Sent as `Authorization: Bearer`.
+TOKEN = "<your-opencve-api-token>"
+# Basic authentication, for an instance without API tokens (before OpenCVE
+# 2.4): leave TOKEN as it is and set these two instead.
 USERNAME = "<your-opencve-username>"
 PASSWORD = "<your-opencve-password>"
 # Number of entries to consider

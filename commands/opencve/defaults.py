@@ -6,6 +6,11 @@ APIURL = {
     'opencve':
         {
             'url': 'https://<your-OpenCVE-instance>/api',
+            # An organization API token (opc_org.<token_id>.<secret>), made on the
+            # organization's settings page in OpenCVE. Sent as `Authorization: Bearer`.
+            'token': '<your-OpenCVE-API-token>',
+            # Basic authentication, for an instance without API tokens (before
+            # OpenCVE 2.4): leave `token` as it is and set these two instead.
             'username': '<your-OpenCVE-username>',
             'password': '<your-OpenCVE-password>',
         },

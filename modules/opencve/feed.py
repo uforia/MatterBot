@@ -61,7 +61,11 @@ def query(settings=None):
     json_response = None
     if history:
         session = requests.Session()
-        session.auth = (settings.USERNAME,settings.PASSWORD)
+        token = getattr(settings, 'TOKEN', '')
+        if token and '<' not in token:
+            session.headers['Authorization'] = f'Bearer {token}'
+        else:
+            session.auth = (settings.USERNAME,settings.PASSWORD)
         with session.get(settings.URL+settings.API+'/cve', timeout=(10, 30)) as response:
             # Anything but the list is a failed fetch: say which, instead of
             # falling through to a name that was never bound.
