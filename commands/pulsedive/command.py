@@ -126,7 +126,11 @@ def _format(indicator, indicator_type, payload, max_threats, max_feeds):
 
     iid = payload.get('iid')
     if iid:
-        lines.append(f"| Reference | [PulseDive indicator {iid}](https://pulsedive.com/indicator/?iid={iid}) |")
+        # A link only for PulseDive's numeric indicator ID; anything else in a code span.
+        if re.fullmatch(r'[0-9]+', str(iid)):
+            lines.append(f"| Reference | [PulseDive indicator {iid}](https://pulsedive.com/indicator/?iid={iid}) |")
+        else:
+            lines.append(f"| Reference | `{_cell(iid)}` |")
 
     threats = payload.get('threats') or []
     if isinstance(threats, list) and threats:
@@ -142,7 +146,7 @@ def _format(indicator, indicator_type, payload, max_threats, max_feeds):
             cat = t.get('category') or ''
             risk = t.get('risk') or ''
             extra = ' · '.join(filter(None, [cat, risk]))
-            lines.append(f"- `{_cell(name)}`" + (f" — {_cell(extra)}" if extra else ''))
+            lines.append(f"- `{_cell(name)}`" + (f" — `{_cell(extra)}`" if extra else ''))
         if truncated:
             lines.append(f"_…{total - max_threats} more threat(s) not shown._")
 
@@ -159,7 +163,7 @@ def _format(indicator, indicator_type, payload, max_threats, max_feeds):
             name = f.get('name') or '?'
             org = f.get('organization') or f.get('org') or ''
             extra = org
-            lines.append(f"- `{_cell(name)}`" + (f" — {_cell(extra)}" if extra else ''))
+            lines.append(f"- `{_cell(name)}`" + (f" — `{_cell(extra)}`" if extra else ''))
         if truncated:
             lines.append(f"_…{total - max_feeds} more feed(s) not shown._")
 

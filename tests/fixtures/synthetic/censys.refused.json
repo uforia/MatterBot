@@ -1,0 +1,11 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Censys refuses (HTTP 403): its error text goes into the reply.",
+ "query": "8.8.8.8",
+ "status": 403,
+ "answer": {
+  "error": {
+   "message": "Your account does not include host lookups."
+  }
+ },
+ "reply": "Censys does not allow this lookup with this account: `Your account does not include host lookups`."
+}

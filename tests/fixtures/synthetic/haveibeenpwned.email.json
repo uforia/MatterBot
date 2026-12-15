@@ -1,0 +1,17 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "email",
+ "params": [
+  "email",
+  "user@example.com"
+ ],
+ "answer": [
+  {
+   "Name": "Adobe"
+  },
+  {
+   "Name": "LinkedIn"
+  }
+ ],
+ "reply": "| Breach Name         |\n|---------------------|\n| `Adobe`         |\n| `LinkedIn`         |"
+}

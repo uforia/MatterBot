@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import re
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -9,6 +10,22 @@ from pathlib import Path
 import logging
 
 log = logging.getLogger('MatterBot')
+
+
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _value(value):
+    """A count or a yes/no as it is; any other value from HIBP in a code span."""
+    if isinstance(value, (bool, int)):
+        return str(value)
+    return f"`{_cell(value)}`" if value not in (None, '') else ''
+
+
+def _link(url):
+    """The logo's address as it is (the client links it) only when it is a plain web address."""
+    return url if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)) else _value(url)
 _pkg = __package__ or Path(__file__).parent.name
 def _load(module_name):
     try:
@@ -88,7 +105,7 @@ def process(command, channel, username, params, files, conn):
                     breach_name = entry.get('Name', 'Unknown Breach Name')
 
                     # Append formatted information to the message
-                    message += f"| {breach_name}         |\n"
+                    message += f"| {_value(breach_name)}         |\n"
 
                 elif param_searchtype == "domain":
 
@@ -109,7 +126,7 @@ def process(command, channel, username, params, files, conn):
             breach_pwn_count = json_response.get('PwnCount', 0)
             breach_description = json_response.get('Description', 'No description available.')
             breach_logo = json_response.get('LogoPath', '')
-            breach_data_classes = ', '.join(json_response.get('DataClasses', []))
+            breach_data_classes = ', '.join(map(str, json_response.get('DataClasses', [])))
 
             # Extract boolean values
             is_verified = json_response.get('IsVerified', False)
@@ -124,23 +141,23 @@ def process(command, channel, username, params, files, conn):
             message += (
                 "| Attribute                | Value                                   |\n"
                 "|--------------------------|-----------------------------------------|\n"
-                f"| Breach Name              | {breach_name}                          |\n"
-                f"| Title                    | {breach_title}                         |\n"
-                f"| Domain                   | {breach_domain}                        |\n"
-                f"| Breach Date              | {breach_date}                          |\n"
-                f"| Added Date               | {added_date}                           |\n"
-                f"| Modified Date            | {modified_date}                        |\n"
-                f"| Total Accounts Compromised| {breach_pwn_count}                     |\n"
-                f"| Description              | {breach_description}                   |\n"
-                f"| Logo                     | {breach_logo}                          |\n"
-                f"| Data Classes             | {breach_data_classes}                  |\n"
-                f"| Is Verified              | {is_verified}                          |\n"
-                f"| Is Fabricated            | {is_fabricated}                        |\n"
-                f"| Is Sensitive             | {is_sensitive}                         |\n"
-                f"| Is Retired               | {is_retired}                           |\n"
-                f"| Is on Spam List          | {is_spam_list}                         |\n"
-                f"| Is Malware               | {is_malware}                           |\n"
-                f"| Is Subscription Free     | {is_subscription_free}                |"
+                f"| Breach Name              | {_value(breach_name)}                          |\n"
+                f"| Title                    | {_value(breach_title)}                         |\n"
+                f"| Domain                   | {_value(breach_domain)}                        |\n"
+                f"| Breach Date              | {_value(breach_date)}                          |\n"
+                f"| Added Date               | {_value(added_date)}                           |\n"
+                f"| Modified Date            | {_value(modified_date)}                        |\n"
+                f"| Total Accounts Compromised| {_value(breach_pwn_count)}                     |\n"
+                f"| Description              | {_value(breach_description)}                   |\n"
+                f"| Logo                     | {_link(breach_logo)}                          |\n"
+                f"| Data Classes             | {_value(breach_data_classes)}                  |\n"
+                f"| Is Verified              | {_value(is_verified)}                          |\n"
+                f"| Is Fabricated            | {_value(is_fabricated)}                        |\n"
+                f"| Is Sensitive             | {_value(is_sensitive)}                         |\n"
+                f"| Is Retired               | {_value(is_retired)}                           |\n"
+                f"| Is on Spam List          | {_value(is_spam_list)}                         |\n"
+                f"| Is Malware               | {_value(is_malware)}                           |\n"
+                f"| Is Subscription Free     | {_value(is_subscription_free)}                |"
             )
 
         if message:

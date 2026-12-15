@@ -1,0 +1,30 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "198.51.100.7",
+ "answer": {
+  "address": "198.51.100.7",
+  "geo_info": {
+   "country": {
+    "name": "Netherlands"
+   },
+   "organization": "Example Hosting B.V.",
+   "asn": "AS64500"
+  },
+  "lookup_results": {
+   "detected_by": 1,
+   "sources": [
+    {
+     "provider": "webroot.com",
+     "assessment": "malicious",
+     "update_time": "2026-11-29T00:00:00Z",
+     "category": "Botnet"
+    }
+   ]
+  }
+ },
+ "reply": "MetaDefender ip record for `198.51.100.7`:\n| Field | Value |\n| :- | :- |\n| **Query** | `198.51.100.7 (IP)` |\n| **Organisation** | `Example Hosting B.V.` |\n| **ASN** | `AS64500` |\n| **Detected by** | `1` |\n| Reference | [MetaDefender ip report](https://metadefender.opswat.com/threat-intelligence-feeds/ip/198.51.100.7) |\n\n**Detection sources (1 of 1):**\n| Provider | Status | Update | Detail |\n| :- | :- | :- | :- |\n| `webroot.com` | `malicious` | `2026-11-29T00:00:00Z` | `Botnet` |",
+ "unreached": {
+  "address": "the address shown is the one asked for",
+  "geo_info.country.name": "not shown: the module reads the country only when `address` is an object, and MetaDefender sends the address as text"
+ }
+}

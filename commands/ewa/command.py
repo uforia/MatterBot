@@ -346,7 +346,11 @@ def process(command, channel, username, params, files, conn):
                                     if 'data' in json_response:
                                         if 'pages' in json_response['data']:
                                             if 'create' in json_response['data']['pages']:
-                                                messages.append({'text': "Early Warning / Advisory page generated for ["+cve+"]("+settings.APIURL['ewa']['url']+"/"+locale+path+")"})
+                                                # The page's path is NVD's id for the CVE: a link only when it is one.
+                                                if re.fullmatch(r'CVE-\d{4}-\d{4,7}', str(cveid)):
+                                                    messages.append({'text': "Early Warning / Advisory page generated for ["+cve+"]("+settings.APIURL['ewa']['url']+"/"+locale+path+")"})
+                                                else:
+                                                    messages.append({'text': "Early Warning / Advisory page generated for `%s`." % (cve,)})
                             elif json_response['resultsPerPage'] == 0:
                                 messages.append({'text': "`%s` does not exist in the NVD." % (cve,)})
                         else:

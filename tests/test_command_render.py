@@ -21,9 +21,12 @@ for a module that asks two services (a request no part matches gets `{}`).
 whether they are installed (`attackmatrix` draws its graph only with `graphviz`).
 `fakes` names stand-ins for what a module asks other than a web API (see FAKES):
 `tool`, a command-line tool whose output is the answer; `certificate`, a TLS
-server whose certificate names are the answer; `tldextract`, the package.
+server whose certificate names are the answer; `tldextract`, the package; `pypandoc`
+and `weasyprint`, empty, for `ewa`, whose PDF path alone uses them.
 `module` sets module globals before each answer, as `settings` sets settings, for a
 module that keeps an API's answer between commands (`cyberthreat`'s actor list).
+`status` is the HTTP status of every response (200 when not given), for the reply a
+module gives when its API refuses.
 
 Lines inside a code block are left alone, as R1 leaves them: there a quote or a
 heading is text. What a value must not do there is open or close a block, so a
@@ -39,6 +42,10 @@ unless `unreached` names it and says why: a field that stops reaching it is one
 this test stopped checking, or a reply the module lost.
 
 When a module's rendering changes on purpose, write its new reply into `reply`.
+
+The answers recorded from live APIs for R1 (tests/fixtures/commands/<module>.json and
+tests/fixtures/virustotal/) go through the same replacements, for text only: their
+replies are not pinned, and a field need not reach the reply.
 """
 
 import contextlib
@@ -132,7 +139,13 @@ def _tldextract(wire):
     return _module('tldextract', types.SimpleNamespace(extract=extract))
 
 
-FAKES = {'tool': _tool, 'certificate': _certificate, 'tldextract': _tldextract}
+def _unused(name):
+    """A package only another path of the module uses: there, empty, so that the module loads."""
+    return lambda wire: _module(name, types.SimpleNamespace())
+
+
+FAKES = {'tool': _tool, 'certificate': _certificate, 'tldextract': _tldextract,
+         'pypandoc': _unused('pypandoc'), 'weasyprint': _unused('weasyprint')}
 
 
 def fixtures():
@@ -193,7 +206,7 @@ def _replies(name, fixture, answers):
                 setattr(cmd.settings, key, json.loads(json.dumps(value)))
             for key, value in (fixture.get('module') or {}).items():
                 setattr(cmd, key, json.loads(json.dumps(value)))
-            text, _, crash = safety._call(process, bind, wire, fixture['query'], payload=answer)
+            text, _, crash = safety._call(process, bind, wire, fixture['query'], status=fixture.get('status', 200), payload=answer)
             out.append((text, crash))
         return out
 
@@ -256,6 +269,38 @@ class SyntheticAnswerTests(unittest.TestCase):
             with self.subTest(fixture=name):
                 self.assertEqual(sorted(expected), sorted({'.'.join(map(str, p)) for p in paths} - reached),
                                  'the fields hostile text does not reach, against those `unreached` names')
+
+
+def recorded():
+    """The answers recorded from live APIs, as (module, label, fixture)."""
+    found = [(path.stem, path.name, path) for path in sorted(safety.FIXTURES.glob('*.json'))]
+    found += [('virustotal', f'virustotal/{path.name}', path)
+              for path in sorted((safety.REPO_ROOT / 'tests' / 'fixtures' / 'virustotal').glob('*.json'))]
+    return [(module, label, json.loads(path.read_text())) for module, label, path in found]
+
+
+class RecordedAnswerTests(unittest.TestCase):
+    def test_there_are_recorded_answers(self):
+        self.assertTrue(recorded(), f'no fixtures in {safety.FIXTURES}')
+
+    def test_text_from_the_api_stays_in_its_place(self):
+        for module, label, fixture in recorded():
+            paths = list(safety._string_paths(fixture['answer']))
+            answers = [fixture['answer']] + [with_value(fixture['answer'], path, payload)
+                                             for path in paths for payload in (safety.HOSTILE, MARKDOWN)]
+            with self.subTest(fixture=label, step='the module answers'):
+                results = None
+                results = replies(module, fixture, answers)  # a module that cannot be loaded fails here, alone
+            if results is None:
+                continue
+            (ordinary, crash), results = results[0], results[1:]
+            with self.subTest(fixture=label, step='the ordinary reply'):
+                self.assertIsNone(crash)
+                self.assertEqual([], breakouts(ordinary))
+            for (path, payload), (text, crash) in zip([(p, h) for p in paths for h in ('R1', '#430')], results):
+                with self.subTest(fixture=label, field='.'.join(map(str, path)), payload=payload):
+                    self.assertIsNone(crash)
+                    self.assertEqual([], breakouts(text, ordinary))
 
 
 class BreakoutTests(unittest.TestCase):

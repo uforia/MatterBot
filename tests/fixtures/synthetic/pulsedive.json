@@ -1,0 +1,30 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. PulseDive sends `iid` as a number; here it is text, so that the hostile values reach the link built from it.",
+ "query": "evil-hosting.example",
+ "answer": {
+  "iid": "57",
+  "type": "domain",
+  "risk": "high",
+  "risk_recommended": "high",
+  "stamp_added": "2025-03-02 10:11:12",
+  "stamp_updated": "2026-11-30 08:00:00",
+  "manualrisk": "",
+  "threats": [
+   {
+    "name": "Zloader",
+    "category": "malware",
+    "risk": "high"
+   }
+  ],
+  "feeds": [
+   {
+    "name": "Zloader C2 Feed",
+    "organization": "abuse.ch"
+   }
+  ]
+ },
+ "reply": "PulseDive lookup for `evil-hosting.example`:\n| Field | Value |\n| :- | :- |\n| **Indicator** | `evil-hosting.example` |\n| **Type** | `domain` |\n| **Risk** | `high` |\n| **First seen** | `2025-03-02 10:11:12` |\n| **Last updated** | `2026-11-30 08:00:00` |\n| Reference | [PulseDive indicator 57](https://pulsedive.com/indicator/?iid=57) |\n\n**Threats (1 of 1):**\n- `Zloader` — `malware · high`\n\n**Feeds (1 of 1):**\n- `Zloader C2 Feed` — `abuse.ch`",
+ "unreached": {
+  "risk": "`risk_recommended` is shown in its place"
+ }
+}

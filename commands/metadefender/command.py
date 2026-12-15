@@ -120,7 +120,9 @@ def _format_hash(query, label, payload, max_engines):
     for k, v in rows:
         lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
 
-    sha256 = file_info.get('sha256') or query
+    sha256 = file_info.get('sha256')
+    if not re.fullmatch(r'[A-Fa-f0-9]{64}', str(sha256 or '')):
+        sha256 = query  # the link only for a hash: the API's field, or else the one asked for
     lines.append(f"| Reference | [MetaDefender hash report](https://metadefender.opswat.com/results/file/{sha256}/hash/overview) |")
 
     # Engine detections: scan_results.scan_details is a dict {engine: {…}}.
