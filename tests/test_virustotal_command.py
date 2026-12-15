@@ -187,6 +187,16 @@ class UrlTests(unittest.TestCase):
             f'| **Report** | [VirusTotal detailed report](https://www.virustotal.com/gui/url/{self.ID}) |',
         ])
 
+    def test_header_names_are_found_in_any_case(self):
+        # Header names do not depend on case, and over HTTP/2 they arrive in lower case.
+        answer = copy.deepcopy(URL)
+        answer['data']['attributes']['last_http_response_headers'] = {
+            'content-type': 'text/html', 'CONTENT-LENGTH': '1256', 'server': 'nginx'}
+        result, _ = _process(['hxxps://example[.]com/a'], {f'urls/{self.ID}': FakeResponse(answer)})
+        rows = _rows(_text(result))
+        self.assertIn('| **Content** | `text/html (1256 bytes)` |', rows)
+        self.assertIn('| **Server** | `nginx` |', rows)
+
 
 class MitreTests(unittest.TestCase):
     def test_tactics_and_techniques_are_listed_once_with_links_built_from_the_id(self):
