@@ -132,6 +132,29 @@ class ClassifyTests(unittest.TestCase):
             self.assertIn(cmdutils.classify(value)[1], cmdutils.TYPES)
 
 
+class CountryFieldTests(unittest.TestCase):
+    """A country gets its flag only where the code and the name cannot leave their place."""
+
+    def test_a_code_and_a_plain_name_get_the_flag(self):
+        self.assertEqual(cmdutils.country_field('US', 'United States', group='Location'), {
+            'name': 'Country', 'value': ':flag-us: `United States`', 'stixtype': 'x-mb:markdown', 'group': 'Location'})
+        self.assertEqual(cmdutils.country_field('ci', "Côte d'Ivoire")['value'], ":flag-ci: `Côte d'Ivoire`")
+
+    def test_without_a_name_the_code_is_shown(self):
+        self.assertEqual(cmdutils.country_field('NL', name='Geo'),
+                         {'name': 'Geo', 'value': ':flag-nl: `NL`', 'stixtype': 'x-mb:markdown'})
+
+    def test_anything_else_is_data_without_a_flag(self):
+        cases = (('US\n', 'United States'), ('USA', 'United States'), ('U1', 'X'), (None, 'X'),
+                 ('US', 'United States\n'), ('US', 'A`@all`'), ('US', 'A|B'), ('US', '[x](https://evil.example)'),
+                 ('US', ''), ('US: @all :x', None))
+        for code, country in cases:
+            with self.subTest(code=code, country=country):
+                field = cmdutils.country_field(code, country)
+                self.assertNotIn('stixtype', field)
+                self.assertEqual(field['value'], str(code if country is None else country))
+
+
 class AcceptsTests(unittest.TestCase):
     def test_no_declaration_accepts_anything(self):
         # Backwards compatibility: an un-annotated command runs as before.

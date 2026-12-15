@@ -14,8 +14,8 @@
   },
   "continent": "North America"
  },
- "reply": "IPWHOIS lookup for `8.8.8.8` | ISP: `Google LLC`, ASN `15169` | Geo: `Mountain View`, `United States` 🇺🇸, `North America`",
+ "reply": "**IPWHOIS**\n\nLookup of `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| ***Location*** |  |\n| **Country** | `United States` |\n| **City** | `Mountain View` |\n| **Continent** | `North America` |\n| ***Network*** |  |\n| **ASN** | `AS15169` |\n| **ISP** | `Google LLC` |\n**IPWHOIS**\n\nLookup of `8.8.8.8`:\nLocation\n\nCountry\n`United States`\nCity\n`Mountain View`\nContinent\n`North America`\nNetwork\n\nASN\n`AS15169`\nISP\n`Google LLC`",
  "unreached": {
-  "flag.emoji": "shown only when it is a flag"
+  "flag.emoji": "the flag comes from country_code, checked; this emoji is not shown"
  }
 }

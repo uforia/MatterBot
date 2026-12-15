@@ -1,0 +1,334 @@
+{
+  "query": "8.8.8.8",
+  "answer": {
+    "messages": [
+      [
+        "info",
+        "IP address has been converted to a prefix"
+      ]
+    ],
+    "see_also": [],
+    "version": "4.1",
+    "data_call_name": "whois",
+    "data_call_status": "supported",
+    "cached": false,
+    "expiry": "2026-12-15T14:54:37.682594",
+    "query_id": "20261215144936-1de43188-9545-48bb-8249-b5ac44dc53b9",
+    "process_time": 1466,
+    "server_id": "app181",
+    "build_version": "v0.12.9-2026.12.15",
+    "pipeline": "1576997",
+    "status": "ok",
+    "status_code": 200,
+    "time": "2026-12-15T14:49:37.685977",
+    "data": {
+      "records": [
+        [
+          {
+            "key": "NetRange",
+            "value": "8.8.8.0 - 8.8.8.255",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "CIDR",
+            "value": "8.8.8.0/24",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "NetName",
+            "value": "GOGL",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "NetHandle",
+            "value": "NET-8-8-8-0-2",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Parent",
+            "value": "NET8 (NET-8-0-0-0-0)",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "NetType",
+            "value": "Direct Allocation",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OriginAS",
+            "value": "",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Organization",
+            "value": "Google LLC (GOGL)",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "RegDate",
+            "value": "2023-12-28",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Ref",
+            "value": "https://rdap.arin.net/registry/ip/8.8.8.0",
+            "comment": null,
+            "details_link": "https://rdap.arin.net/registry/ip/8.8.8.0"
+          },
+          {
+            "key": "source",
+            "value": "ARIN",
+            "comment": null,
+            "details_link": null
+          }
+        ],
+        [
+          {
+            "key": "OrgAbuseHandle",
+            "value": "ABUSE5250-ARIN",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OrgAbuseName",
+            "value": "Abuse",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OrgAbusePhone",
+            "value": "+1-650-253-0000",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OrgAbuseEmail",
+            "value": "network-abuse@google.com",
+            "comment": null,
+            "details_link": "mailto:network-abuse@google.com"
+          },
+          {
+            "key": "OrgAbuseRef",
+            "value": "https://rdap.arin.net/registry/entity/ABUSE5250-ARIN",
+            "comment": null,
+            "details_link": "https://rdap.arin.net/registry/entity/ABUSE5250-ARIN"
+          },
+          {
+            "key": "source",
+            "value": "ARIN",
+            "comment": null,
+            "details_link": null
+          }
+        ],
+        [
+          {
+            "key": "OrgName",
+            "value": "Google LLC",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OrgId",
+            "value": "GOGL",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Address",
+            "value": "1600 Amphitheatre Parkway",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "City",
+            "value": "Mountain View",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "StateProv",
+            "value": "CA",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "PostalCode",
+            "value": "94043",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Country",
+            "value": "US",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "RegDate",
+            "value": "2000-03-30",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "Please note that the recommended way to file abuse complaints are located in the following links.",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "To report abuse and illegal activity: https://www.google.com/contact/",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "For legal requests: http://support.google.com/legal",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "Regards,",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Comment",
+            "value": "The Google Team",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "Ref",
+            "value": "https://rdap.arin.net/registry/entity/GOGL",
+            "comment": null,
+            "details_link": "https://rdap.arin.net/registry/entity/GOGL"
+          },
+          {
+            "key": "source",
+            "value": "ARIN",
+            "comment": null,
+            "details_link": null
+          }
+        ],
+        [
+          {
+            "key": "OrgTechHandle",
+            "value": "ZG39-ARIN",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OrgTechName",
+            "value": "Google LLC",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OrgTechPhone",
+            "value": "+1-650-253-0000",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "OrgTechEmail",
+            "value": "arin-contact@google.com",
+            "comment": null,
+            "details_link": "mailto:arin-contact@google.com"
+          },
+          {
+            "key": "OrgTechRef",
+            "value": "https://rdap.arin.net/registry/entity/ZG39-ARIN",
+            "comment": null,
+            "details_link": "https://rdap.arin.net/registry/entity/ZG39-ARIN"
+          },
+          {
+            "key": "source",
+            "value": "ARIN",
+            "comment": null,
+            "details_link": null
+          }
+        ]
+      ],
+      "irr_records": [
+        [
+          {
+            "key": "route",
+            "value": "8.8.8.0/24",
+            "comment": null,
+            "details_link": "https://stat.ripe.net/8.8.8.0/24"
+          },
+          {
+            "key": "origin",
+            "value": "15169",
+            "comment": null,
+            "details_link": "https://stat.ripe.net/AS15169"
+          },
+          {
+            "key": "descr",
+            "value": "Google",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "notify",
+            "value": "radb-contact@google.com",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "mnt-by",
+            "value": "MAINT-AS15169",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "source",
+            "value": "RADB",
+            "comment": null,
+            "details_link": null
+          },
+          {
+            "key": "last-modified",
+            "value": "2023-11-13T16:14:55Z",
+            "comment": null,
+            "details_link": null
+          }
+        ]
+      ],
+      "authorities": [
+        "arin"
+      ],
+      "resource": "8.8.8.8",
+      "query_time": "2026-12-15T14:49:00"
+    }
+  }
+}

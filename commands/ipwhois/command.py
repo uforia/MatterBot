@@ -33,53 +33,65 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 # IPv4 only: the module validates with a v4 regex and does not handle IPv6.
+_IPV4_RE = re.compile(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-9]*)?$")
+_EMPTY = (None, '', '-')
+_LOCATION = (('region', 'Region'), ('city', 'City'), ('postal', 'Postal Code'), ('continent', 'Continent'))
+_NETWORK = (('org', 'Organisation'), ('isp', 'ISP'), ('domain', 'Domain'))
 
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+def _asn(value):
+    """An AS number as AS15169, whether the API sends 15169 or "AS15169"."""
+    value = str(value)
+    return value if value[:2].upper() == 'AS' else f'AS{value}'
+
+
+def _field(group, name, value):
+    return {'name': name, 'value': value, 'group': group}
+
+
+def _fields(answer):
+    """Every field the answer has, grouped as Location and Network."""
+    fields = []
+    if answer.get('country') not in _EMPTY:
+        fields.append(cmdutils.country_field(answer.get('country_code'), answer['country'], group='Location'))
+    fields += [_field('Location', label, answer[key]) for key, label in _LOCATION if answer.get(key) not in _EMPTY]
+    timezone = answer.get('timezone')
+    if isinstance(timezone, dict) and timezone.get('id') not in _EMPTY:
+        utc = f" (UTC {timezone['utc']})" if timezone.get('utc') not in _EMPTY else ''
+        fields.append(_field('Location', 'Timezone', f"{timezone['id']}{utc}"))
+    if answer.get('latitude') is not None and answer.get('longitude') is not None:
+        fields.append(_field('Location', 'Coordinates', f"{answer['latitude']}, {answer['longitude']}"))
+    connection = answer.get('connection') if isinstance(answer.get('connection'), dict) else {}
+    if connection.get('asn') not in (None, '', 0):
+        fields.append(_field('Network', 'ASN', _asn(connection['asn'])))
+    for key, label in _NETWORK:
+        value = connection.get(key)
+        # The ISP is often the organisation again.
+        if value not in _EMPTY and not (key == 'isp' and value == connection.get('org')):
+            fields.append(_field('Network', label, value))
+    return fields
+
 
 @cmdutils.handles(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        params = params[0].replace('[.]','.')
-        try:
-            data = None
-            if re.search(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-9]*)?$", params):
-                data = params.split(':')[0]
-            if data:
-                with requests.get(settings.APIURL['ipwhois']['url'] + data, timeout=(10, 30)) as response:
-                    json_response = response.json()
-                    message = 'IPWHOIS lookup for `%s`' % (data,)
-                    if 'success' in json_response:
-                        if json_response['success'] is not True:
-                            return {'messages': [
-                                {'text': 'IPWHOIS errored out while searching for `%s`' % (params,)}
-                            ]}
-                        if 'connection' in json_response:
-                            if 'isp' in json_response['connection']:
-                                message += ' | ISP: `' + _cell(json_response['connection']['isp']) + '`'
-                            if 'asn' in json_response['connection']:
-                                asn = json_response['connection']['asn']
-                                if asn != 0:
-                                    message += ', ASN `' + _cell(asn) + '`'
-                        if 'city' in json_response:
-                            message += ' | Geo: `' + _cell(json_response['city']) + '`'
-                        if 'country' in json_response:
-                            message += ', `' + _cell(json_response['country']) + '`'
-                        if 'flag' in json_response:
-                            # Only a flag: two regional indicator symbols, nothing else.
-                            if re.fullmatch('[\U0001F1E6-\U0001F1FF]{2}', str(json_response['flag'].get('emoji', ''))):
-                                message += ' ' + json_response['flag']['emoji']
-                        if 'continent' in json_response:
-                                message += ', `' + _cell(json_response['continent']) + '`'
-                        return {'messages': [
-                            {'text': message.strip()},
-                        ]}
-        except Exception:
-            # Exceptions have no .message in Python 3: this used to raise again. Their
-            # text stays in the log, as in the other modules.
-            log.exception("ipwhois module error")
-            return {'messages': [
-                {'text': 'The IPWHOIS lookup failed; see the bot log for details.'},
-            ]}
+    if not params:
+        return None
+    query = params[0].replace('[.]', '.')
+    if not _IPV4_RE.search(query):
+        return None
+    ip = query.split(':')[0]
+    try:
+        with requests.get(settings.APIURL['ipwhois']['url'] + ip, timeout=(10, 30)) as response:
+            answer = response.json()
+        if not isinstance(answer, dict) or answer.get('success') is not True:
+            return {'messages': [{'text': f'IPWHOIS errored out while searching for `{ip}`'}]}
+        fields = _fields(answer)
+        if not fields:
+            return {'messages': [{'text': f'IPWHOIS has no data for `{ip}`.'}]}
+        return {'source': 'IPWHOIS', 'responses': [{'preamble': f'Lookup of `{ip}`:', 'records': [{'fields': fields}]}]}
+    except Exception:
+        # Exceptions have no .message in Python 3: this used to raise again. Their
+        # text stays in the log, as in the other modules.
+        log.exception("ipwhois module error")
+        return {'messages': [{'text': 'The IPWHOIS lookup failed; see the bot log for details.'}]}

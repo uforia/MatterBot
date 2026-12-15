@@ -34,69 +34,73 @@ settings = SimpleNamespace(**_settings_dict)
 log = logging.getLogger('MatterBot')
 
 
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+_IPV4_RE = re.compile(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-9]*)?$")
+# Registry keys, read in any case: RIPE, APNIC and AFRINIC write `country`,
+# ARIN writes `Country`. Each field collects the values of its keys over all records.
+_KEYS = {
+    'inetnum': 'Range', 'inet6num': 'Range', 'netrange': 'Range',
+    'cidr': 'CIDR', 'route': 'CIDR', 'route6': 'CIDR',
+    'origin': 'Origin AS', 'originas': 'Origin AS',
+    'netname': 'Network Name',
+    'orgname': 'Organisation', 'org-name': 'Organisation', 'descr': 'Organisation',
+    'country': 'Country',
+}
+_GROUPS = (('Network', ('Range', 'CIDR', 'Origin AS')), ('Owner', ('Network Name', 'Organisation')))
+_ASN_RE = re.compile(r'(?i)(?:AS)?([0-9]{1,10})')
+
+
+def _collected(data):
+    """Every value of the keys in _KEYS, per field, each once, in the order the records give them."""
+    found = {}
+    for subtree in ('records', 'irr_records'):
+        for record in data.get(subtree) or []:
+            for entry in record if isinstance(record, list) else []:
+                if not isinstance(entry, dict) or str(entry.get('key', '')).lower() not in _KEYS:
+                    continue
+                label = _KEYS[str(entry['key']).lower()]
+                for value in str(entry.get('value') or '').split(', '):
+                    value = value.strip()
+                    if label == 'Origin AS' and _ASN_RE.fullmatch(value):
+                        value = 'AS' + _ASN_RE.fullmatch(value).group(1)
+                    if value:
+                        found.setdefault(label, {})[value] = None
+    return {label: list(values) for label, values in found.items()}
+
+
+def _fields(data):
+    found = _collected(data)
+    fields = []
+    for group, labels in _GROUPS:
+        fields += [{'name': label, 'value': ', '.join(found[label]), 'group': group} for label in labels if label in found]
+    countries = found.get('Country', [])
+    if len(countries) == 1:
+        fields.append(cmdutils.country_field(countries[0], group='Owner'))
+    elif countries:
+        fields.append({'name': 'Country', 'value': ', '.join(countries), 'group': 'Owner'})
+    authorities = [str(name).upper() for name in data.get('authorities') or [] if name]
+    if fields and authorities:
+        fields.append({'name': 'Registry', 'value': ', '.join(authorities), 'group': 'Owner'})
+    return fields
 
 
 @cmdutils.handles(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        params = params[0].replace('[', '').replace(']', '').replace('hxxp','http')
-        headers = {
-            'Content-Type': settings.CONTENTTYPE,
-        }
-        try:
-            data = None
-            if re.search(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-9]*)?$", params):
-                data = params.split(':')[0]
-            if data:
-                with requests.get(settings.APIURL['ripewhois']['url'] + data, timeout=(10, 30)) as response:
-                    json_response = response.json()
-                    message = 'RIPE WHOIS lookup for `%s`' % (params,)
-                    if 'status' in json_response:
-                        if json_response['status'] == 'error':
-                            return {'messages': [
-                                {'text': 'RIPE WHOIS errored out while searching for `%s`' % (params,)}
-                            ]}
-                    if 'data' in json_response:
-                        data = json_response['data']
-                        orgs = set()
-                        ranges = set()
-                        countries = set()
-                        for subtree in ['records', 'irr_records']:
-                            if subtree in data:
-                                records = data[subtree]
-                                for record in records:
-                                    for entry in record:
-                                        key = entry['key']
-                                        values = entry['value']
-                                        if key == 'inetnum' or key == 'NetRange':
-                                            values = values.split(', ')
-                                            for value in values:
-                                                ranges.add(value)
-                                        if key == 'descr' or key == 'OrgName' or key == 'netname':
-                                            values = values.split(', ')
-                                            for value in values:
-                                                orgs.add(value)
-                                        if key == 'country':
-                                            values = values.split(', ')
-                                            for value in values:
-                                                # A flag only for a two-letter country code.
-                                                flag = ' :flag-' + value.lower() + ':' if re.fullmatch('[A-Za-z]{2}', value) else ''
-                                                countries.add('`' + _cell(value) + '`' + flag)
-                        orgs = orgs if len(orgs) > 0 else ["Unknown"]
-                        ranges = ranges if len(ranges) > 0 else ["Unknown"]
-                        countries = countries if len(countries) > 0 else ["`Unknown`"]
-                        message += ' | Orgs: `' + '`, `'.join(_cell(org) for org in sorted(orgs)) + '`'
-                        message += ' | CIDR: `' + '`, `'.join(_cell(cidr) for cidr in sorted(ranges)) + '`'
-                        message += ' | Geo: ' + ', '.join(sorted(countries))
-                        return {'messages': [
-                            {'text': message.strip()}
-                        ]}
-        except Exception:
-            log.exception("ripewhois module error")
-            return {'messages': [
-                {'text': 'The RIPE WHOIS lookup failed; see the bot log for details.'}
-            ]}
+    if not params:
+        return None
+    query = params[0].replace('[', '').replace(']', '').replace('hxxp', 'http')
+    if not _IPV4_RE.search(query):
+        return None
+    ip = query.split(':')[0]
+    try:
+        with requests.get(settings.APIURL['ripewhois']['url'] + ip, timeout=(10, 30)) as response:
+            answer = response.json()
+        if not isinstance(answer, dict) or answer.get('status') == 'error':
+            return {'messages': [{'text': f'RIPE WHOIS errored out while searching for `{ip}`'}]}
+        fields = _fields(answer['data']) if isinstance(answer.get('data'), dict) else []
+        if not fields:
+            return {'messages': [{'text': f'RIPE WHOIS has no records for `{ip}`.'}]}
+        return {'source': 'RIPE WHOIS', 'responses': [{'preamble': f'Lookup of `{ip}`:', 'records': [{'fields': fields}]}]}
+    except Exception:
+        log.exception("ripewhois module error")
+        return {'messages': [{'text': 'The RIPE WHOIS lookup failed; see the bot log for details.'}]}

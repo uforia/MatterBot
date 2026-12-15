@@ -340,3 +340,31 @@ def aitool(func):
     """
     func.aitool = True
     return func
+
+
+# --- Structured output ----------------------------------------------------------
+
+MARKDOWN = 'x-mb:markdown'
+# The flag is an emoji outside any code span, so a flagged country is the module's
+# Markdown: shown only for a code of two letters and a name that cannot leave the
+# code span it goes in (letters, digits, spaces and . , ' ( ) -, no backtick).
+_COUNTRY_CODE_RE = re.compile(r'[A-Za-z]{2}')
+_COUNTRY_NAME_RE = re.compile(r"[\w .,'()-]+")
+
+
+def country_field(code, country=None, name='Country', group=None):
+    """A structured field for a country, with its flag where that is safe.
+
+    `code` is the API's country code and `country` its name for it; without a
+    name the code is shown. A code and name that pass the checks become
+    ``:flag-us: `United States```, typed x-mb:markdown. Anything else is a plain
+    data field without a flag, so API text never reaches Markdown unchecked.
+    """
+    shown = str(code if country is None else country)
+    if _COUNTRY_CODE_RE.fullmatch(str(code)) and _COUNTRY_NAME_RE.fullmatch(shown):
+        field = {'name': name, 'value': f':flag-{str(code).lower()}: `{shown}`', 'stixtype': MARKDOWN}
+    else:
+        field = {'name': name, 'value': shown}
+    if group:
+        field['group'] = group
+    return field
