@@ -158,9 +158,9 @@ class RecordedAnswerTests(unittest.TestCase):
         result, _ = _process(['example.com'], {'domains/example.com': FakeResponse(DOMAIN)})
         self.assertEqual(_rows(_text(result)), [
             '| ***DNS*** |  |',
-            '| **DNS A** | `104.20.23.154, 172.66.147.243` |',
-            '| **DNS NS** | `elliott.ns.cloudflare.com, hera.ns.cloudflare.com` |',
-            '| **DNS TXT** | `_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9, v=spf1 -all` |',
+            '| **A** | `104.20.23.154, 172.66.147.243` |',
+            '| **NS** | `elliott.ns.cloudflare.com, hera.ns.cloudflare.com` |',
+            '| **TXT** | `_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9, v=spf1 -all` |',
             '| ***Certificate*** |  |',
             '| **Domain Name(s)** | `*.example.com, example.com` |',
             '| **Key** | `EC-secp256r1` |',
