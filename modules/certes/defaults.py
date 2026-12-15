@@ -24,3 +24,6 @@ TOPICS = (
 ADMIN_ONLY = False
 ENTRIES = 10
 TRANSLATION = True
+# Post an entry's English page, with its English title, where INCIBE has one
+# (see feed.py, "The English page of an entry"); the others keep TRANSLATION.
+ENGLISH = True
