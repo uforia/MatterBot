@@ -34,6 +34,52 @@ settings = SimpleNamespace(**_settings_dict)
 
 log = logging.getLogger('MatterBot')
 
+# The table's columns: a field of an issuance, and its heading.
+FIELDS = collections.OrderedDict({
+    'dns_names': 'Hostname(s)',
+    'issuer': 'Certificate Authority',
+    'cert_sha256': 'SHA256 hash',
+    'revoked': 'Revocation Status',
+})
+
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _code(value):
+    """A value from the API in a code span; a dash for an empty one, as `` is no code span."""
+    text = _cell(value).strip()
+    return f"`{text}`" if text else '-'
+
+
+def _row(issuance):
+    """One certificate: the names it is for, the CA that issued it, its hash, and whether it is revoked."""
+    names = issuance.get('dns_names')
+    names = ', '.join(str(name) for name in names) if isinstance(names, list) else ''
+    issuer = issuance.get('issuer')
+    issuer = (issuer.get('friendly_name') or issuer.get('name') or '') if isinstance(issuer, dict) else ''
+    revoked = issuance.get('revoked')
+    # Cert Spotter sends null when it does not know.
+    status = '**Revoked**' if revoked is True else 'Not revoked' if revoked is False else 'Unknown'
+    return f"| {_code(names)} | {_code(issuer)} | {_code(issuance.get('cert_sha256') or '')} | {status} |"
+
+
+def _table(query, issuances, limit):
+    """The certificates in Cert Spotter's answer, the newest first, at most `limit` of them."""
+    issuances = sorted((i for i in issuances if isinstance(i, dict)),
+                       key=lambda issuance: str(issuance.get('not_before') or ''), reverse=True)
+    shown = issuances[:limit]
+    lines = ['SSLMate Certificate Transparency lookup for `%s`:' % (query,), '',
+             '| ' + ' | '.join(FIELDS.values()) + ' |',
+             '| :- ' * len(FIELDS) + '|']
+    lines.extend(_row(issuance) for issuance in shown)
+    if len(shown) < len(issuances):
+        lines.append('')
+        lines.append(f"_…{len(issuances) - len(shown)} older certificate(s) not shown._")
+    return '\n'.join(lines)
+
 
 @cmdutils.handles(cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
@@ -48,54 +94,31 @@ def process(command, channel, username, params, files, conn):
                 hostname = params
             elif params.startswith('http'):
                 try:
-                    parsed_url = urllib.parse.urlparse(params)
-                    hostname = parsed_url.netloc
+                    # The host alone: a URL's netloc may carry a port or a login.
+                    hostname = urllib.parse.urlparse(params).hostname
                 except:
                     messages.append({'text': 'SSLMate: `%s` is not a valid domain name!' % (params,)})
             if hostname:
-                fieldNames = collections.OrderedDict({
-                    'dns_names': 'Hostname(s)',
-                    'issuer': 'Certificate Authority',
-                    'cert_sha256': 'SHA256 hash',
-                    'revoked': 'Revocation Status',
-                })
-                message = 'SSLMate Certificate Transparency lookup for `%s`:' % (params,)
-                endpoint = settings.APIURL['sslmate']['url']+hostname
+                endpoint = settings.APIURL['sslmate']['url'] + urllib.parse.quote(hostname, safe='')
                 if len(settings.EXPANDFIELDS):
                     endpoint += '&expand=' + '&expand='.join(settings.EXPANDFIELDS)
-                apikey = settings.APIURL['sslmate']['key']
                 headers = {
-                    'Authorization': 'Bearer %s' % apikey,
                     'Content-Type': settings.CONTENTTYPE,
                 }
+                # Cert Spotter answers without a key too, a few times an hour: the placeholder is no key.
+                apikey = settings.APIURL['sslmate'].get('key')
+                if apikey and not str(apikey).startswith('<'):
+                    headers['Authorization'] = 'Bearer %s' % apikey
                 with requests.get(endpoint, headers=headers, timeout=(10, 30)) as response:
-                    json_response = response.json()
-                    if len(json_response):
-                        if 'code' in json_response:
-                            if json_response['code'] != 'service_outage':
-                                message += '\n\n'
-                                for fieldName in fieldNames:
-                                    message += '| '+fieldNames[fieldName]+' '
-                                message += '|\n'
-                                message += '| :- '*len(fieldNames)
-                                message += '|\n'
-                                for id in json_response:
-                                    for fieldName in fieldNames:
-                                        if fieldName in id:
-                                            if isinstance(id[fieldName], list):
-                                                fieldContents = ', '.join(id[fieldName])
-                                            else:
-                                                fieldContents = id[fieldName]
-                                            if fieldName == 'issuer':
-                                                fieldContents = id[fieldName]['friendly_name']
-                                            if fieldName == 'revoked':
-                                                fieldContents = '**Revoked**' if id[fieldName] else 'Not revoked'
-                                            message += '| %s ' % fieldContents
-                                        else:
-                                            message += '| - '
-                                    message += '|\n'
-                                message += '|\n\n'
-                                messages.append({'text': message})
+                    answer = response.json()
+                # A list of issuances; an object with `code` and `message` when Cert Spotter refuses.
+                if isinstance(answer, list) and answer:
+                    messages.append({'text': _table(params, answer, int(getattr(settings, 'MAX_ROWS', 20)))})
+                elif isinstance(answer, list):
+                    messages.append({'text': 'SSLMate: no certificates found for `%s`.' % (params,)})
+                elif isinstance(answer, dict):
+                    said = answer.get('message') or answer.get('code') or 'no reason given'
+                    messages.append({'text': 'SSLMate: Cert Spotter refused the lookup: %s' % (_code(said),)})
         except Exception:
             log.exception("sslmate module error")
             messages.append({'text': 'The SSLMate lookup failed; see the bot log for details.'})
