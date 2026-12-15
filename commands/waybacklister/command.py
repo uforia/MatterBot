@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 from commands import cmdutils
+from matterbot_formatting import sanitize_block
 import logging
 import re
 from urllib.parse import urlsplit
@@ -72,7 +73,8 @@ def _format_results(domain, hits, total_rows):
         f"## Directory-shaped Wayback paths for {domain} ({len(hits)} of {total_rows} archived URLs)"
     ]
     for url in hits:
-        lines.append(f"  {url}")
+        # In the code block: no run of backticks in an archived URL may close it.
+        lines.append(f"  {sanitize_block(url)}")
     return "\n".join(lines)
 
 

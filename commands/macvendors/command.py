@@ -44,6 +44,11 @@ def isMac (address): # Check if param is valid mac addr format
             return True
     return False
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
 
     if not params:
@@ -57,7 +62,7 @@ def process(command, channel, username, params, files, conn):
         api_url = f"{settings.APIURL['macvendors']['url']}{urllib.parse.quote(address)}"         # API URL for fetching data
         response = requests.get(api_url, timeout=(10, 30))
         if response.status_code == 200:
-            messages.append({'text': f"Vendor: `{response.text}`"})
+            messages.append({'text': f"Vendor: `{_cell(response.text)}`"})
         else:
             messages.append({'text': "Vendor not found"})
     except requests.exceptions.RequestException:

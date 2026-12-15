@@ -1,0 +1,14 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "what is a SOC",
+ "answer": {
+  "choices": [
+   {
+    "message": {
+     "content": "\nA security operations centre monitors and responds to threats."
+    }
+   }
+  ]
+ },
+ "reply": "\n```A security operations centre monitors and responds to threats.\n```"
+}

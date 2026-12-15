@@ -1,0 +1,28 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "findactor T1566 T1071 T1003",
+ "params": [
+  "findactor",
+  "T1566",
+  "T1071",
+  "T1003"
+ ],
+ "answer": {
+  "count": 1,
+  "G0007": {
+   "id": "G0007",
+   "name": "APT28",
+   "matching_ttps": [
+    "T1566",
+    "T1071",
+    "T1003"
+   ],
+   "num_matching_ttps": "3",
+   "num_given_ttps": "3",
+   "num_known_ttps": "91",
+   "matching_coverage": "100.00%",
+   "total_coverage": "3.30%"
+  }
+ },
+ "reply": "Found 1 potential matches:\n\n| **MITRE ID** | **Name** | **Matching TTPs** | **TTP Match %** | **TTP Known %** |\n| :-           | :-       | :-                |              -: |              -: |\n| G0007 | `APT28` | T1566, T1071, T1003 | 3/3 (100.00%) | 3/91 (3.30%) |\n\n\n"
+}

@@ -1,0 +1,10 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "what is a SOC",
+ "answer": {
+  "error": {
+   "message": "Incorrect API key provided."
+  }
+ },
+ "reply": "An error occurred querying OpenAI: `Incorrect API key provided.`"
+}

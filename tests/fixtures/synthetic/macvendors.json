@@ -1,0 +1,7 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "00:11:22:33:44:55",
+ "raw": true,
+ "answer": "Cisco Systems, Inc",
+ "reply": "Vendor: `Cisco Systems, Inc`"
+}

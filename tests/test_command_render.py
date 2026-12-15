@@ -17,6 +17,8 @@ catalog it downloads once) writes it there, and reads the answer under test.
 response's text instead of as JSON, for a module that reads plain text. With
 `"routes": true` the answer maps a part of a URL to the answer for requests to it,
 for a module that asks two services (a request no part matches gets `{}`).
+`without` names packages the module must not find, so a reply does not depend on
+whether they are installed (`attackmatrix` draws its graph only with `graphviz`).
 
 Lines inside a code block are left alone, as R1 leaves them: there a quote or a
 heading is text. What a value must not do there is open or close a block, so a
@@ -74,10 +76,17 @@ def replies(name, fixture, answers):
             response._payload = next((value for part, value in wire.payload.items() if part in str(url)), {})
             return response
         safety._Wire.request = routed
+    hidden = {package: sys.modules.get(package) for package in fixture.get('without') or ()}
+    sys.modules.update({package: None for package in hidden})  # `import package` then raises ImportError
     try:
         return _replies(name, fixture, answers)
     finally:
         safety._Response.text, safety._Wire.request = text_property, request
+        for package, module in hidden.items():
+            if module is None:
+                sys.modules.pop(package, None)
+            else:
+                sys.modules[package] = module
 
 
 def _replies(name, fixture, answers):
@@ -143,14 +152,20 @@ class SyntheticAnswerTests(unittest.TestCase):
             paths = list(safety._string_paths(fixture['answer']))
             answers = [with_value(fixture['answer'], path, payload)
                        for path in paths for payload in (safety.HOSTILE, MARKDOWN)]
-            results = replies(name, fixture, answers)
+            with self.subTest(fixture=name, step='the module answers'):
+                results = None
+                results = replies(name, fixture, answers)  # a module that cannot be loaded fails here, alone
+            if results is None:
+                continue
             reached = set()
             expected = set(fixture.get('unreached', {}))
+            # A marker the ordinary reply already holds (an answer hostile in a key) tells nothing.
+            marks = [mark for mark in ('zq1', 'zq2', 'zq4', 'zq5', 'zq6') if mark not in fixture['reply'].lower()]
             for (path, payload), (text, crash) in zip([(p, h) for p in paths for h in ('R1', '#430')], results):
                 with self.subTest(fixture=name, field='.'.join(map(str, path)), payload=payload):
                     self.assertIsNone(crash)
                     self.assertEqual([], breakouts(text, fixture['reply']))
-                    if any(mark in text.lower() for mark in ('zq1', 'zq2', 'zq4', 'zq5', 'zq6')):
+                    if any(mark in text.lower() for mark in marks):
                         reached.add('.'.join(map(str, path)))
             with self.subTest(fixture=name):
                 self.assertEqual(sorted(expected), sorted({'.'.join(map(str, p)) for p in paths} - reached),

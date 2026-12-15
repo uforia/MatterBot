@@ -2,7 +2,6 @@
 
 import logging
 import collections
-import graphviz
 import re
 import requests
 import urllib
@@ -33,6 +32,44 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
 log = logging.getLogger('MatterBot')
+
+
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _code(value):
+    """Text from the API in a code span."""
+    return '`' + _cell(value) + '`'
+
+
+def _word(value):
+    """An ID or a count as it is when it is one word; anything else in a code span."""
+    return str(value) if re.fullmatch(r'[\w.%/+-]+', str(value)) else _code(value)
+
+
+def _urls(value):
+    """The API's URLs, joined by `, `: each one as it is (the client links it) only when it is a plain web address."""
+    return ', '.join(url if re.fullmatch(r'https?://[^\s()\[\]<>`|,]+', url) else _code(url)
+                     for url in (part.strip() for part in str(value).split(',')) if url)
+
+
+class _NoGraph(object):
+    """Stands in for a graphviz.Digraph where graphviz is not installed: the tables go out, the picture does not."""
+    def __bool__(self):
+        return False
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
+
+
+def _digraph(filename):
+    try:
+        import graphviz
+    except ImportError:
+        log.warning("attackmatrix: graphviz is not installed; the overlap goes out without its graph")
+        return _NoGraph()
+    return graphviz.Digraph(comment=filename, format='png')
 
 
 def process(command, channel, username, params, files, conn):
@@ -70,7 +107,7 @@ def process(command, channel, username, params, files, conn):
                             for matrix in json_response['Metadata']['matrices']:
                                 name = json_response['Metadata']['matrices'][matrix]['Metadata']['name'][0]
                                 description = json_response['Metadata']['matrices'][matrix]['Metadata']['description'][0]
-                                table += '| '+name+' | '+description+' |\n'
+                                table += '| '+_code(name)+' | '+_code(description)+' |\n'
                             table += '\n\n'
                             messages.append({'text': table})
                 if querytype == 'search':
@@ -102,7 +139,7 @@ def process(command, channel, username, params, files, conn):
                                                 url = regex.sub(' ', ', '.join(jsonentry['Metadata']['url']))
                                                 if len(description)>80:
                                                     description = description[:80]+' ...'
-                                                table += '| '+entry+' | '+name+' | '+description+' | '+url+' |\n'
+                                                table += '| '+_word(entry)+' | '+_code(name)+' | '+_code(description)+' | '+_urls(url)+' |\n'
                                             table += '\n\n'
                                             messages.append({'text': table})
                 if querytype == 'mitre':
@@ -116,7 +153,7 @@ def process(command, channel, username, params, files, conn):
                                 if 'error' in json_response:
                                     if json_response['error'].startswith('Key does not exist: '):
                                         continue
-                                    messages.append({'text': 'An error occurred querying AttackMatrix:\nError: '+json_response['error']})
+                                    messages.append({'text': 'An error occurred querying AttackMatrix:\nError: '+_code(json_response['error'])})
                                 else:
                                     result = True
                                     table = '\n\n'
@@ -125,7 +162,7 @@ def process(command, channel, username, params, files, conn):
                                     name = regex.sub(' ', ' '.join(json_response['Metadata']['name']))
                                     description = regex.sub(' ', ' '.join(json_response['Metadata']['description']))
                                     url = regex.sub(' ', ' '.join(json_response['Metadata']['url']))
-                                    table += '| '+mitreid+' | '+name+' | '+description+' | '+url+' |\n'
+                                    table += '| '+_word(mitreid)+' | '+_code(name)+' | '+_code(description)+' | '+_urls(url)+' |\n'
                                     table += '\n\n'
                                     messages.append({'text': table})
                                     for category in categories:
@@ -138,7 +175,7 @@ def process(command, channel, username, params, files, conn):
                                                 for entry in sorted(json_response[category]):
                                                     name = regex.sub(' ', ' '.join(json_response[category][entry]['name']))
                                                     url = regex.sub(' ', ' '.join(json_response[category][entry]['url']))
-                                                    table += '| '+entry+' | '+name+' | '+url+' |\n'
+                                                    table += '| '+_word(entry)+' | '+_code(name)+' | '+_urls(url)+' |\n'
                                                 table += '\n\n'
                                                 messages.append({'text': table})
                                     break
@@ -154,7 +191,7 @@ def process(command, channel, username, params, files, conn):
                             json_response = response.json()
                             if len(json_response)>0:
                                 if 'error' in json_response:
-                                    text = 'AttackMatrix error: '+json_response['error']
+                                    text = 'AttackMatrix error: '+_code(json_response['error'])
                                 else:
                                     count = json_response.pop('count')
                                     actorttps = {}
@@ -177,7 +214,7 @@ def process(command, channel, username, params, files, conn):
                                         table = '**Common TTPs** for '
                                         for actor in keywords:
                                             table += '`'+actor+'`: `'
-                                            table += '`, `'.join(json_response[actor]['Metadata']['name'])
+                                            table += '`, `'.join(_cell(name) for name in json_response[actor]['Metadata']['name'])
                                             table += '` and '
                                         table = table[:-5]
                                         table += '\n\n\n'
@@ -186,7 +223,7 @@ def process(command, channel, username, params, files, conn):
                                         for category in commonttps:
                                             for entry in sorted(commonttps[category]):
                                                 name = regex.sub(' ', ' '.join(commonttps[category][entry]['name']))
-                                                table += '| '+category+' | '+entry+' | '+name+' |\n'
+                                                table += '| '+category+' | '+_word(entry)+' | '+_code(name)+' |\n'
                                         table += '\n\n'
                                         messages.append({'text': table})
                                         break
@@ -227,7 +264,7 @@ def process(command, channel, username, params, files, conn):
                                 for actor in keywords:
                                     table = '\n\n'
                                     table += '**Unique TTPs** for `'+actor+'`: `'
-                                    table += '`, `'.join(actorttps[actor]['Metadata']['name'])
+                                    table += '`, `'.join(_cell(name) for name in actorttps[actor]['Metadata']['name'])
                                     table += '`\n\n\n'
                                     messages.append({'text': table})
                                     for category in actorttps[actor]:
@@ -239,14 +276,14 @@ def process(command, channel, username, params, files, conn):
                                                 table += '| '+category+' | '
                                                 for entry in sorted(actorttps[actor][category]):
                                                     name = regex.sub(' ', ' '.join(actorttps[actor][category][entry]['name']))
-                                                    table += entry+': '+name+', '
+                                                    table += _word(entry)+': '+_code(name)+', '
                                                 table = table[:-2]
                                                 table += '|\n'
                                                 table += '\n\n'
                                             messages.append({'text': table})
                                 # Create a graph
                                 filename = 'Actor-overlap-for-'+'-'.join(keywords)+'.png'
-                                graph = graphviz.Digraph(comment=filename, format='png')
+                                graph = _digraph(filename)
                                 graph.attr(layout='sfdp', overlap='prism')
                                 # Create the actor nodes
                                 for actorid in actorttps:
@@ -295,10 +332,11 @@ def process(command, channel, username, params, files, conn):
                                                        fontcolor='white')
                                             for actor in keywords:
                                                 graph.edge(actor, ttpid)
-                                bytes = graph.pipe()
-                                messages.append({
-                                    'text': 'Graphical representation of overlap:\n', 'uploads': [{'filename': filename, 'bytes': bytes}]
-                                })
+                                if graph:
+                                    bytes = graph.pipe()
+                                    messages.append({
+                                        'text': 'Graphical representation of overlap:\n', 'uploads': [{'filename': filename, 'bytes': bytes}]
+                                    })
                             else:
                                 messages.append({'text': 'AttackMatrix: invalid MITRE Actor ID or no overlap.\n'})
                 if querytype == 'ttpoverlap':
@@ -312,13 +350,13 @@ def process(command, channel, username, params, files, conn):
                             if len(json_response)>0:
                                 count = len(json_response)
                                 if 'error' in json_response:
-                                    text = 'AttackMatrix error: '+json_response['error']
+                                    text = 'AttackMatrix error: '+_code(json_response['error'])
                                 else:
                                     if count>settings.MAXRESULTS:
                                         text = 'AttackMatrix: More than '+str(settings.MAXRESULTS)+' actors match your TTP set, '
                                         text += 'making the resulting data set too large to be useful. Narrow down your selection by '
                                         text += 'either adding more TTPs or selecting more specific TTPs.\n'
-                                        text += 'You are currently matching '+str(count)+' actors: `'+'`, `'.join(sorted(json_response.keys()))+'`.'
+                                        text += 'You are currently matching '+str(count)+' actors: `'+'`, `'.join(_cell(actor) for actor in sorted(json_response.keys()))+'`.'
                                         messages.append({'text': text})
                                     else:
                                         actors = sorted(list(json_response.keys()))
@@ -326,8 +364,8 @@ def process(command, channel, username, params, files, conn):
                                         commonttps = []
                                         table = '**Common TTPs** for '
                                         for actor in json_response.keys():
-                                            table += '`'+actor+'`: `'
-                                            table += '`, `'.join(json_response[actor]['Metadata']['name'])
+                                            table += '`'+_cell(actor)+'`: `'
+                                            table += '`, `'.join(_cell(name) for name in json_response[actor]['Metadata']['name'])
                                             table += '` and '
                                         table = table[:-5]
                                         table += '\n\n\n'
@@ -362,17 +400,17 @@ def process(command, channel, username, params, files, conn):
                                         for category in commonttps:
                                             for ttp in sorted(commonttps[category]):
                                                 table += '| '+category+' '
-                                                table += '| '+ttp+' '
+                                                table += '| '+_word(ttp)+' '
                                                 name = regex.sub(' ', ' '.join(commonttps[category][ttp]['name']))
-                                                table += '| '+name+' '
+                                                table += '| '+_code(name)+' '
                                                 table += '|\n'
                                         table += '\n\n'
                                         messages.append({'text': table})
                                         for actor in actors:
                                             numresults = 0
                                             table = '**Unique TTPs** for '
-                                            table += '`'+actor+'`: `'
-                                            table += '`, `'.join(json_response[actor]['Metadata']['name'])
+                                            table += '`'+_cell(actor)+'`: `'
+                                            table += '`, `'.join(_cell(name) for name in json_response[actor]['Metadata']['name'])
                                             table += '`'
                                             table += '\n\n\n'
                                             table += '| **Type** | **MITRE ID** | **Name** |\n'
@@ -385,9 +423,9 @@ def process(command, channel, username, params, files, conn):
                                                         if category in commonttps:
                                                             if ttp not in commonttps[category]:
                                                                 table += '| '+category+' '
-                                                                table += '| '+ttp+' '
+                                                                table += '| '+_word(ttp)+' '
                                                                 name = regex.sub(' ', ' '.join(json_response[actor][category][ttp]['name']))
-                                                                table += '| '+name+' '
+                                                                table += '| '+_code(name)+' '
                                                                 table += '|\n'
                                                                 numresults += 1
                                             table += '\n\n'
@@ -395,7 +433,7 @@ def process(command, channel, username, params, files, conn):
                                                 messages.append({'text': table})
                                         # Digraph
                                         filename = 'TTP-overlap-for-'+'-'.join(actors)+'.png'
-                                        graph = graphviz.Digraph(comment=filename, format='png')
+                                        graph = _digraph(filename)
                                         graph.attr(layout='sfdp', overlap='prism')
                                         # Create the actor nodes
                                         for actor in actors:
@@ -439,10 +477,11 @@ def process(command, channel, username, params, files, conn):
                                                                    fontcolor='white')
                                                         for actor in actors:
                                                             graph.edge(actor, mitreid)
-                                        bytes = graph.pipe()
-                                        messages.append({
-                                            'text': 'Graphical representation of overlap:\n', 'uploads': [{'filename': filename, 'bytes': bytes}]
-                                        })
+                                        if graph:
+                                            bytes = graph.pipe()
+                                            messages.append({
+                                                'text': 'Graphical representation of overlap:\n', 'uploads': [{'filename': filename, 'bytes': bytes}]
+                                            })
                             else:
                                 if len(keywords)>1:
                                     messages.append({
@@ -463,10 +502,10 @@ def process(command, channel, username, params, files, conn):
                                 if len(json_response)>0:
                                     count = json_response['count']
                                     if 'error' in json_response:
-                                        text = 'AttackMatrix error: '+json_response['error']
+                                        text = 'AttackMatrix error: '+_code(json_response['error'])
                                         messages.append({'text': text})
                                     else:
-                                        table = 'Found ' + str(count) + ' potential matches:\n\n'
+                                        table = 'Found ' + _word(count) + ' potential matches:\n\n'
                                         table += '| **MITRE ID** | **Name** | **Matching TTPs** | **TTP Match %** | **TTP Known %** |\n'
                                         table += '| :-           | :-       | :-                |              -: |              -: |\n'
                                         for actor in json_response:
@@ -479,11 +518,11 @@ def process(command, channel, username, params, files, conn):
                                                 num_known_ttps = str(json_response[actor]['num_known_ttps'])
                                                 matching_coverage = json_response[actor]['matching_coverage']
                                                 total_coverage = json_response[actor]['total_coverage']
-                                                table += '| ' + id
-                                                table += ' | ' + name
-                                                table += ' | ' + ', '.join(matching_ttps)
-                                                table += ' | ' + num_matching_ttps + '/' + num_given_ttps + ' (' + matching_coverage + ')'
-                                                table += ' | ' + num_matching_ttps + '/' + num_known_ttps + ' (' + total_coverage + ')'
+                                                table += '| ' + _word(id)
+                                                table += ' | ' + _code(name)
+                                                table += ' | ' + ', '.join(_word(ttp) for ttp in matching_ttps)
+                                                table += ' | ' + _word(num_matching_ttps) + '/' + _word(num_given_ttps) + ' (' + _word(matching_coverage) + ')'
+                                                table += ' | ' + _word(num_matching_ttps) + '/' + _word(num_known_ttps) + ' (' + _word(total_coverage) + ')'
                                                 table += ' |\n'
                                         table += '\n\n'
                                         messages.append({'text': table})

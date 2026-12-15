@@ -1,0 +1,53 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "CVE-2021-44228",
+ "answer": {
+  "data": [
+   {
+    "cve": {
+     "id": "CVE-2021-44228",
+     "published": "2021-12-10T10:15:09.143",
+     "lastModified": "2026-12-01T00:00:00.000",
+     "descriptions": [
+      {
+       "lang": "en",
+       "value": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.\nFixed in 2.15.0."
+      }
+     ],
+     "metrics": {
+      "cvssMetricV31": [
+       {
+        "cvssData": {
+         "baseScore": "10.0",
+         "baseSeverity": "CRITICAL",
+         "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
+        }
+       }
+      ]
+     },
+     "weaknesses": [
+      {
+       "description": [
+        {
+         "value": "CWE-502"
+        }
+       ]
+      }
+     ],
+     "references": [
+      {
+       "url": "https://logging.apache.org/log4j/2.x/security.html"
+      },
+      "https://www.cve.org/CVERecord?id=CVE-2021-44228"
+     ]
+    }
+   }
+  ]
+ },
+ "reply": "VulnCheck record for `CVE-2021-44228`:\n> `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.`\n> `Fixed in 2.15.0.`\n\n| Field | Value |\n| :- | :- |\n| **CVSS v3.1** | `10.0 / CRITICAL` |\n| **Vector** | `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` |\n| **Weakness** | `CWE-502` |\n| **Published** | `2021-12-10T10:15:09.143` |\n| **Modified** | `2026-12-01T00:00:00.000` |\n| **Known exploits** | `1` |\n\n**References:**\n- https://logging.apache.org/log4j/2.x/security.html\n- https://www.cve.org/CVERecord?id=CVE-2021-44228",
+ "unreached": {
+  "data.0.cve.descriptions.0.lang": "the language the module picks the description by",
+  "data.0.cve.id": "the CVE ID shown is the one asked for",
+  "data.0.cve.weaknesses.0.description.0.value": "shown only when it starts with `CWE-`"
+ }
+}

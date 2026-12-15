@@ -1,0 +1,67 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "ttpoverlap T1566 T1071",
+ "params": [
+  "ttpoverlap",
+  "T1566",
+  "T1071"
+ ],
+ "without": [
+  "graphviz"
+ ],
+ "answer": {
+  "G0007": {
+   "Metadata": {
+    "name": [
+     "APT28"
+    ]
+   },
+   "Techniques": {
+    "T1566": {
+     "name": [
+      "Phishing"
+     ]
+    },
+    "T1071": {
+     "name": [
+      "Application Layer Protocol"
+     ]
+    },
+    "T1003": {
+     "name": [
+      "OS Credential Dumping"
+     ]
+    }
+   }
+  },
+  "G0016": {
+   "Metadata": {
+    "name": [
+     "APT29"
+    ]
+   },
+   "Techniques": {
+    "T1566": {
+     "name": [
+      "Phishing"
+     ]
+    },
+    "T1071": {
+     "name": [
+      "Application Layer Protocol"
+     ]
+    },
+    "T1078": {
+     "name": [
+      "Valid Accounts"
+     ]
+    }
+   }
+  }
+ },
+ "reply": "**Common TTPs** for `G0007`: `APT28` and `G0016`: `APT29`\n\n\n| **Type** | **MITRE ID** | **Name** |\n|:- |:- |:- |\n| Techniques | T1071 | `Application Layer Protocol` |\n| Techniques | T1566 | `Phishing` |\n\n\n\n**Unique TTPs** for `G0007`: `APT28`\n\n\n| **Type** | **MITRE ID** | **Name** |\n|:- |:- |:- |\n| Techniques | T1003 | `OS Credential Dumping` |\n\n\n\n**Unique TTPs** for `G0016`: `APT29`\n\n\n| **Type** | **MITRE ID** | **Name** |\n|:- |:- |:- |\n| Techniques | T1078 | `Valid Accounts` |\n\n\n",
+ "unreached": {
+  "G0007.Techniques.T1071.name.0": "a common TTP is named from the last actor in the answer",
+  "G0007.Techniques.T1566.name.0": "a common TTP is named from the last actor in the answer"
+ }
+}

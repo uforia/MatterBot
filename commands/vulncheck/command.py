@@ -168,7 +168,8 @@ def _format_cve(cve_id, cve_obj, exploits, max_refs, max_desc):
     if desc:
         # Render description as quoted prose so the table that follows still parses.
         for line in desc.splitlines():
-            lines.append(f"> {line.strip()}")
+            # Each line in a code span: the API's text in a quote is otherwise Markdown.
+            lines.append(f"> `{_cell(line.strip())}`" if line.strip() else '>')
         lines.append('')
     if rows:
         lines.append('| Field | Value |')
@@ -181,7 +182,8 @@ def _format_cve(cve_id, cve_obj, exploits, max_refs, max_desc):
         lines.append('')
         lines.append('**References:**')
         for r in refs:
-            lines.append(f"- {r}")
+            # A plain web address is shown as it is (the client links it); anything else in a code span.
+            lines.append(f"- {r}" if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(r)) else f"- `{_cell(r)}`")
 
     return '\n'.join(lines)
 
