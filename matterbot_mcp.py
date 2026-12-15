@@ -182,7 +182,12 @@ class ToolService(object):
         if strangers:
             # A misspelt name would leave the module it was meant for in `free`.
             log.warning(f"mcp: MCP.paid_modules names no module that can be a tool: {', '.join(strangers)}")
-        service.commands, _ = matterbot_core.load_commands(commanddir, only=wanted)
+        failed = {}
+        service.commands, _ = matterbot_core.load_commands(commanddir, only=wanted, failed=failed)
+        if failed:
+            # Each is in the log above, with why; the others are served.
+            log.warning(f"mcp: {len(failed)} module(s) could not be imported and are not exposed: "
+                        f"{', '.join(sorted(failed))}")
         service.runner.commands = service.commands
         exposed = sorted(service.exposed())
         log.info(f"mcp: {len(exposed)} module(s) exposed as tools: {', '.join(exposed) or 'none'}")

@@ -1,0 +1,197 @@
+"""render_audit.py: where a command module puts a value into its Markdown, and whether it is escaped (#430)."""
+
+import contextlib
+import io
+import json
+import sys
+import textwrap
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import render_audit  # noqa: E402
+
+CELL = '''
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\\n', ' ').replace('\\r', '')
+'''
+
+
+def sites(source):
+    return [(site['kind'], site['context'], site['value'], site['missing'])
+            for site in render_audit.audit_source(textwrap.dedent(source))]
+
+
+class ContextTests(unittest.TestCase):
+    def test_an_api_value_in_a_code_span(self):
+        self.assertEqual(sites('''
+            def process(command, channel, username, params, files, conn):
+                data = fetch()
+                return {'messages': [{'text': f"Owner: `{data['owner']}`"}]}
+        '''), [('breakout', 'code', "data['owner']", ['`', '\n'])])
+
+    def test_in_a_table_cell_a_newline_counts_too(self):
+        self.assertEqual(sites('''
+            def render(row):
+                return f"| **Name** | `{row['name']}` |"
+        '''), [('breakout', 'code-cell', "row['name']", ['`', '|', '\n'])])
+
+    def test_a_code_block_needs_its_fence_broken(self):
+        found = sites('''
+            def render(body):
+                return "```\\n" + body + "\\n```"
+        ''')
+        self.assertEqual(found, [('breakout', 'fence', 'body', ['```'])])
+
+    def test_percent_and_format_are_read_like_f_strings(self):
+        found = sites('''
+            def render(data):
+                a = 'Seen as `%s` on %d hosts' % (data['name'], data['count'])
+                b = 'Tag: `{}`'.format(data['tag'])
+                c = 'Tag: `{tag}`'.format(tag=data['tag'])
+                return a + b + c
+        ''')
+        self.assertEqual([(kind, context, value) for kind, context, value, _ in found],
+                         [('breakout', 'code', "data['name']"), ('breakout', 'code', "data['tag']"),
+                          ('breakout', 'code', "data['tag']")])
+
+    def test_outside_a_code_span_a_value_is_exposed(self):
+        found = sites('''
+            def render(data):
+                lines = [f"| {data['a']} | x |", f"> {data['b']}", f"## {data['c']}",
+                         f"[{data['d']}](https://x.example/{data['e']})", f"Said: {data['f']}"]
+                return lines
+        ''')
+        self.assertEqual([(kind, context) for kind, context, _, _ in found],
+                         [('exposed', 'cell'), ('exposed', 'quote'), ('exposed', 'heading'),
+                          ('exposed', 'link-text'), ('exposed', 'link-url'), ('exposed', 'plain')])
+
+
+class EscapeTests(unittest.TestCase):
+    def test_the_shared_helpers(self):
+        self.assertEqual(sites('''
+            from matterbot_formatting import sanitize_inline, sanitize_block
+            def render(data):
+                return f"`{sanitize_inline(data['a'])}`" + "```\\n" + sanitize_block(data['b']) + "\\n```"
+        '''), [])
+
+    def test_the_modules_own_cell_function(self):
+        self.assertEqual(sites(CELL + '''
+def render(data):
+    return f"| **Name** | `{_cell(data['name'])}` |"
+'''), [])
+
+    def test_a_cell_function_that_keeps_newlines(self):
+        # circlpdns, honeydb and threatbook on 2026-12-14.
+        self.assertEqual(sites('''
+            def _cell(value):
+                return str(value).replace('`', '').replace('|', '/')
+            def render(data):
+                return f"| **Name** | `{_cell(data['name'])}` |"
+        '''), [('breakout', 'code-cell', "_cell(data['name'])", ['\n'])])
+
+    def test_a_value_escaped_when_it_was_assigned(self):
+        self.assertEqual(sites(CELL + '''
+def render(data):
+    name = _cell(data['name'])
+    return f"`{name}`"
+'''), [])
+
+    def test_a_pattern_compiled_at_the_top_of_the_module(self):
+        # censys: _STRIP_RE.sub(' ', text), with the pattern in a constant.
+        self.assertEqual(sites('''
+            import re
+            _STRIP_RE = re.compile('[`|\\n\\r]')
+            def _plain(value, limit=60):
+                text = ''.join(c for c in str(value) if c.isprintable())
+                text = _STRIP_RE.sub(' ', text).strip()
+                return text[:limit] + ('[...]' if len(text) > limit else '')
+            def render(data):
+                return f"`{_plain(data['name'])}`"
+        '''), [])
+
+    def test_only_printable_characters_leaves_no_newline(self):
+        self.assertEqual(sites('''
+            def _clean(value):
+                return ''.join(c for c in str(value).replace('`', '') if c.isprintable())
+            def render(data):
+                return f"`{_clean(data['a'])}`"
+        '''), [])
+
+    def test_a_chain_of_replace_calls_in_place(self):
+        self.assertEqual(sites('''
+            def render(data):
+                return f"`{str(data['a']).replace('`', '').replace(chr(10), ' ')}`"
+        '''), [('breakout', 'code', "str(data['a']).replace('`', '').replace(chr(10), ' ')", ['\n'])])
+
+
+class LeftOutTests(unittest.TestCase):
+    def test_numbers_and_the_modules_own_words(self):
+        self.assertEqual(sites('''
+            SUBCOMMANDS = ('a', 'b')
+            def render(data):
+                return (f"`{len(data)}` `{SUBCOMMANDS}` `{data['score']:.2f}` `{type(data).__name__}`"
+                        + ', '.join(f"`{k}`" for k in SUBCOMMANDS) + f" `{', '.join(SUBCOMMANDS)}`")
+        '''), [])
+
+    def test_strings_that_never_reach_a_message(self):
+        self.assertEqual(sites('''
+            import logging, requests
+            log = logging.getLogger('x')
+            def lookup(data):
+                log.info(f"looked up `{data['a']}`")
+                url = settings.APIURL['x']['url'] + data['b']
+                requests.get(f"https://api.example/{data['c']}")
+                headers = {'Authorization': f"Bearer {data['d']}"}
+                raise ValueError(f"bad `{data['e']}`")
+        '''), [])
+
+    def test_the_users_own_query_is_an_echo(self):
+        found = sites('''
+            def process(command, channel, username, params, files, conn):
+                target = params[0].strip()
+                return f"No records for `{target}`."
+        ''')
+        self.assertEqual(found, [('echo-breakout', 'code', 'target', ['`', '\n'])])
+
+
+class RepositoryTests(unittest.TestCase):
+    """Against the real modules: it reads all of them, and finds what is known to be there."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sites = render_audit.audit(ROOT)
+
+    def test_every_module_is_read(self):
+        modules = {path.parent.name for path in (ROOT / 'commands').glob('*/command.py')}
+        self.assertLessEqual({site['module'] for site in self.sites}, modules)
+        self.assertGreater(len({site['module'] for site in self.sites}), 50)
+
+    def test_honeydbs_table_cells_are_complete(self):
+        # #448 made honeydb's _cell() drop newlines too; a value it escapes completely is not listed.
+        honeydb = [site['value'] for site in self.sites if site['module'] == 'honeydb']
+        self.assertTrue(honeydb)
+        self.assertNotIn('_cell(last_seen)', honeydb)
+
+    def test_the_shared_cell_function_is_recognised(self):
+        # In a code span it is enough; outside one, its text is still Markdown (exposed).
+        apivoid = [site for site in self.sites if site['module'] == 'apivoid' and '_cell(' in site['value']]
+        self.assertTrue(apivoid)
+        self.assertEqual([site for site in apivoid if 'breakout' in site['kind']], [])
+
+    def test_the_summary_and_the_listing(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            render_audit.main(['--root', str(ROOT)])
+        self.assertRegex(out.getvalue().splitlines()[-1], r'^\d+ modules: \d+ breakout, \d+ exposed, ')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            render_audit.main(['--root', str(ROOT), '--module', 'honeydb', '--json'])
+        listed = json.loads(out.getvalue())
+        self.assertTrue(listed and all(site['module'] == 'honeydb' for site in listed))
+
+
+if __name__ == '__main__':
+    unittest.main()

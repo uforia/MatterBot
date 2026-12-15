@@ -141,6 +141,8 @@ When doing threat intelligence investigations, it is crucial to observe Operatio
 
 A bot admin can send `@map status` in a direct message to MatterBot. It lists the modules that have a setting still at the placeholder from `defaults.py` (an API key that was never filled in, for example) and the modules bound to a channel MatterBot is not in, or to no channel at all. It names settings, never their values. `@map status all` lists every module, `@map status shodan free` the modules and groups you name.
 
+A module that cannot be imported, because a package it needs is not installed or its code has an error, is skipped and the other modules load. `@map status` lists it with the error, and the log has the file. Its binds stay in the bindmap until it loads again. If not one module can be imported, MatterBot stops instead of running without commands.
+
 ### OPSEC considerations and best practices
 
 - Some modules will reach out to online internet services! Whether or not this is an OPSEC concern, may depend on your threat model, if you are using paid API access, etc. **It is solely up to you to decide whether or not this is an acceptable risk!** By using MatterBot, you agree not to hold the author(s) responsible/liable for any OPSEC failures or resulting damage;

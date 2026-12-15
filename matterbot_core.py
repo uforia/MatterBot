@@ -99,13 +99,35 @@ def _cmdutils():
 
 
 def _command_dirs(modulepath):
-    """Yield (module name, files in its directory) for every command module."""
+    """Yield (module name, files in its directory, the directory) for every command module."""
     for root, _dirs, files in os.walk(modulepath):
         for _ in fnmatch.filter(files, "command.py"):
-            yield root.split('/')[-1].lower(), files
+            yield root.split('/')[-1].lower(), files, root
 
 
-def discover_commands(commanddir, commands=None, only=None):
+def _import_parts(prefix, module_name, files, root, failed):
+    """(command, defaults, settings or None) of a command module, or None if one cannot be imported.
+
+    A package it needs that is not installed, a syntax error, an error in its
+    import-time code: that module is skipped and the rest load. Why goes in
+    `failed` ({module: reason}) and in the log, on one line with its path.
+    """
+    parts = ['command', 'defaults'] + (['settings'] if 'settings.py' in files else [])
+    loaded = []
+    for part in parts:
+        try:
+            loaded.append(importlib.import_module(f"{prefix}.{module_name}.{part}"))
+        except Exception as e:
+            reason = ' '.join(f"{type(e).__name__}: {e}".split())[:300]
+            if failed is not None:
+                failed[module_name] = reason
+            log.error(f"Skipping command module {module_name}: {os.path.join(root, part + '.py')} cannot be "
+                      f"imported: {reason}")
+            return None
+    return loaded + [None] * (3 - len(loaded))
+
+
+def discover_commands(commanddir, commands=None, only=None, failed=None):
     """First pass: register every command module that is not already known.
 
     `commands` is the registry restored from bindmap.json, or None for an empty
@@ -119,25 +141,31 @@ def discover_commands(commanddir, commands=None, only=None):
     `only` is a collection of module names. When given, every other module is
     left alone: not registered and not imported, so its import-time code does
     not run and its dependencies need not be installed.
+
+    `failed` is a dict that gets the modules which could not be imported, with
+    why (see _import_parts()).
     """
     commands = {} if commands is None else commands
     modulepath, prefix = prepare_import_path(commanddir)
     cmdutils = _cmdutils()
-    for module_name, files in _command_dirs(modulepath):
+    for module_name, files, root in _command_dirs(modulepath):
         if only is not None and module_name not in only:
             continue
-        module = importlib.import_module(f"{prefix}.{module_name}.command")
+        parts = _import_parts(prefix, module_name, files, root, failed)
+        if parts is None:
+            # An entry restored from the bindmap stays for now, so that the
+            # operator's binds are written back; resolve_commands() drops it.
+            continue
+        module, defaults, overridesettings = parts
         if module_name in commands:
             continue
         module.settings.BINDS = None
         module.settings.CHANS = None
-        defaults = importlib.import_module(f"{prefix}.{module_name}.defaults")
         if hasattr(defaults, 'BINDS'):
             module.settings.BINDS = defaults.BINDS
         if hasattr(defaults, 'CHANS'):
             module.settings.CHANS = defaults.CHANS
-        if 'settings.py' in files:
-            overridesettings = importlib.import_module(f"{prefix}.{module_name}.settings")
+        if overridesettings is not None:
             if hasattr(overridesettings, 'BINDS'):
                 module.settings.BINDS = overridesettings.BINDS
             if hasattr(overridesettings, 'CHANS'):
@@ -166,26 +194,30 @@ def discover_commands(commanddir, commands=None, only=None):
     return commands
 
 
-def resolve_commands(commanddir, commands):
+def resolve_commands(commanddir, commands, failed=None):
     """Second pass: attach each module's handler and help to its registry entry.
 
     Returns the names of the entries that were dropped because no loadable
-    module stands behind them (removed, renamed, or skipped at load).
+    module stands behind them (removed, renamed, or skipped at load). A module
+    that cannot be imported is dropped too, and kept in `failed` instead.
     """
     modulepath, prefix = prepare_import_path(commanddir)
     cmdutils = _cmdutils()
-    for module_name, files in _command_dirs(modulepath):
+    failed = {} if failed is None else failed
+    for module_name, files, root in _command_dirs(modulepath):
         if module_name not in commands:
             continue
-        module = importlib.import_module(f"{prefix}.{module_name}.command")
-        defaults = importlib.import_module(f"{prefix}.{module_name}.defaults")
+        parts = None if module_name in failed else _import_parts(prefix, module_name, files, root, failed)
+        if parts is None:
+            del commands[module_name]
+            continue
+        module, defaults, overridesettings = parts
         HELP = {'DEFAULT': {'desc': 'No help available.'}}
         ratelimit = getattr(defaults, 'RATELIMIT', None)
         cache_seconds = getattr(defaults, 'CACHE_SECONDS', None)
         if hasattr(defaults, 'HELP'):
             HELP = defaults.HELP
-        if 'settings.py' in files:
-            overridesettings = importlib.import_module(f"{prefix}.{module_name}.settings")
+        if overridesettings is not None:
             if hasattr(overridesettings, 'HELP'):
                 HELP = overridesettings.HELP
             # The operator's plan decides the limits, not the module's author.
@@ -203,13 +235,24 @@ def resolve_commands(commanddir, commands):
         # Entries restored from the bindmap carry whatever the version that
         # saved them knew; what the code declares wins.
         commands[module_name].update(cmdutils.declared(process))
-    return cmdutils.drop_unloaded(commands)
+    stale = cmdutils.drop_unloaded(commands)
+    if failed and not commands:
+        # Not one module: something they all need is missing, such as a
+        # package, and a bot without commands should not look as if it runs.
+        first = sorted(failed)[0]
+        raise RuntimeError(f"No command module could be loaded: all {len(failed)} that were tried failed to "
+                           f"import, for example {first}: {failed[first]}")
+    return stale
 
 
-def load_commands(commanddir, commands=None, only=None):
-    """Both passes in one call. Returns (registry, names of dropped entries)."""
-    commands = discover_commands(commanddir, commands, only)
-    stale = resolve_commands(commanddir, commands)
+def load_commands(commanddir, commands=None, only=None, failed=None):
+    """Both passes in one call. Returns (registry, names of dropped entries).
+
+    `failed` gets the modules that could not be imported, with why.
+    """
+    failed = {} if failed is None else failed
+    commands = discover_commands(commanddir, commands, only, failed)
+    stale = resolve_commands(commanddir, commands, failed)
     return commands, stale
 
 

@@ -287,12 +287,21 @@ class RateLimited(Exception):
         super().__init__('the API is rate limiting requests')
 
 
-def bindmap_entries(commands):
-    """The command registry as saved to bindmap.json: without the runtime-only keys."""
-    return {
+def bindmap_entries(commands, keep=None):
+    """The command registry as saved to bindmap.json: without the runtime-only keys.
+
+    `keep` is saved entries of modules that are not loaded now but should keep
+    their binds, such as one that could not be imported on this start. A loaded
+    module's entry wins over one in `keep`.
+    """
+    entries = {
         name: copy.deepcopy({k: v for k, v in entry.items() if k not in RUNTIME_KEYS})
         for name, entry in commands.items()
     }
+    for name, entry in (keep or {}).items():
+        if name not in entries:
+            entries[name] = copy.deepcopy({k: v for k, v in entry.items() if k not in RUNTIME_KEYS})
+    return entries
 
 
 def drop_unloaded(commands):

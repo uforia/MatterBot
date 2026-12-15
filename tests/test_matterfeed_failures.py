@@ -426,12 +426,18 @@ class UnsentPostTests(MatterfeedTestCase):
 class FakeDriver:
     def __init__(self, fail=None):
         self.sent, self.fail = [], fail
+        self.options = []
         self.posts = self
+        self.files = self
+
+    def upload_file(self, channel_id, files):
+        return {"file_infos": [{"id": f"file-{len(self.options)}"}]}
 
     def create_post(self, options):
         if self.fail is not None:
             raise self.fail
         self.sent.append((options["channel_id"], options["message"]))
+        self.options.append(options)
 
 
 class HandleMsgTests(MatterfeedTestCase):
@@ -458,6 +464,33 @@ class HandleMsgTests(MatterfeedTestCase):
         self.assertEqual([], self.manager.mmDriver.sent)
         self.assertEqual(["Error   : Cannot handle mod message: the bot is not in the 'elsewhere' channel"],
                          self.logged(logging.ERROR))
+
+    def test_a_module_can_turn_link_previews_off_for_every_part_of_its_post(self):
+        self.manager.mmDriver = FakeDriver()
+        self.manager.feedmap = {"MODULES": {"mod": {"SETTINGS": {"LINK_PREVIEWS": False}}}}
+        self.assertIs(True, self.manager.handleMsg("news", "mod", "\n".join(f"line {i} of the post" for i in range(6))))
+        self.assertGreater(len(self.manager.mmDriver.options), 1)
+        self.assertTrue(all(options["props"] == {"remove_link_preview": "true"}
+                            for options in self.manager.mmDriver.options))
+
+    def test_a_post_with_a_file_has_no_preview_either(self):
+        self.manager.mmDriver = FakeDriver()
+        self.manager.feedmap = {"MODULES": {"mod": {"SETTINGS": {"LINK_PREVIEWS": False}}}}
+        uploads = {"uploads": [{"filename": "a.txt", "bytes": "text"}]}
+        self.assertIs(True, self.manager.handleMsg("news", "mod", "hello", uploads))
+        self.assertEqual(self.manager.mmDriver.options, [{"channel_id": "id-news", "message": "hello",
+                                                          "file_ids": ["file-0"],
+                                                          "props": {"remove_link_preview": "true"}}])
+
+    def test_link_previews_stay_on_unless_a_module_turns_them_off(self):
+        for feedmap in ({"MODULES": {"mod": {"SETTINGS": {"LINK_PREVIEWS": True}}}},
+                        {"MODULES": {"mod": {"SETTINGS": {}}}},
+                        {"MODULES": {"other": {"SETTINGS": {"LINK_PREVIEWS": False}}}},
+                        {"MODULES": {}}, {}):
+            self.manager.mmDriver = FakeDriver()
+            self.manager.feedmap = feedmap
+            self.assertIs(True, self.manager.handleMsg("news", "mod", "hello"))
+            self.assertNotIn("props", self.manager.mmDriver.options[0], feedmap)
 
     def test_a_long_post_is_sent_whole_in_several_posts(self):
         self.manager.mmDriver = FakeDriver()
