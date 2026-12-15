@@ -45,9 +45,9 @@ HOSTNAME_RE = re.compile(
 
 
 def _is_ip_or_net(value):
+    # Not with an IPv6 zone (fe80::1%eth0): ipaddress takes any text after the %, a backtick too.
     try:
-        ipaddress.ip_network(value, strict=False)
-        return True
+        return '%' not in value and bool(ipaddress.ip_network(value, strict=False))
     except ValueError:
         return False
 
@@ -65,7 +65,7 @@ def _validate_query(raw):
         return q, 'IP/CIDR'
     # Strip URL path (anything after the host) before the hostname check.
     q = q.split('/', 1)[0]
-    if HOSTNAME_RE.match(q):
+    if HOSTNAME_RE.fullmatch(q):
         return q, 'domain'
     return None, 'must be a domain, IPv4/IPv6 address, or CIDR (rejected)'
 
@@ -77,9 +77,30 @@ def _fmt_ts(ts):
         return '?'
 
 
-def _cell(value):
-    """Escape pipe, backtick and line breaks so the markdown table stays well-formed."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+def _rdata(value):
+    """A record's data: one value, or a list of them (the Passive DNS Common Output Format allows both)."""
+    return ', '.join(str(item) for item in value) if isinstance(value, list) else str(value)
+
+
+def _when(record):
+    value = record.get('time_last') or record.get('time_first') or 0
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return 0
+
+
+def _records(text):
+    """The answer's records, one JSON object per line; a line that is not a record is left out."""
+    records = []
+    for line in text.splitlines():
+        try:
+            record = json.loads(line) if line.strip() else None
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict) and record.get('rrname'):
+            records.append(record)
+    return sorted(records, key=_when, reverse=True)
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.CIDR, cmdutils.DOMAIN)
@@ -102,7 +123,6 @@ def process(command, channel, username, params, files, conn):
     key = cfg.get('key') or ''
     base = (cfg.get('url') or '').rstrip('/') + '/'
     max_rows = int(getattr(settings, 'MAX_ROWS', 50))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not user or not key or user.startswith('<') or key.startswith('<'):
         return {'messages': [{'text': 'CIRCL Passive DNS is not configured. Set `user` and `key` in `settings.py` (https://www.circl.lu/services/passive-dns/).'}]}
@@ -132,48 +152,19 @@ def process(command, channel, username, params, files, conn):
     if resp.status_code != 200:
         return {'messages': [{'text': f"CIRCL Passive DNS returned HTTP {resp.status_code}."}]}
 
-    rows = []
-    for line in resp.text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        rows.append(rec)
-
+    rows = _records(resp.text)
     if not rows:
         return {'messages': [{'text': f"CIRCL Passive DNS: no records for `{query}`."}]}
-
-    def _t(rec):
-        v = rec.get('time_last') or rec.get('time_first') or 0
-        try:
-            return int(v)
-        except (ValueError, TypeError):
-            return 0
-
-    rows.sort(key=_t, reverse=True)
     total = len(rows)
-    truncated = total > max_rows
-    rows = rows[:max_rows]
-
-    out = [f"CIRCL Passive DNS for `{query}` ({kind}) — showing {len(rows)} of {total} record{'s' if total != 1 else ''}:"]
-    out.append('| First seen | Last seen | rrtype | rrname | rdata |')
-    out.append('| :- | :- | :- | :- | :- |')
-    for rec in rows:
-        out.append('| `{f}` | `{l}` | `{rrt}` | `{rrn}` | `{rd}` |'.format(
-            f=_fmt_ts(rec.get('time_first')),
-            l=_fmt_ts(rec.get('time_last')),
-            rrt=_cell(rec.get('rrtype', '?')),
-            rrn=_cell(rec.get('rrname', '')),
-            rd=_cell(rec.get('rdata', '')),
-        ))
-    if truncated:
-        out.append(f"_…truncated; {total - max_rows} more record(s) not shown._")
-
-    text = '\n'.join(out)
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-    messages.append({'text': text})
-    return {'messages': messages}
+    records = [{'fields': [
+        {'name': 'First Seen', 'value': _fmt_ts(record.get('time_first'))},
+        {'name': 'Last Seen', 'value': _fmt_ts(record.get('time_last'))},
+        {'name': 'Type', 'value': str(record.get('rrtype', '?'))},
+        {'name': 'Name', 'value': str(record['rrname'])},
+        {'name': 'Data', 'value': _rdata(record.get('rdata', ''))},
+    ]} for record in rows[:max_rows]]
+    section = {'preamble': f"CIRCL Passive DNS for `{query}` ({kind}), {len(records)} of {total} record{'s' if total != 1 else ''}, newest first:",
+               'records': records, 'render': 'table'}
+    if total > max_rows:
+        section['raw_markdown'] = f"_…truncated; {total - max_rows} more record(s) not shown._"
+    return {'source': 'CIRCL Passive DNS', 'responses': [section]}

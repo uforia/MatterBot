@@ -279,10 +279,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertGreater(len({site['module'] for site in self.sites}), 50)
 
     def test_table_cells_that_are_escaped_completely_are_not_listed(self):
-        # #448 made circlpdns's _cell() drop newlines too. (honeydb was the example until it returned fields.)
-        circlpdns = [site['value'] for site in self.sites if site['module'] == 'circlpdns']
-        self.assertTrue(circlpdns)
-        self.assertNotIn("_cell(rec.get('rrname', ''))", circlpdns)
+        # loldrivers' _cell() drops newlines too. It stays legacy (#468); honeydb and circlpdns were the
+        # examples until they returned fields.
+        loldrivers = [site['value'] for site in self.sites if site['module'] == 'loldrivers']
+        self.assertTrue(loldrivers)
+        self.assertNotIn('_cell(value)', loldrivers)
 
     def test_the_shared_cell_function_is_recognised(self):
         # In a code span it is enough; outside one, its text is still Markdown (exposed).
@@ -304,9 +305,9 @@ class RepositoryTests(unittest.TestCase):
         self.assertRegex(out.getvalue().splitlines()[-1], r'^\d+ modules: \d+ breakout, \d+ exposed, ')
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            render_audit.main(['--root', str(ROOT), '--module', 'circlpdns', '--json'])
+            render_audit.main(['--root', str(ROOT), '--module', 'loldrivers', '--json'])
         listed = json.loads(out.getvalue())
-        self.assertTrue(listed and all(site['module'] == 'circlpdns' for site in listed))
+        self.assertTrue(listed and all(site['module'] == 'loldrivers' for site in listed))
 
 
 if __name__ == '__main__':

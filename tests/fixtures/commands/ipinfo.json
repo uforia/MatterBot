@@ -1,0 +1,17 @@
+{
+ "note": "ipinfo.io's answer for 8.8.8.8 on 2026-12-15, without a token.",
+ "query": "8.8.8.8",
+ "answer": {
+  "ip": "8.8.8.8",
+  "hostname": "dns.google",
+  "city": "Mountain View",
+  "region": "California",
+  "country": "US",
+  "loc": "38.0088,-122.1175",
+  "org": "AS15169 Google LLC",
+  "postal": "94043",
+  "timezone": "America/Los_Angeles",
+  "readme": "https://ipinfo.io/missingauth",
+  "anycast": true
+ }
+}

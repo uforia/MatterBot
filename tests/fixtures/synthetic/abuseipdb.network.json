@@ -13,5 +13,5 @@
    ]
   }
  },
- "reply": "**AbuseIPDB lookup for 8.8.8.0/24**\n\n| Netblock | # Hosts | Usage | # Reports |\n| -: | -: | :- | :- |\n| `8.8.8.0` | `254` | `Internet` | `3` |\n\n\n"
+ "reply": "**AbuseIPDB**\n\nAbuseIPDB lookup for `8.8.8.0/24`:\n\n| Field | Value |\n| :- | :- |\n| **Network Address** | `8.8.8.0` |\n| **Possible Hosts** | `254` |\n| **Usage** | `Internet` |\n| **Reported Addresses** | `1` |\n| **Reports** | `3` |\n**AbuseIPDB**\n\nAbuseIPDB lookup for `8.8.8.0/24`:\nNetwork Address\n`8.8.8.0`\nPossible Hosts\n`254`\nUsage\n`Internet`\nReported Addresses\n`1`\nReports\n`3`"
 }
