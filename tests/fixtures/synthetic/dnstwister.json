@@ -1,0 +1,39 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "routes": true,
+ "answer": {
+  "/fuzz/": {
+   "fuzzy_domains": [
+    {
+     "domain": "example.com",
+     "fuzzer": "*original"
+    },
+    {
+     "domain": "examp1e.com",
+     "fuzzer": "homoglyph"
+    },
+    {
+     "domain": "exampel.com",
+     "fuzzer": "transposition"
+    }
+   ]
+  },
+  "/ip/": {
+   "error": false,
+   "ip": "93.184.215.14"
+  },
+  "/mx/": {
+   "error": false,
+   "mx": true
+  }
+ },
+ "reply": "**dnstwister.report lookalikes of:** `example.com`\n\nChecked **2** of 2 lookalikes: 2 with an address or a mail server, 0 with neither.\n\n| Lookalike | Fuzzer | Address | Mail server |\n| :- | :- | :- | :- |\n| `examp1e.com` | `homoglyph` | `93.184.215.14` | yes |\n| `exampel.com` | `transposition` | `93.184.215.14` | yes |\n",
+ "unreached": {
+  "/fuzz/.fuzzy_domains.0.domain": "the entry for the query itself is left out; a lookalike that is not a domain name is skipped and counted",
+  "/fuzz/.fuzzy_domains.0.fuzzer": "the entry for the query itself is left out",
+  "/fuzz/.fuzzy_domains.1.domain": "a lookalike that is not a domain name is skipped and counted",
+  "/fuzz/.fuzzy_domains.2.domain": "a lookalike that is not a domain name is skipped and counted",
+  "/ip/.ip": "an address that does not parse counts as a failed lookup"
+ }
+}

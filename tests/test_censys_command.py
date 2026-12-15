@@ -73,11 +73,11 @@ class HostTests(unittest.TestCase):
         self.assertEqual(asked[0]['url'], 'https://api.platform.censys.io/v3/global/asset/host/192.0.2.10')
         self.assertEqual(asked[0]['headers']['Authorization'], 'Bearer tok-123')
         self.assertNotIn('X-Organization-ID', asked[0]['headers'])
-        self.assertIn('**AS**: `AS64500` EXAMPLE-NET', text)
-        self.assertIn('**Location**: Haarlem, Netherlands', text)
-        self.assertIn('**OS**: Canonical Ubuntu 24.04', text)
-        self.assertIn('| 443 | tcp | `HTTP` | tls_1_3 | nginx 1.27 |', text)
-        self.assertIn('| 4444 | tcp | `UNKNOWN` | - | - :warning: Cobalt Strike | - |', text)
+        self.assertIn('**AS**: `AS64500` `EXAMPLE-NET`', text)
+        self.assertIn('**Location**: `Haarlem, Netherlands`', text)
+        self.assertIn('**OS**: `Canonical Ubuntu 24.04`', text)
+        self.assertIn('| 443 | tcp | `HTTP` | tls_1_3 | `nginx 1.27` |', text)
+        self.assertIn('| 4444 | tcp | `UNKNOWN` | - | - :warning: `Cobalt Strike` | - |', text)
         self.assertIn('**Associated DNS records**: `www.example.org` (a)', text)
         self.assertIn('**Reverse DNS names**: `host-10.example.net`', text)
         self.assertTrue(messages[1]['uploads'][0]['filename'].startswith('censys-ip-'))
@@ -86,7 +86,7 @@ class HostTests(unittest.TestCase):
         text, _, _ = _run(['ip', '192.0.2.10'], {'/host/192.0.2.10': (200, HOST)})
         row = next(line for line in text.splitlines() if line.startswith('| 443 '))
         self.assertEqual(row.count('|'), 7)
-        self.assertEqual(row.count('`'), 4)
+        self.assertEqual(row.count('`'), 6)  # three code spans: the service, the product and the banner
 
     def test_an_organization_is_sent_when_one_is_set(self):
         _, asked, _ = _run(['192.0.2.10'], {'/host/192.0.2.10': (200, HOST)}, {'organization': 'org-1'})
@@ -124,7 +124,7 @@ class CertificateTests(unittest.TestCase):
         text, _, _ = _run(['cert', SHA256], {'/certificate/' + SHA256: (200, CERTIFICATE), '/search/query': (403, PROBLEM)})
         self.assertIn('| **Issuer** | `C=US, O=Example CA, CN=R11` |', text)
         self.assertIn('Where this certificate is offered was not looked up. Censys does not allow a search with this '
-                      'account: Your plan does not include search.', text)
+                      'account: `Your plan does not include search`.', text)
 
     def test_no_address_offers_it(self):
         text, _, _ = _run([SHA256], {'/certificate/' + SHA256: (200, CERTIFICATE), '/search/query': (200, {'result': {'hits': None}})})
@@ -171,12 +171,12 @@ class RefusalTests(unittest.TestCase):
     def test_a_refused_token_says_what_censys_said(self):
         refusal = {'error': {'code': 401, 'status': 'Unauthorized', 'message': 'Access credentials are invalid'}}
         text, _, _ = _run(['192.0.2.10'], {'/host/192.0.2.10': (401, refusal)})
-        self.assertEqual(text, 'Censys refused the token: Access credentials are invalid. Check `token` in `settings.py`.')
+        self.assertEqual(text, 'Censys refused the token: `Access credentials are invalid`. Check `token` in `settings.py`.')
 
     def test_other_statuses_are_said_in_the_channel(self):
-        for status, expected in ((403, 'Censys does not allow this lookup with this account: Your plan does not include search.'),
-                                 (429, 'Censys says the rate limit or the credits of this account are used up: Your plan does not include search.'),
-                                 (500, 'Censys answered this lookup with HTTP 500: Your plan does not include search.')):
+        for status, expected in ((403, 'Censys does not allow this lookup with this account: `Your plan does not include search`.'),
+                                 (429, 'Censys says the rate limit or the credits of this account are used up: `Your plan does not include search`.'),
+                                 (500, 'Censys answered this lookup with HTTP 500: `Your plan does not include search`.')):
             with self.subTest(status=status):
                 text, _, _ = _run(['192.0.2.10'], {'/host/192.0.2.10': (status, PROBLEM)})
                 self.assertEqual(text, expected)

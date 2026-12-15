@@ -1,0 +1,17 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "credits",
+ "answer": {
+  "result": {
+   "balance": 250,
+   "resets_at": "2027-01-01T00:00:00Z",
+   "credit_expirations": [
+    {
+     "balance": 100,
+     "expires_at": "2027-03-01T00:00:00Z"
+    }
+   ]
+  }
+ },
+ "reply": "Censys account information for this Free account:\n**Credits left**: 250\n**Next reset at**: 2027-01-01T00:00:00Z\n**First to expire**: 100 credits at 2027-03-01T00:00:00Z"
+}

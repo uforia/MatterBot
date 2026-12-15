@@ -1,0 +1,78 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "result": {
+   "resource": {
+    "ip": "8.8.8.8",
+    "autonomous_system": {
+     "asn": 15169,
+     "name": "GOOGLE"
+    },
+    "location": {
+     "city": "Mountain View",
+     "country": "United States"
+    },
+    "operating_system": {
+     "vendor": "Linux",
+     "product": "Linux",
+     "version": "5.x"
+    },
+    "labels": [
+     {
+      "value": "remote-access"
+     }
+    ],
+    "services": [
+     {
+      "port": 53,
+      "transport_protocol": "udp",
+      "protocol": "DNS",
+      "software": [
+       {
+        "product": "bind",
+        "version": "9.18"
+       }
+      ],
+      "threats": [
+       {
+        "name": "Open resolver"
+       }
+      ],
+      "banner": "dns.google resolver"
+     },
+     {
+      "port": 443,
+      "transport_protocol": "tcp",
+      "protocol": "HTTP",
+      "tls": {
+       "version_selected": "TLSv1_3"
+      },
+      "software": [
+       {
+        "product": "gws"
+       }
+      ],
+      "banner": "HTTP/1.1 200 OK"
+     }
+    ],
+    "dns": {
+     "forward_dns": {
+      "dns.google": {
+       "record_type": "A"
+      }
+     },
+     "reverse_dns": {
+      "names": [
+       "dns.google"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "reply": "Censys `ip` search for `8.8.8.8`:\n\n**AS**: `AS15169` `GOOGLE`\n**Location**: `Mountain View, United States`\n**OS**: `Linux Linux 5.x`\n**Labels**: `remote-access`\n\n| Port | Proto | Service | SSL/TLS | Product | Banner |\n| -:| -:| -:| -:|:- |:- |\n| 53 | udp | `DNS` | - | `bind 9.18` :warning: `Open resolver` | `dns.google resolver` |\n| 443 | tcp | `HTTP` | TLSv1_3 | `gws` | `HTTP/1.1 200 OK` |\n\n\n---\n\n**Associated DNS records**: `dns.google` (A)\n**Reverse DNS names**: `dns.google`\n\nCensys JSON output:",
+ "unreached": {
+  "result.resource.ip": "the address shown is the one asked for"
+ }
+}

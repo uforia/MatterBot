@@ -1,0 +1,94 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. `ewa create`: NVD answers, the module writes a Wiki.js page and links it in chat. Only the link reaches chat.",
+ "query": "create",
+ "params": [
+  "create",
+  "CVE-2024-3094"
+ ],
+ "routes": true,
+ "fakes": [
+  "pypandoc",
+  "weasyprint"
+ ],
+ "settings": {
+  "APIURL": {
+   "ewa": {
+    "url": "https://wiki.example.org",
+    "token": "test-token"
+   },
+   "nvd": {
+    "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId="
+   }
+  }
+ },
+ "answer": {
+  "nvd.nist.gov": {
+   "resultsPerPage": 1,
+   "vulnerabilities": [
+    {
+     "cve": {
+      "id": "CVE-2024-3094",
+      "descriptions": [
+       {
+        "lang": "en",
+        "value": "Malicious code was discovered in the upstream tarballs of xz, starting with version 5.6.0."
+       }
+      ],
+      "metrics": {
+       "cvssMetricV31": [
+        {
+         "cvssData": {
+          "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+          "baseScore": 10.0,
+          "baseSeverity": "CRITICAL"
+         },
+         "exploitabilityScore": 3.9,
+         "impactScore": 6.0
+        }
+       ]
+      },
+      "references": [
+       {
+        "url": "https://www.openwall.com/lists/oss-security/2024/03/29/4"
+       }
+      ],
+      "configurations": [
+       {
+        "nodes": [
+         {
+          "cpeMatch": [
+           {
+            "criteria": "cpe:2.3:a:tukaani:xz:5.6.0:*:*:*:*:*:*:*"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "/graphql": {
+   "data": {
+    "pages": {
+     "create": {
+      "responseResult": {
+       "succeeded": true
+      }
+     }
+    }
+   }
+  }
+ },
+ "reply": "Early Warning / Advisory page generated for [CVE-2024-3094](https://wiki.example.org/en/home/CVE-2024-3094)",
+ "unreached": {
+  "nvd.nist.gov.vulnerabilities.0.cve.id": "it names the wiki page: the reply links the page only when it is a CVE ID, and names the CVE asked for",
+  "nvd.nist.gov.vulnerabilities.0.cve.configurations.0.nodes.0.cpeMatch.0.criteria": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.descriptions.0.lang": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.descriptions.0.value": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.cvssData.baseSeverity": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.cvssData.vectorString": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.references.0.url": "written into the Wiki.js page, not into chat"
+ }
+}

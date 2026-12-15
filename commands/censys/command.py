@@ -41,6 +41,7 @@ log = logging.getLogger('MatterBot')
 QUERYTYPES = ('ip', 'cert', 'credits', 'account')
 _SHA256_RE = re.compile(r'^[A-Fa-f0-9]{64}$')
 _STRIP_RE = re.compile('[`|\n\r\'"]')
+_WORD_RE = re.compile(r'[\w.:%/+-]+')
 MAX_ROWS = 10
 
 
@@ -77,6 +78,12 @@ def _code(value, limit=60):
     return '`%s`' % (text,) if text else '-'
 
 
+def _word(value, limit=60):
+    """A port, a protocol, a date or a number as it is when it is one word; anything else in a code span."""
+    text = _plain(value, limit)
+    return text if _WORD_RE.fullmatch(text) else _code(value, limit)
+
+
 def _why(response):
     """What Censys said was wrong, from either of its two error shapes."""
     try:
@@ -87,10 +94,12 @@ def _why(response):
         return ''
     error = answer.get('error')
     if isinstance(error, dict):                      # 401: {"error": {"message": ...}}
-        return _plain(error.get('message') or error.get('status') or '', 200).rstrip('.')
-    if isinstance(error, str):
-        return _plain(error, 200)
-    return _plain(answer.get('detail') or answer.get('title') or '', 200).rstrip('.')   # the others: a problem document
+        text = _plain(error.get('message') or error.get('status') or '', 200).rstrip('.')
+    elif isinstance(error, str):
+        text = _plain(error, 200)
+    else:                                            # the others: a problem document
+        text = _plain(answer.get('detail') or answer.get('title') or '', 200).rstrip('.')
+    return '`%s`' % (text,) if text else ''
 
 
 def _ask(method, path, what, body=None):
@@ -137,15 +146,16 @@ def _lookup_ip(ip):
     facts = []
     routing = asset.get('autonomous_system') or {}
     if routing.get('asn'):
-        facts.append('**AS**: `AS%s` %s' % (_plain(routing['asn']), _plain(routing.get('name') or routing.get('description') or '')))
+        name = routing.get('name') or routing.get('description')
+        facts.append('**AS**: `AS%s`%s' % (_plain(routing['asn']), ' ' + _code(name) if name else ''))
     location = asset.get('location') or {}
-    place = ', '.join(_plain(location[k]) for k in ('city', 'country') if location.get(k))
+    place = ', '.join(str(location[k]) for k in ('city', 'country') if location.get(k))
     if place:
-        facts.append('**Location**: %s' % (place,))
+        facts.append('**Location**: %s' % (_code(place),))
     system = asset.get('operating_system') or {}
     if system.get('product'):
-        facts.append('**OS**: %s' % (_plain(' '.join(str(system[k]) for k in ('vendor', 'product', 'version') if system.get(k))),))
-    labels = [_plain(label.get('value')) for label in asset.get('labels') or [] if isinstance(label, dict) and label.get('value')]
+        facts.append('**OS**: %s' % (_code(' '.join(str(system[k]) for k in ('vendor', 'product', 'version') if system.get(k))),))
+    labels = [_code(label.get('value')) for label in asset.get('labels') or [] if isinstance(label, dict) and label.get('value')]
     if labels:
         facts.append('**Labels**: %s' % (', '.join(labels[:MAX_ROWS]),))
     services = [service for service in asset.get('services') or [] if isinstance(service, dict)]
@@ -157,24 +167,24 @@ def _lookup_ip(ip):
             products = []
             for software in service.get('software') or []:
                 if isinstance(software, dict) and software.get('product'):
-                    name = _plain(' '.join(str(software[k]) for k in ('product', 'version') if software.get(k)), 40)
+                    name = _code(' '.join(str(software[k]) for k in ('product', 'version') if software.get(k)), 40)
                     if name not in products:
                         products.append(name)
-            threats = [_plain(threat.get('name')) for threat in service.get('threats') or []
+            threats = [_code(threat.get('name')) for threat in service.get('threats') or []
                        if isinstance(threat, dict) and threat.get('name')]
             product = ', '.join(products) or '-'
             if threats:
                 product += ' :warning: ' + ', '.join(threats)
             text += '| %s | %s | %s | %s | %s | %s |\n' % (
-                _plain(service.get('port', '-')),
-                _plain(service.get('transport_protocol') or '-'),
+                _word(service.get('port', '-')),
+                _word(service.get('transport_protocol') or '-'),
                 _code(service.get('protocol') or ''),
-                _plain((service.get('tls') or {}).get('version_selected') or '-'),
+                _word((service.get('tls') or {}).get('version_selected') or '-'),
                 product,
                 _code(service.get('banner') or ''))
     dns = asset.get('dns') or {}
     forward = dns.get('forward_dns') if isinstance(dns.get('forward_dns'), dict) else {}
-    names = ['`%s` (%s)' % (_plain(name), _plain((record or {}).get('record_type') or '?'))
+    names = ['`%s` (%s)' % (_plain(name), _word((record or {}).get('record_type') or '?'))
              for name, record in forward.items()]
     if not names:
         names = ['`%s`' % (_plain(name),) for name in dns.get('names') or []]
@@ -202,7 +212,7 @@ def _lookup_certificate(sha256):
     text = 'Censys SHA256 certificate fingerprint search for: `%s`\n\n' % (sha256,)
     rows = [('Subject', _code(parsed.get('subject_dn') or '', 120)),
             ('Issuer', _code(parsed.get('issuer_dn') or '', 120)),
-            ('Valid', '%s to %s' % (_plain(validity.get('not_before') or '?'), _plain(validity.get('not_after') or '?'))),
+            ('Valid', '%s to %s' % (_word(validity.get('not_before') or '?'), _word(validity.get('not_after') or '?'))),
             ('Names', ', '.join('`%s`' % (_plain(name),) for name in (certificate.get('names') or [])[:MAX_ROWS]) or '-')]
     if certificate.get('revoked'):
         rows.append(('Revoked', 'yes'))
@@ -249,13 +259,13 @@ def _credits():
     if result is None:
         return [{'text': 'Censys has no credit balance for %s. A Starter or paid account needs `organization` in `settings.py`.' % (who,)}]
     text = 'Censys account information for %s:' % (who,)
-    text += '\n**Credits left**: %s' % (_plain(result.get('balance', '?')),)
+    text += '\n**Credits left**: %s' % (_word(result.get('balance', '?')),)
     if result.get('resets_at'):
-        text += '\n**Next reset at**: %s' % (_plain(result['resets_at']),)
+        text += '\n**Next reset at**: %s' % (_word(result['resets_at']),)
     expirations = [e for e in result.get('credit_expirations') or [] if isinstance(e, dict) and e.get('expires_at')]
     if expirations:
         first = min(expirations, key=lambda e: str(e['expires_at']))
-        text += '\n**First to expire**: %s credits at %s' % (_plain(first.get('balance', '?')), _plain(first['expires_at']))
+        text += '\n**First to expire**: %s credits at %s' % (_word(first.get('balance', '?')), _word(first['expires_at']))
     return [{'text': text}]
 
 

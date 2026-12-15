@@ -1,0 +1,33 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "breach",
+ "params": [
+  "breach",
+  "Adobe"
+ ],
+ "answer": {
+  "Name": "Adobe",
+  "Title": "Adobe",
+  "Domain": "adobe.com",
+  "BreachDate": "2013-10-04",
+  "AddedDate": "2013-12-04T00:00:00Z",
+  "ModifiedDate": "2022-05-15T23:52:49Z",
+  "PwnCount": 152445165,
+  "Description": "In October 2013, 153 million Adobe accounts were breached with each containing an internal ID, username, email, <em>encrypted</em> password and a password hint in plain text.",
+  "LogoPath": "https://logos.haveibeenpwned.com/Adobe.png",
+  "DataClasses": [
+   "Email addresses",
+   "Password hints",
+   "Passwords",
+   "Usernames"
+  ],
+  "IsVerified": true,
+  "IsFabricated": false,
+  "IsSensitive": false,
+  "IsRetired": false,
+  "IsSpamList": false,
+  "IsMalware": false,
+  "IsSubscriptionFree": false
+ },
+ "reply": "| Attribute                | Value                                   |\n|--------------------------|-----------------------------------------|\n| Breach Name              | `Adobe`                          |\n| Title                    | `Adobe`                         |\n| Domain                   | `adobe.com`                        |\n| Breach Date              | `2013-10-04`                          |\n| Added Date               | `2013-12-04T00:00:00Z`                           |\n| Modified Date            | `2022-05-15T23:52:49Z`                        |\n| Total Accounts Compromised| 152445165                     |\n| Description              | `In October 2013, 153 million Adobe accounts were breached with each containing an internal ID, username, email, <em>encrypted</em> password and a password hint in plain text.`                   |\n| Logo                     | https://logos.haveibeenpwned.com/Adobe.png                          |\n| Data Classes             | `Email addresses, Password hints, Passwords, Usernames`                  |\n| Is Verified              | True                          |\n| Is Fabricated            | False                        |\n| Is Sensitive             | False                         |\n| Is Retired               | False                           |\n| Is on Spam List          | False                         |\n| Is Malware               | False                           |\n| Is Subscription Free     | False                |"
+}

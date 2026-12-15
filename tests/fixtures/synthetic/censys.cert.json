@@ -1,0 +1,52 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+ "routes": true,
+ "answer": {
+  "asset/certificate/": {
+   "result": {
+    "resource": {
+     "parsed": {
+      "subject_dn": "CN=dns.google",
+      "issuer_dn": "C=US, O=Google Trust Services, CN=WR2",
+      "validity_period": {
+       "not_before": "2026-11-01T08:00:00Z",
+       "not_after": "2027-01-24T08:00:00Z"
+      }
+     },
+     "names": [
+      "dns.google",
+      "*.dns.google.com"
+     ]
+    }
+   }
+  },
+  "search/query": {
+   "result": {
+    "total_hits": 1,
+    "hits": [
+     {
+      "host_v1": {
+       "resource": {
+        "ip": "8.8.8.8",
+        "dns": {
+         "reverse_dns": {
+          "names": [
+           "dns.google"
+          ]
+         }
+        }
+       },
+       "matched_services": [
+        {
+         "port": 443
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "reply": "Censys SHA256 certificate fingerprint search for: `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`\n\n| | |\n|:- |:- |\n| **Subject** | `CN=dns.google` |\n| **Issuer** | `C=US, O=Google Trust Services, CN=WR2` |\n| **Valid** | 2026-11-01T08:00:00Z to 2027-01-24T08:00:00Z |\n| **Names** | `dns.google`, `*.dns.google.com` |\n\nCensys JSON output:\n**Offered by**:\n\n| IP address | Ports | Reverse DNS |\n|:- |:- |:- |\n| `8.8.8.8` | 443 | `dns.google` |\n\nCensys JSON output:"
+}
