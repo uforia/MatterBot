@@ -65,7 +65,7 @@ class IpwhoisTests(unittest.TestCase):
         self.assertIn('Lookup of `8.8.8.8`:', message['text'])
 
     def test_anything_but_an_ipv4_address_asks_nothing(self):
-        for value in ('example.com', '2001:db8::1', '256.1.1.1', '8.8.8.8 @all'):
+        for value in ('example.com', '2001:db8::1', '256.1.1.1', '8.8.8.8 @all', '8.8.8.8\n'):
             with self.subTest(value=value):
                 self.assertEqual(_run(value), (None, []))
 

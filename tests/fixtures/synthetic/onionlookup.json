@@ -1,6 +1,6 @@
 {
  "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "example2xyzabcdefghij.onion",
+ "query": "examplev3abcdefghijklmnopqrstuvwxyz234567abcdefghijklmno.onion",
  "answer": {
   "first_seen": "2026-01-02",
   "last_seen": "2026-12-01",
@@ -17,5 +17,5 @@
    "Login"
   ]
  },
- "reply": "| Onion-Lookup Results | `example2xyzabcdefghij.onion` |\n| :- | :- |\n| **First Seen** | January 02, 2026 |\n| **Last Seen** | December 01, 2026 |\n| **Languages** | :flag-england: :flag-de: |\n| **Tag**: `Dark-Web` | `Marketplace`, `Drugs` |\n| **Page Titles** | `Example Market`, `Login` |"
+ "reply": "**Onion-Lookup**\n\nLookup of `examplev3abcdefghijklmnopqrstuvwxyz234567abcdefghijklmno.onion`:\n\n| Field | Value |\n| :- | :- |\n| ***Seen*** |  |\n| **First Seen** | `January 02, 2026` |\n| **Last Seen** | `December 01, 2026` |\n| ***Content*** |  |\n| **Languages** | `en, de` |\n| **Dark-Web Tags** | `Marketplace, Drugs` |\n| **Page Titles** | `Example Market \u00b7 Login` |\n**Onion-Lookup**\n\nLookup of `examplev3abcdefghijklmnopqrstuvwxyz234567abcdefghijklmno.onion`:\nSeen\n\nFirst Seen\n`January 02, 2026`\nLast Seen\n`December 01, 2026`\nContent\n\nLanguages\n`en, de`\nDark-Web Tags\n`Marketplace, Drugs`\nPage Titles\n`Example Market \u00b7 Login`"
 }

@@ -1,0 +1,200 @@
+{
+  "query": "example.com",
+  "answer": [
+    {
+      "id": "17383412688",
+      "tbs_sha256": "b93c1387b02153407254914e0ee4cf75eb9289dbec681d8f3d10dcc2a62ecf9f",
+      "cert_sha256": "56a7acf53c6fb22f50afb016b1b0fb59a9fe2b3524b1aa869f36d8e7ddb0eaad",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "3caa35764bdb43a495e342657678d763385b3574f6b8ec80df76c3332bcc6c54",
+      "issuer": {
+        "friendly_name": "Sectigo",
+        "caa_domains": [
+          "sectigo.com",
+          "comodo.com",
+          "comodoca.com",
+          "usertrust.com",
+          "trust-provider.com",
+          "entrust.net",
+          "affirmtrust.com"
+        ],
+        "pubkey_sha256": "6526a0bc3ce396d2e47b05c406e0f1233a56fdda55c3526ebef99dd21864cdd6",
+        "name": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36"
+      },
+      "not_before": "2026-09-24T00:00:00Z",
+      "not_after": "2026-12-21T09:32:54Z",
+      "revoked": false
+    },
+    {
+      "id": "17433287100",
+      "tbs_sha256": "045a5fd4447d634f703e23c849d4378922d9900c1b81c9ab9e7b1bfc591ebbd8",
+      "cert_sha256": "4ec2d2ad14563fec16af62c6e1959fe7351b6559962d82c87de8eff5dee8d665",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "3116c9c532757d78e27df3dd3360f3486c5bf005aec2693a1705b89497b754a2",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "c7c8980b720999527393107ab7a8806f5ea8bbda381a5479f704af4666c4a050",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing RSA CA 3"
+      },
+      "not_before": "2026-09-26T22:34:35Z",
+      "not_after": "2026-12-25T22:43:19Z",
+      "revoked": false
+    },
+    {
+      "id": "17433287993",
+      "tbs_sha256": "0f905e37b1a2d01f90318748d4710081ef3e1d4f9a32f5c7194bdee903b36051",
+      "cert_sha256": "70793dedec9999ca2d9604bcc18bad0211f722ef4c5b89c92596d39f41980f24",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "63dc72f0c7a9e81ad4af595cf4ae80de574fa6afe5e23c6319495adb55a1ddf2",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "e38be21734c2fa1fcbfb7387460e11b39bf8f80729cc766f23d4e77b64433469",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing ECC CA 3"
+      },
+      "not_before": "2026-09-26T22:34:50Z",
+      "not_after": "2026-12-25T22:43:20Z",
+      "revoked": false
+    },
+    {
+      "id": "17433445379",
+      "tbs_sha256": "7246022e2707053067023b506ec25cf0eabab088d96027a40599f6295daa0794",
+      "cert_sha256": "8355fddfbed74907fff8ad99b4844c3f3a4644261e6f339a12f9f38d56b19502",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "62335ae384f2f7490a1801bafffda96e59eeaba42b051ed0f671bac4dbb3909e",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "c7c8980b720999527393107ab7a8806f5ea8bbda381a5479f704af4666c4a050",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing RSA CA 3"
+      },
+      "not_before": "2026-09-26T22:48:57Z",
+      "not_after": "2026-12-25T22:56:35Z",
+      "revoked": false
+    },
+    {
+      "id": "17433446883",
+      "tbs_sha256": "6ecee9752dd17d6ab36befdda1a90849a5c9227e6a7806621ac8ef42cd621d9c",
+      "cert_sha256": "85ca6ab068e9bcce88b6c4aa3c47f7d17228134a457f870d3800e6223a0df07a",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "b68c8c1a989386ea15693ca0bba41e09c9ee9b63ca2649e718eb076a51fb0735",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "e38be21734c2fa1fcbfb7387460e11b39bf8f80729cc766f23d4e77b64433469",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing ECC CA 3"
+      },
+      "not_before": "2026-09-26T22:49:11Z",
+      "not_after": "2026-12-25T22:56:35Z",
+      "revoked": false
+    },
+    {
+      "id": "18605570098",
+      "tbs_sha256": "1b85883ba3ddf15ec8ac6f7c94f983ec17ac23e3b58bfb17153fcbf2458d140a",
+      "cert_sha256": "ab8d6c0c43518b797d79b80b1c08e4eec5bcab687bbb39003023dbd3d110c150",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "13a31407484a71d5590e40cd052e787d3395038b718d2a3a22a05f4d02905d1d",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "c7c8980b720999527393107ab7a8806f5ea8bbda381a5479f704af4666c4a050",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing RSA CA 3"
+      },
+      "not_before": "2026-11-24T23:29:00Z",
+      "not_after": "2027-02-22T23:34:12Z",
+      "revoked": false
+    },
+    {
+      "id": "18605572848",
+      "tbs_sha256": "0ba2b9a4c4a3f048821a1609d02c984bf814ef1b1511c9682a68b07189055b16",
+      "cert_sha256": "c38a276e8edba486dd768b5b96456c72ca7499816c663e4908bb591963770e15",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "4c12f6d3e871c55a0e02b4c732e81a3a51237f5caa5239e3c6e09947e323e2a1",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "e38be21734c2fa1fcbfb7387460e11b39bf8f80729cc766f23d4e77b64433469",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing ECC CA 3"
+      },
+      "not_before": "2026-11-24T23:30:39Z",
+      "not_after": "2027-02-22T23:34:13Z",
+      "revoked": false
+    },
+    {
+      "id": "18605821704",
+      "tbs_sha256": "f86ac7dc4e52ec85d44e8bc963aa86f29cf4b87c579a673785bf08fff737c6d1",
+      "cert_sha256": "e02c57ba0ca3f51532bc81784eee68327c7c5c9a457b5f8f4bda335fd49a4ee6",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "b578343895295242d9a02b288b6872af4014591f8832237ca8d73b788c772a33",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "c7c8980b720999527393107ab7a8806f5ea8bbda381a5479f704af4666c4a050",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing RSA CA 3"
+      },
+      "not_before": "2026-11-24T23:46:54Z",
+      "not_after": "2027-02-22T23:53:07Z",
+      "revoked": false
+    },
+    {
+      "id": "18605860762",
+      "tbs_sha256": "c10238372ce41ec128d6476558ae5dfd4c467f434f924002d7af71dc9fecb20f",
+      "cert_sha256": "56986996436e5efd8e9355479c92c97ac3a5c1d25699783239674cb44d0c5220",
+      "dns_names": [
+        "*.example.com",
+        "example.com"
+      ],
+      "pubkey_sha256": "01774d8f83b69231dbc81514fdcd1c6944c82844298acfef7750581ad6a2e668",
+      "issuer": {
+        "friendly_name": "SSL.com",
+        "caa_domains": [
+          "ssl.com"
+        ],
+        "pubkey_sha256": "e38be21734c2fa1fcbfb7387460e11b39bf8f80729cc766f23d4e77b64433469",
+        "name": "C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing ECC CA 3"
+      },
+      "not_before": "2026-11-24T23:48:34Z",
+      "not_after": "2027-02-22T23:53:08Z",
+      "revoked": false
+    }
+  ]
+}

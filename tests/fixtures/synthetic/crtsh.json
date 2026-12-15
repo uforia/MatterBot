@@ -10,5 +10,8 @@
    "not_after": "2027-03-01T00:00:00"
   }
  ],
- "reply": "Here are the last `10` crt.sh results for: `example.com`\n\n| Issuer Name     | Common Name     | Entry Time      | Validity        |\n|-----------------|-----------------|-----------------|-----------------|\n|||| |\n| `C=US, O=Let's Encrypt, CN=R11`     | `www.example.com`    | `2026-12-01T00:00:00` | `2026-12-01T00:00:00` to `2027-03-01T00:00:00` |"
+ "reply": "**crt.sh**\n\nThe newest certificate per common name for `example.com` (1 of 1 names):\n\n| Common Name | Issuer | Valid |\n| :- | :- | :- |\n| `www.example.com` | `Let's Encrypt` | `2026-12-01 to 2027-03-01` |\n**crt.sh**\n\nThe newest certificate per common name for `example.com` (1 of 1 names):\n- **Common Name**: `www.example.com` \u00b7 **Issuer**: `Let's Encrypt` \u00b7 **Valid**: `2026-12-01 to 2027-03-01`",
+ "unreached": {
+  "0.entry_timestamp": "crt.sh no longer sends it; it only orders the certificates"
+ }
 }

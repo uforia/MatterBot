@@ -136,6 +136,9 @@ Ported so far:
 | `ipwhois` | one record in two groups (Location, Network); the ISP left out when it is the organisation again |
 | `ripewhois` | registry keys read in any case, so ARIN's `Country` and RIPE's `country` both count; each value once over all records |
 | `vpndetection` | Detection flags, the Tor or relay details, Network and Location; `tone` warning for a VPN, Tor exit or relay |
+| `crtsh` | several records as a table, one line each in the card: the newest certificate per common name |
+| `sslmate` | several records as a table, one line each in the card; a note on the older certificates not shown |
+| `onionlookup` | one record in two groups (Seen, Content); its recorded answers in `tests/fixtures/onionlookup/`, see below |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot
@@ -152,6 +155,12 @@ leave its code span, and as a plain data field otherwise.
    `to_legacy(result)['messages'][0]['text']`.
 4. Ship `tests/fixtures/commands/<module>.json` with a real recorded answer; the
    safety harness then checks the rendered message.
+   A module that answers only part of a type keeps its recorded answers in
+   `tests/fixtures/<module>/` instead, listed in `MODULE_FIXTURES` in
+   `tests/test_command_render.py`, which checks them for text that leaves its
+   place. `onionlookup` is one: it declares domains and URLs so that `@ioc`
+   sends it onion addresses, and the harness's R4 would ask it about
+   `example.com`.
    The harness answers every request of a lookup with that one answer, so
    for a module that asks several endpoints it covers one endpoint's shape. The
    others are safe for the same reason, as long as every API value is a field

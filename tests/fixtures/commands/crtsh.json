@@ -1,0 +1,171 @@
+{
+  "note": "The first 15 of the 895 entries crt.sh returned on 2026-12-15, each unchanged: the whole answer would make the harness run thousands of lookups.",
+  "query": "abuse.ch",
+  "answer": [
+    {
+      "issuer_ca_id": 242987,
+      "issuer_name": "C=CH, O=SwissSign AG, CN=SwissSign RSA TLS DV ICA 2022 - 1",
+      "common_name": "*.abuse.ch",
+      "name_value": "*.abuse.ch\nabuse.ch",
+      "id": 29113019831,
+      "not_before": "2026-08-28T14:20:16",
+      "not_after": "2027-03-14T14:20:16",
+      "serial_number": "43c03882c841a58825d0de7db57a95aac999922e",
+      "result_count": 3
+    },
+    {
+      "issuer_ca_id": 242987,
+      "issuer_name": "C=CH, O=SwissSign AG, CN=SwissSign RSA TLS DV ICA 2022 - 1",
+      "common_name": "*.abuse.ch",
+      "name_value": "*.abuse.ch\nabuse.ch",
+      "id": 29113027919,
+      "not_before": "2026-08-28T14:20:16",
+      "not_after": "2027-03-14T14:20:16",
+      "serial_number": "43c03882c841a58825d0de7db57a95aac999922e",
+      "result_count": 3
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "threatfox.abuse.ch",
+      "name_value": "threatfox.abuse.ch",
+      "id": 29280977766,
+      "not_before": "2026-08-28T10:58:03",
+      "not_after": "2026-11-26T11:53:58",
+      "serial_number": "00afc65e4f6640f81b099b1710a96c4b82",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "mb-api.abuse.ch",
+      "name_value": "mb-api.abuse.ch",
+      "id": 29180771376,
+      "not_before": "2026-08-22T20:51:10",
+      "not_after": "2026-11-20T21:44:43",
+      "serial_number": "19d4d54bb120795b12bbd002c9e3ab24",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "threatfox-api.abuse.ch",
+      "name_value": "threatfox-api.abuse.ch",
+      "id": 29050040804,
+      "not_before": "2026-08-21T00:31:06",
+      "not_after": "2026-11-19T01:27:01",
+      "serial_number": "5c465e35d4cb9c580ab866f993783c8c",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "yaraify-api.abuse.ch",
+      "name_value": "yaraify-api.abuse.ch",
+      "id": 28346923513,
+      "not_before": "2026-07-29T08:58:14",
+      "not_after": "2026-10-27T09:53:08",
+      "serial_number": "00db24089b3585eb2b104f163b1764c70b",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "threatfox.abuse.ch",
+      "name_value": "threatfox.abuse.ch\nthreatfox-api.abuse.ch",
+      "id": 28231298864,
+      "not_before": "2026-07-25T05:25:07",
+      "not_after": "2026-10-23T06:21:01",
+      "serial_number": "4af49e1110cfd4de12a511b5c223b8fd",
+      "result_count": 3
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "gcs-prx.abuse.ch",
+      "name_value": "gcs-prx.abuse.ch",
+      "id": 28132795343,
+      "not_before": "2026-07-21T18:52:57",
+      "not_after": "2026-10-19T19:47:11",
+      "serial_number": "00d3e9e96fc3755b4b09fe7edbe5cf5889",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "threatfox-api.abuse.ch",
+      "name_value": "threatfox-api.abuse.ch",
+      "id": 28030194203,
+      "not_before": "2026-07-18T03:54:15",
+      "not_after": "2026-10-16T04:48:49",
+      "serial_number": "008c89c5d84ebb245710ef8fa52a9b5a37",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "threatfox.abuse.ch",
+      "name_value": "threatfox.abuse.ch",
+      "id": 27678990616,
+      "not_before": "2026-07-04T01:36:28",
+      "not_after": "2026-10-02T02:32:23",
+      "serial_number": "009cf67b2d68cfac2110244d66f840fb8f",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "mb-api.abuse.ch",
+      "name_value": "mb-api.abuse.ch",
+      "id": 27592871469,
+      "not_before": "2026-06-30T11:27:59",
+      "not_after": "2026-09-28T12:22:12",
+      "serial_number": "782992fc8f8587e5124e58a5ddda12d7",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "threatfox-api.abuse.ch",
+      "name_value": "threatfox-api.abuse.ch",
+      "id": 27555485480,
+      "not_before": "2026-06-28T23:13:40",
+      "not_after": "2026-09-27T00:09:35",
+      "serial_number": "0084ac33ef8268e5c90a1b8d7257570f96",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "yaraify-api.abuse.ch",
+      "name_value": "yaraify-api.abuse.ch",
+      "id": 26805066929,
+      "not_before": "2026-06-01T15:31:39",
+      "not_after": "2026-08-30T16:24:32",
+      "serial_number": "00ac66db9fbd8a06ad09f4957d9d49a72d",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "yaraify-api.abuse.ch",
+      "name_value": "yaraify-api.abuse.ch",
+      "id": 26805059083,
+      "not_before": "2026-06-01T15:31:39",
+      "not_after": "2026-08-30T16:24:32",
+      "serial_number": "00ac66db9fbd8a06ad09f4957d9d49a72d",
+      "result_count": 2
+    },
+    {
+      "issuer_ca_id": 286244,
+      "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+      "common_name": "threatfox.abuse.ch",
+      "name_value": "threatfox.abuse.ch\nthreatfox-api.abuse.ch",
+      "id": 26793774029,
+      "not_before": "2026-06-01T04:03:11",
+      "not_after": "2026-08-30T04:59:05",
+      "serial_number": "594a713cf75701a112d2f2c8c55d1af7",
+      "result_count": 3
+    }
+  ]
+}

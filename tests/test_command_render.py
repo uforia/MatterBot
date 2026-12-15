@@ -339,17 +339,33 @@ class SyntheticAnswerTests(unittest.TestCase):
                                  'the fields hostile text does not reach, against those `unreached` names')
 
 
+# Recorded answers a module keeps in a folder of its own, checked here but not by R0-R4 in
+# the harness: virustotal has several shapes of answer; onionlookup declares domains and
+# URLs so that `@ioc` sends it onion addresses, and asks nothing about example.com (R4).
+MODULE_FIXTURES = ('virustotal', 'onionlookup')
+
+
 def recorded():
     """The answers recorded from live APIs, as (module, label, fixture)."""
     found = [(path.stem, path.name, path) for path in sorted(safety.FIXTURES.glob('*.json'))]
-    found += [('virustotal', f'virustotal/{path.name}', path)
-              for path in sorted((safety.REPO_ROOT / 'tests' / 'fixtures' / 'virustotal').glob('*.json'))]
+    for module in MODULE_FIXTURES:
+        found += [(module, f'{module}/{path.name}', path)
+                  for path in sorted((safety.REPO_ROOT / 'tests' / 'fixtures' / module).glob('*.json'))]
     return [(module, label, json.loads(path.read_text())) for module, label, path in found]
 
 
 class RecordedAnswerTests(unittest.TestCase):
     def test_there_are_recorded_answers(self):
         self.assertTrue(recorded(), f'no fixtures in {safety.FIXTURES}')
+
+    def test_every_folder_of_recorded_answers_is_read(self):
+        # A module's own folder of {"query", "answer"} files is checked only when MODULE_FIXTURES names it.
+        fixtures = safety.REPO_ROOT / 'tests' / 'fixtures'
+        for folder in sorted(path for path in fixtures.iterdir() if path.is_dir() and path.name not in ('commands', 'synthetic')):
+            answers = [path for path in folder.glob('*.json')
+                       if isinstance(json.loads(path.read_text()), dict) and {'query', 'answer'} <= set(json.loads(path.read_text()))]
+            with self.subTest(folder=folder.name):
+                self.assertEqual(bool(answers), folder.name in MODULE_FIXTURES)
 
     def test_text_from_the_api_stays_in_its_place(self):
         for module, label, fixture in recorded():
