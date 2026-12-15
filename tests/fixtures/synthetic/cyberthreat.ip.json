@@ -1,0 +1,24 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "198.51.100.7",
+ "routes": true,
+ "fakes": [
+  "tldextract"
+ ],
+ "answer": {
+  "actors": {
+   "results": []
+  },
+  "addresses/": [
+   {
+    "last_seen": "2026-11-30T12:00:00.000000+0000",
+    "credibility": 1,
+    "actor": "bulletproofhost"
+   }
+  ]
+ },
+ "reply": "cyberthreat.nl *Hosting Intelligence* API search for `198.51.100.7`:\nIPv4 address `198.51.100.7` is used by the actor **`Bulletproofhost`**.\nLast seen: 2026-11-30",
+ "unreached": {
+  "addresses/.0.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply"
+ }
+}

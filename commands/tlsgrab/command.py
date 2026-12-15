@@ -34,6 +34,10 @@ settings = SimpleNamespace(**_settings_dict)
 log = logging.getLogger('MatterBot')
 
 
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         try:
@@ -59,7 +63,8 @@ def process(command, channel, username, params, files, conn):
                         x509 = OpenSSL.crypto.load_certificate(OpenSSL.crypto.FILETYPE_PEM, cert)
                         for component in x509.get_subject().get_components():
                             if component[0] == b'CN':
-                                CNs.append(component[1].decode('utf-8').replace('.','[.]'))
+                                # The certificate is the remote server's: its names stay in their code span.
+                                CNs.append(_cell(component[1].decode('utf-8')).replace('.','[.]'))
                         if len(CNs)>0:
                             message += '`'+'`, `'.join(CNs)+'`'
                     except:

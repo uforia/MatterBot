@@ -1,0 +1,51 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "www.evil-hosting.example",
+ "routes": true,
+ "fakes": [
+  "tldextract"
+ ],
+ "answer": {
+  "actors": {
+   "results": []
+  },
+  "domains?": {
+   "results": [
+    {
+     "domain": "evil-hosting.example",
+     "fqdn": "evil-hosting.example",
+     "last_seen": "2026-11-30T12:00:00.000000+0000",
+     "credibility": 3,
+     "actor": "bulletproofhost",
+     "type": "Fastflux"
+    },
+    {
+     "domain": "evil-hosting.example",
+     "fqdn": "www.evil-hosting.example",
+     "last_seen": "2026-11-30T12:00:00.000000+0000",
+     "credibility": 2,
+     "actor": "bulletproofhost",
+     "type": "Fastflux"
+    },
+    {
+     "domain": "evil-hosting.example",
+     "fqdn": "mail.evil-hosting.example",
+     "last_seen": "2026-11-30T12:00:00.000000+0000",
+     "credibility": 2,
+     "actor": "bulletproofhost",
+     "type": "Bulletproof"
+    }
+   ]
+  }
+ },
+ "reply": "cyberthreat.nl *Hosting Intelligence* API search for `www.evil-hosting.example`:\nThe domainname `evil-hosting.example` is probably hosted on the `Bulletproof` network of actor **`Bulletproofhost`**.\nLast seen: 2026-11-30.\nWe have found the following subdomains: \n- `mail.evil-hosting.example`\n- `www.evil-hosting.example`.",
+ "unreached": {
+  "domains?.results.0.actor": "the actor and network shown are the last result's",
+  "domains?.results.0.type": "the actor and network shown are the last result's",
+  "domains?.results.1.actor": "the actor and network shown are the last result's",
+  "domains?.results.1.type": "the actor and network shown are the last result's",
+  "domains?.results.0.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply",
+  "domains?.results.1.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply",
+  "domains?.results.2.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply"
+ }
+}

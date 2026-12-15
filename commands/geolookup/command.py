@@ -32,6 +32,10 @@ settings = SimpleNamespace(**_settings_dict)
 log = logging.getLogger('MatterBot')
 
 
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         try:
@@ -52,7 +56,7 @@ def process(command, channel, username, params, files, conn):
                             address = json_response['display_name']
                         else:
                             address = 'unknown'
-                        message += '`'+address+'`'
+                        message += '`'+_cell(address)+'`'
                 else:
                     message = 'Geolookup: not a valid latitude/longitude!'
             return {'messages': [

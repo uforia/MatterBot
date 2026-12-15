@@ -121,7 +121,7 @@ def _format_result(target, rec):
     if not rows:
         return None
 
-    lines = [f"httpx probe for `{url}`:"]
+    lines = [f"httpx probe for `{_cell(url)}`:"]
     lines.append('| Field | Value |')
     lines.append('| :- | :- |')
     for k, v in rows:

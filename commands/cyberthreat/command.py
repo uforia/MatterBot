@@ -56,6 +56,10 @@ def _actors():
 log = logging.getLogger('MatterBot')
 
 
+def _cell(value):
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -74,13 +78,13 @@ def process(command, channel, username, params, files, conn):
 
             actorlist = _actors()
             if params in actorlist:
-                text = f"**{actorlist[params]['name'].capitalize()}**\n{actorlist[params]['description']}"
+                text = f"**{actorlist[params]['name'].capitalize()}**\n`{_cell(actorlist[params]['description'])}`"
 
             elif re.search(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-65535]*)?$", params):
                 results = cyberthreat.wget('addresses/'+params+'?'+filters)
                 for address in results:
                     last_seen = datetime.strptime(address['last_seen'], '%Y-%m-%dT%H:%M:%S.%f%z')
-                    text=f"IPv4 address `{params}` {settings.confidence_tabel[address['credibility']]['level']} used by the actor **{address['actor'].capitalize()}**.\n"
+                    text=f"IPv4 address `{params}` {settings.confidence_tabel[address['credibility']]['level']} used by the actor **`{_cell(address['actor']).capitalize()}`**.\n"
                     text+=f"Last seen: {last_seen.strftime('%Y-%m-%d')}"
             elif params:
                 extract = tldextract.extract(params)
@@ -113,10 +117,10 @@ def process(command, channel, username, params, files, conn):
                         There should have been only one domain returned, but for robustness we do a for loop.
                         """
                         for domain in fqdnlist:
-                            text+=f"`{domain}` {settings.confidence_tabel[fqdnlist[domain]['credibility']]['level']} hosted on the {fqdnlist[domain]['type']} network of actor **{fqdnlist[domain]['actor'].capitalize()}**.\n"
+                            text+=f"`{_cell(domain)}` {settings.confidence_tabel[fqdnlist[domain]['credibility']]['level']} hosted on the `{_cell(fqdnlist[domain]['type'])}` network of actor **`{_cell(fqdnlist[domain]['actor']).capitalize()}`**.\n"
                             text+=f"Last seen: {fqdnlist[domain]['last_seen'].strftime('%Y-%m-%d')}.\n"
                             if len(fqdnlist[domain]['subdomains']):
-                                text+=f"We have found the following subdomains: \n- `{listitem.join(fqdnlist[domain]['subdomains'])}`."
+                                text+=f"We have found the following subdomains: \n- `{listitem.join(_cell(fqdn) for fqdn in sorted(fqdnlist[domain]['subdomains']))}`."
                 else:
                     """ In case the params doesnt even look like a valid domain name. """
                     return

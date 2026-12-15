@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import tempfile
 
+from matterbot_formatting import sanitize_block
+
 log = logging.getLogger("MatterBot")
 
 ### Dynamic configuration loader (do not change/edit)
@@ -235,7 +237,8 @@ def process(command, channel, username, params, files, conn):
         body = body[: settings.MAX_OUTPUT_CHARS]
         truncated = True
 
-    wrapped = f"**Ghunt profile for `{email}`:**\n```\n{body}\n```"
+    # In the code block: no run of backticks in the profile's text may close it.
+    wrapped = f"**Ghunt profile for `{email}`:**\n```\n{sanitize_block(body)}\n```"
     if truncated:
         wrapped += (
             f"\n_Output truncated at {settings.MAX_OUTPUT_CHARS} characters._"
