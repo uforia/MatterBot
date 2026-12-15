@@ -41,79 +41,68 @@ def _normalize_ip(raw):
     q = q.replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
     q = re.sub(r'^(?:https?|hxxps?)://', '', q)
     q = q.split('/', 1)[0]
+    if '%' in q:
+        return None     # an IPv6 zone (fe80::1%eth0) is any text, a backtick too, and no address on the internet
     try:
         return str(ipaddress.ip_address(q))
     except ValueError:
         return None
 
 
-def _cell(value):
-    """Escape pipe, backtick and line breaks so the markdown table stays well-formed."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+_MARKDOWN = 'x-mb:markdown'
 
 
-def _format_threat_info(ip, data):
-    """Render the /threat-info/{ip} response.
+def _listed(values, limit):
+    """`22, 23, …(+3)`: a list from the API, at most `limit` of it; anything else as it is."""
+    if not isinstance(values, list):
+        return str(values or '')
+    shown = ', '.join(str(value) for value in values[:limit])
+    return shown + (f", …(+{len(values) - limit})" if len(values) > limit else '')
 
-    HoneyDB returns either a JSON object or a single-element list of objects
-    depending on the deployment — handle both.
-    """
+
+def _report(ip):
+    # `ip` passed ipaddress: nothing in it can leave the link.
+    return f"[HoneyDB IP report](https://honeydb.io/explore/{ip})"
+
+
+def _threat_info(ip, data):
+    """The /threat-info/{ip} answer as one record. HoneyDB answers with an object or a one-element list."""
     if isinstance(data, list):
-        if not data:
-            return None
-        data = data[0]
+        data = data[0] if data else None
     if not isinstance(data, dict):
         return None
-
-    count = data.get('count', '?')
-    last_seen = data.get('last_seen', '?')
-    ports = data.get('ports') or []
-    services = data.get('services') or []
-
-    lines = [f"HoneyDB threat-info for `{ip}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    lines.append(f"| **Hits** | `{_cell(count)}` |")
-    lines.append(f"| **Last seen** | `{_cell(last_seen)}` |")
-    if ports:
-        ports_str = ', '.join(str(p) for p in ports[:50])
-        if len(ports) > 50:
-            ports_str += f", …(+{len(ports) - 50})"
-        lines.append(f"| **Ports** | `{_cell(ports_str)}` |")
-    if services:
-        svc_str = ', '.join(str(s) for s in services[:50])
-        if len(services) > 50:
-            svc_str += f", …(+{len(services) - 50})"
-        lines.append(f"| **Services** | `{_cell(svc_str)}` |")
-    lines.append(f"| Reference | [HoneyDB IP report](https://honeydb.io/explore/{ip}) |")
-    return '\n'.join(lines)
+    fields = [
+        {'name': 'Hits', 'value': str(data.get('count', '?'))},
+        {'name': 'Last Seen', 'value': str(data.get('last_seen', '?'))},
+    ]
+    for key, name in (('ports', 'Ports'), ('services', 'Services')):
+        if data.get(key):
+            fields.append({'name': name, 'value': _listed(data[key], 50)})
+    fields.append({'name': 'Report', 'value': _report(ip), 'stixtype': _MARKDOWN})
+    section = {'preamble': f"HoneyDB threat-info for `{ip}`:", 'records': [{'fields': fields}]}
+    # Seen by HoneyDB's honeypots. The count as a number or as text.
+    if str(data.get('count', '')).isdigit() and int(data['count']) > 0:
+        section['tone'] = 'warning'
+    return section
 
 
-def _format_history(ip, data, max_rows):
-    """Render the /ip-history/{ip} response (list of per-day records)."""
-    if not isinstance(data, list) or not data:
+def _history(ip, data, max_rows):
+    """The /ip-history/{ip} answer, a record per day, as a table."""
+    if not isinstance(data, list):
         return None
     total = len(data)
-    truncated = total > max_rows
-    rows = data[:max_rows]
-
-    lines = [f"HoneyDB IP history for `{ip}` — showing {len(rows)} of {total} record{'s' if total != 1 else ''}:"]
-    lines.append('| Date | Count | Ports | Services |')
-    lines.append('| :- | :- | :- | :- |')
-    for rec in rows:
-        if not isinstance(rec, dict):
-            continue
-        date = _cell(rec.get('date', '?'))
-        count = _cell(rec.get('count', '?'))
-        ports = rec.get('ports') or []
-        services = rec.get('services') or []
-        ports_str = ', '.join(str(p) for p in ports[:20]) or '—'
-        svc_str = ', '.join(str(s) for s in services[:20]) or '—'
-        lines.append(f"| `{date}` | `{count}` | `{_cell(ports_str)}` | `{_cell(svc_str)}` |")
-    if truncated:
-        lines.append(f"_…truncated; {total - max_rows} earlier day(s) not shown._")
-    lines.append(f"Reference: [HoneyDB IP report](https://honeydb.io/explore/{ip})")
-    return '\n'.join(lines)
+    days = [day for day in data[:max_rows] if isinstance(day, dict)]
+    if not days:
+        return None
+    records = [{'fields': [
+        {'name': 'Date', 'value': str(day.get('date', '?'))},
+        {'name': 'Count', 'value': str(day.get('count', '?'))},
+        {'name': 'Ports', 'value': _listed(day.get('ports'), 20) or '—'},
+        {'name': 'Services', 'value': _listed(day.get('services'), 20) or '—'},
+    ]} for day in days]
+    note = f"_…truncated; {total - max_rows} earlier day(s) not shown._\n" if total > max_rows else ''
+    return {'preamble': f"HoneyDB IP history for `{ip}`, {len(days)} of {total} record{'s' if total != 1 else ''}:",
+            'records': records, 'render': 'table', 'raw_markdown': f"{note}Reference: {_report(ip)}"}
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6)
@@ -147,7 +136,6 @@ def process(command, channel, username, params, files, conn):
     api_key = cfg.get('key') or ''
     base = (cfg.get('url') or '').rstrip('/') + '/'
     max_history = int(getattr(settings, 'MAX_HISTORY_ROWS', 30))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not api_id or not api_key or api_id.startswith('<') or api_key.startswith('<'):
         return {'messages': [{'text': 'HoneyDB is not configured. Set `id` and `key` in `settings.py` (free at https://honeydb.io/).'}]}
@@ -188,16 +176,7 @@ def process(command, channel, username, params, files, conn):
         log.exception("honeydb response was not valid JSON")
         return {'messages': [{'text': 'HoneyDB returned a non-JSON response.'}]}
 
-    if mode == 'history':
-        text = _format_history(ip, data, max_history)
-    else:
-        text = _format_threat_info(ip, data)
-
-    if not text:
+    section = _history(ip, data, max_history) if mode == 'history' else _threat_info(ip, data)
+    if not section:
         return {'messages': [{'text': f"HoneyDB: no `{mode}` records for `{ip}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    return {'source': 'HoneyDB', 'responses': [section]}

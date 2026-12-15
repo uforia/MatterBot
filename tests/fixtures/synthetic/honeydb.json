@@ -13,5 +13,5 @@
    "telnet"
   ]
  },
- "reply": "HoneyDB threat-info for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Hits** | `12` |\n| **Last seen** | `2026-12-01` |\n| **Ports** | `22, 23` |\n| **Services** | `ssh, telnet` |\n| Reference | [HoneyDB IP report](https://honeydb.io/explore/8.8.8.8) |"
+ "reply": "**HoneyDB**\n\nHoneyDB threat-info for `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| **Hits** | `12` |\n| **Last Seen** | `2026-12-01` |\n| **Ports** | `22, 23` |\n| **Services** | `ssh, telnet` |\n| **Report** | [HoneyDB IP report](https://honeydb.io/explore/8.8.8.8) |\n**HoneyDB**\n\nHoneyDB threat-info for `8.8.8.8`:\nHits\n`12`\nLast Seen\n`2026-12-01`\nPorts\n`22, 23`\nServices\n`ssh, telnet`\nReport\n[HoneyDB IP report](https://honeydb.io/explore/8.8.8.8)"
 }

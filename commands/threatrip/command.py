@@ -44,9 +44,9 @@ SHA256_RE = re.compile(r'^[A-Fa-f0-9]{64}$')
 
 
 def _is_ip(value):
+    # Not with an IPv6 zone (fe80::1%eth0): that is any text, a backtick too, and no address on the internet.
     try:
-        ipaddress.ip_address(value)
-        return True
+        return '%' not in value and bool(ipaddress.ip_address(value))
     except ValueError:
         return False
 
@@ -61,11 +61,11 @@ def _classify(raw):
     if not raw:
         return None, None, None
     q = raw.strip()
-    if SHA256_RE.match(q):
+    if SHA256_RE.fullmatch(q):
         return q.lower(), 'hash', 'SHA256'
-    if SHA1_RE.match(q):
+    if SHA1_RE.fullmatch(q):
         return q.lower(), 'hash', 'SHA1'
-    if MD5_RE.match(q):
+    if MD5_RE.fullmatch(q):
         return q.lower(), 'hash', 'MD5'
 
     norm = q.lower().replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
@@ -77,7 +77,7 @@ def _classify(raw):
     if _is_ip(norm):
         return norm, 'ip', 'IP'
     norm = norm.split('/', 1)[0]
-    if HOSTNAME_RE.match(norm):
+    if HOSTNAME_RE.fullmatch(norm):
         return norm, 'domain', 'domain'
     return None, None, None
 
@@ -87,7 +87,7 @@ def _cell(value):
 
 
 def _trim(value, n):
-    s = str(value or '')
+    s = '' if value is None else str(value)
     return s if len(s) <= n else s[:n - 1].rstrip() + '…'
 
 
@@ -109,62 +109,46 @@ def _extract_record(payload):
     return payload
 
 
-def _format(query, label, ttype, payload, max_tags):
+def _first(record, *keys):
+    """The value of the first of `keys` the record has one for: 0 is a value, an empty text or list is not."""
+    for key in keys:
+        if record.get(key) not in (None, '', [], {}):
+            return record[key]
+    return None
+
+
+def _joined(value):
+    """A list from the API, at most five of it; anything else as it is."""
+    return ', '.join(str(item) for item in value[:5]) if isinstance(value, list) else value
+
+
+def _section(query, label, payload, max_tags):
     record = _extract_record(payload)
     if not isinstance(record, dict):
         return None
-
-    rows = [('Query', f"{query} ({label})")]
-
-    severity = record.get('severity') or record.get('verdict') or record.get('classification')
-    if severity:
-        rows.append(('Severity', severity))
-    score = record.get('score') or record.get('risk_score') or record.get('risk')
+    score = _first(record, 'score', 'risk_score', 'risk')
     if isinstance(score, dict):
-        score = score.get('value') or score.get('score')
-    if score is not None:
-        rows.append(('Risk score', score))
-
-    first = record.get('first_seen') or record.get('firstSeen') or record.get('seen_first')
-    last = record.get('last_seen') or record.get('lastSeen') or record.get('seen_last')
-    if first:
-        rows.append(('First seen', first))
-    if last:
-        rows.append(('Last seen', last))
-
-    actor = record.get('actor') or record.get('threat_actor') or record.get('attributed_actor')
-    if isinstance(actor, list):
-        actor = ', '.join(str(a) for a in actor[:5])
-    if actor:
-        rows.append(('Actor', actor))
-    campaign = record.get('campaign') or record.get('campaigns')
-    if isinstance(campaign, list):
-        campaign = ', '.join(str(c) for c in campaign[:5])
-    if campaign:
-        rows.append(('Campaign', campaign))
-    malware = record.get('malware') or record.get('malware_family') or record.get('family')
-    if isinstance(malware, list):
-        malware = ', '.join(str(m) for m in malware[:5])
-    if malware:
-        rows.append(('Malware', malware))
-
-    tags = record.get('tags') or record.get('labels') or []
-    if isinstance(tags, list) and tags:
-        shown_tags = tags[:max_tags]
-        tag_str = ', '.join(_cell(str(t)) for t in shown_tags)
+        score = _first(score, 'value', 'score')
+    rows = [
+        ('Severity', _first(record, 'severity', 'verdict', 'classification')),
+        ('Risk Score', score),
+        ('First Seen', _first(record, 'first_seen', 'firstSeen', 'seen_first')),
+        ('Last Seen', _first(record, 'last_seen', 'lastSeen', 'seen_last')),
+        ('Actor', _joined(_first(record, 'actor', 'threat_actor', 'attributed_actor'))),
+        ('Campaign', _joined(_first(record, 'campaign', 'campaigns'))),
+        ('Malware', _joined(_first(record, 'malware', 'malware_family', 'family'))),
+    ]
+    tags = _first(record, 'tags', 'labels')
+    if isinstance(tags, list):
+        tag_str = ', '.join(str(tag) for tag in tags[:max_tags])
         if len(tags) > max_tags:
             tag_str += f", …(+{len(tags) - max_tags})"
         rows.append(('Tags', tag_str))
-
-    # _cell() strips backticks so a backtick in the URL-classified query
-    # can't close the inline-code wrap around the heading.
-    lines = [f"ThreatRip record for `{_cell(query)}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(_trim(v, 200))}` |")
-
-    return '\n'.join(lines)
+    fields = [{'name': name, 'value': _trim(value, 200)} for name, value in rows if value is not None]
+    if not fields:
+        return None
+    # _cell() takes out backticks and line breaks: a URL is checked for its scheme only.
+    return {'preamble': f"ThreatRip record for `{_cell(query)}` ({label}):", 'records': [{'fields': fields}]}
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
@@ -182,7 +166,6 @@ def process(command, channel, username, params, files, conn):
     url_pattern = cfg.get('url_pattern') or 'https://api.threat.rip/v1/{type}/{value}'
     key = cfg.get('key') or ''
     max_tags = int(getattr(settings, 'MAX_TAGS', 15))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not key or key.startswith('<'):
         return {'messages': [{'text': 'ThreatRip is not configured. Set `key` in `settings.py` (https://www.threat.rip/).'}]}
@@ -210,7 +193,7 @@ def process(command, channel, username, params, files, conn):
     if resp.status_code == 429:
         return {'messages': [{'text': 'ThreatRip: rate-limited (HTTP 429).'}]}
     if resp.status_code == 404:
-        return {'messages': [{'text': f"ThreatRip: no record for `{query}` ({label})."}]}
+        return {'messages': [{'text': f"ThreatRip: no record for `{_cell(query)}` ({label})."}]}
     if resp.status_code != 200:
         return {'messages': [{'text': f"ThreatRip returned HTTP {resp.status_code}."}]}
 
@@ -220,12 +203,7 @@ def process(command, channel, username, params, files, conn):
         log.exception("threatrip returned non-JSON")
         return {'messages': [{'text': 'ThreatRip returned a non-JSON response.'}]}
 
-    text = _format(query, label, ttype, payload, max_tags)
-    if not text:
-        return {'messages': [{'text': f"ThreatRip: unrecognised response shape for `{query}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    section = _section(query, label, payload, max_tags)
+    if not section:
+        return {'messages': [{'text': f"ThreatRip: unrecognised response shape for `{_cell(query)}`."}]}
+    return {'source': 'ThreatRip', 'responses': [section]}

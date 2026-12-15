@@ -24,5 +24,5 @@
    ]
   }
  },
- "reply": "ThreatRip record for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Query** | `8.8.8.8 (IP)` |\n| **Severity** | `low` |\n| **Risk score** | `10` |\n| **First seen** | `2020-01-01` |\n| **Last seen** | `2026-12-01` |\n| **Actor** | `None known` |\n| **Campaign** | `None` |\n| **Malware** | `None` |\n| **Tags** | `dns, resolver` |"
+ "reply": "**ThreatRip**\n\nThreatRip record for `8.8.8.8` (IP):\n\n| Field | Value |\n| :- | :- |\n| **Severity** | `low` |\n| **Risk Score** | `10` |\n| **First Seen** | `2020-01-01` |\n| **Last Seen** | `2026-12-01` |\n| **Actor** | `None known` |\n| **Campaign** | `None` |\n| **Malware** | `None` |\n| **Tags** | `dns, resolver` |\n**ThreatRip**\n\nThreatRip record for `8.8.8.8` (IP):\nSeverity\n`low`\nRisk Score\n`10`\nFirst Seen\n`2020-01-01`\nLast Seen\n`2026-12-01`\nActor\n`None known`\nCampaign\n`None`\nMalware\n`None`\nTags\n`dns, resolver`"
 }

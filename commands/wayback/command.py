@@ -34,85 +34,87 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+_MARKDOWN = 'x-mb:markdown'
+# A link only for a plain web address; anything else is shown as text.
+_LINK_RE = re.compile(r'https?://[^\s()\[\]<>`|]+')
+
+
+def _when(stamp):
+    return datetime.datetime.strptime(stamp, "%Y%m%d%H%M%S").strftime("%B %d, %Y at %H:%M:%S UTC")
+
+
+def _link(url, group):
+    if _LINK_RE.fullmatch(str(url)):
+        return {'name': 'Link', 'value': f"[Wayback Machine]({url})", 'stixtype': _MARKDOWN, 'group': group}
+    return {'name': 'Link', 'value': str(url), 'group': group}
+
+
+def _snapshots(session, headers, encoded):
+    """The CDX list of snapshots, a line each, oldest first; an empty list when it cannot be read."""
+    with session.get(url=settings.APIURL['wayback']['cdx'] + encoded, headers=headers, timeout=(10, 30)) as response:
+        if response.status_code != 200:
+            return []
+        return [line for line in response.content.split(b'\n') if line.strip()]
+
+
+def _section(query, closest, snapshots):
+    newest = [{'name': 'Time', 'value': _when(closest['timestamp']), 'group': 'Newest Snapshot'},
+              _link(closest['url'], 'Newest Snapshot')]
+    oldest, count = [], []
+    first = snapshots[0].split(b' ') if snapshots else []
+    # The oldest only for a line whose second field is a timestamp: anything else would fail the whole lookup.
+    if len(first) > 1 and re.fullmatch(rb'\d{14}', first[1]):
+        stamp = first[1].decode('ascii')
+        oldest = [{'name': 'Time', 'value': _when(stamp), 'group': 'Oldest Snapshot'},
+                  _link(f"http://web.archive.org/web/{stamp}/{query}", 'Oldest Snapshot')]
+        count = [{'name': 'Snapshots', 'value': str(len(snapshots))}]
+    fields = [{'name': 'Available', 'value': 'Yes' if closest.get('available') else 'No'},
+              {'name': 'HTTP Status', 'value': str(closest.get('status'))}] + count + newest + oldest
+    return {'preamble': f"Wayback Machine result for `{query}`:", 'records': [{'fields': fields}]}
+
+
+def _not_found(text):
+    return {'messages': [{'text': text}]}
 
 
 # URL only: the module gates on '://', so bare domains are not accepted.
 @cmdutils.handles(cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    # Methods to query the current API account info (credits etc.)
-    stripchars = '`\n\r\'\"'
-    regex = re.compile('[%s]' % stripchars)
-    messages = []
+    if not params:
+        return {'messages': []}
     headers = {
         'Content-Type': settings.CONTENTTYPE,
         'User-Agent': 'MatterBot integration for Wayback Machine v1.0',
     }
+    # A URL as it is written in a report: hxxp://example[.]com/a. No backtick, quote or line break.
+    query = re.sub('[`\n\r\'"]', '', params[0]).replace('[.]', '.').replace('[:]', ':').replace('[://]', '://')
+    query = re.sub(r'^hxxp', 'http', query, flags=re.IGNORECASE)
+    if '://' not in query:
+        return {'messages': []}
     try:
-        if len(params):
-            # A URL as it is written in a report: hxxp://example[.]com/a
-            query = regex.sub('', params[0]).replace('[.]', '.').replace('[:]', ':').replace('[://]', '://')
-            query = re.sub(r'^hxxp', 'http', query, flags=re.IGNORECASE)
-            if '://' in query:
-                try:
-                    parts = urllib.parse.urlsplit(query)
-                    valid = parts.scheme.lower() in ('http', 'https') and bool(parts.hostname)
-                except ValueError:
-                    valid = False
-                if valid:
-                    # The Wayback Machine keeps pages: a path, a query, a port and an IP address are all fine.
-                    # Encoded, or a `&` in the URL's own query ends the `url` parameter.
-                    encoded = urllib.parse.quote(query, safe='')
-                    session = requests.Session()
-                    url = settings.APIURL['wayback']['url']+encoded
-                    with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
-                        if response.status_code in (200,):
-                            json_response = response.json()
-                            if 'archived_snapshots' in json_response:
-                                if len(json_response['archived_snapshots']):
-                                    closest = json_response['archived_snapshots']['closest']
-                                    status = closest['status']
-                                    available = ":large_green_circle:" if closest['available'] else ":red_circle:"
-                                    url = closest['url']
-                                    rawtimestamp = closest['timestamp']
-                                    timestamp = datetime.datetime.strptime(rawtimestamp, "%Y%m%d%H%M%S").strftime("%B %d, %Y at %H:%M:%S UTC")
-                                    message = f"| Wayback Machine result | `{query}` |\n"
-                                    message += "| :- | -: |\n"
-                                    message += f"| **Available** | {available} |\n"
-                                    message += f"| **HTTP Status** | `{_cell(status)}` |\n"
-                                    message += f"| **Newest Snapshot Time** | `{timestamp}` |\n"
-                                    # A link only for a plain web address; anything else in a code span.
-                                    if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)):
-                                        message += f"| **Newest Snapshot Link** | [Wayback Machine]({url}) |\n"
-                                    else:
-                                        message += f"| **Newest Snapshot Link** | `{_cell(url)}` |\n"
-                                    url = settings.APIURL['wayback']['cdx']+encoded
-                                    with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
-                                        if response.status_code in (200,):
-                                            cdxlist = [line for line in response.content.split(b'\n') if line.strip()]
-                                            snapshotcount = len(cdxlist)
-                                            oldestentry = cdxlist[0] if cdxlist else b''
-                                            cdxfields = oldestentry.split(b' ')
-                                        # The oldest row only for a line whose second field is a timestamp: anything
-                                        # else failed the whole lookup, the newest snapshot with it.
-                                        if response.status_code in (200,) and len(cdxfields) > 1 and re.fullmatch(rb'\d{14}', cdxfields[1]):
-                                            rawtimestamp = cdxfields[1].decode('utf-8')
-                                            timestamp = datetime.datetime.strptime(rawtimestamp, "%Y%m%d%H%M%S").strftime("%B %d, %Y at %H:%M:%S UTC")
-                                            url = f"http://web.archive.org/web/{rawtimestamp}/{query}"
-                                            message += f"| **Oldest Snapshot Time** | `{timestamp}` |\n"
-                                            message += f"| **Oldest Snapshot Link** | [Wayback Machine]({url}) |\n"
-                                            message += f"| **Number Of Snapshots** | {snapshotcount} |\n"
-                                    message += "\n\n"
-                                    messages.append({'text': message})
-                                else:
-                                    messages.append({'text': f"URL `{query}` is not present in the archive.org's Wayback Machine."})
-                else:
-                    messages.append({'text': f"URL `{query}` is not valid for archive.org's Wayback Machine."})
+        parts = urllib.parse.urlsplit(query)
+        valid = parts.scheme.lower() in ('http', 'https') and bool(parts.hostname)
+    except ValueError:
+        valid = False
+    if not valid:
+        return _not_found(f"URL `{query}` is not valid for archive.org's Wayback Machine.")
+    try:
+        # The Wayback Machine keeps pages: a path, a query, a port and an IP address are all fine.
+        # Encoded, or a `&` in the URL's own query ends the `url` parameter.
+        encoded = urllib.parse.quote(query, safe='')
+        session = requests.Session()
+        with session.get(url=settings.APIURL['wayback']['url'] + encoded, headers=headers, timeout=(10, 30)) as response:
+            if response.status_code != 200:
+                return _not_found(f"The Wayback Machine answered HTTP {response.status_code}.")
+            answer = response.json()
+        snapshots = answer.get('archived_snapshots') if isinstance(answer, dict) else None
+        if not isinstance(snapshots, dict):
+            return _not_found(f"The Wayback Machine sent no list of snapshots for `{query}`.")
+        if not snapshots:
+            return _not_found(f"URL `{query}` is not present in the archive.org's Wayback Machine.")
+        section = _section(query, snapshots['closest'], _snapshots(session, headers, encoded))
     except Exception:
         log.exception("wayback module error")
-        messages.append({'text': 'The Wayback Machine lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return _not_found('The Wayback Machine lookup failed; see the bot log for details.')
+    return {'source': 'Wayback Machine', 'responses': [section]}

@@ -5,6 +5,7 @@
   "address": "198.51.100.7",
   "geo_info": {
    "country": {
+    "code": "NL",
     "name": "Netherlands"
    },
    "organization": "Example Hosting B.V.",
@@ -22,9 +23,9 @@
    ]
   }
  },
- "reply": "MetaDefender ip record for `198.51.100.7`:\n| Field | Value |\n| :- | :- |\n| **Query** | `198.51.100.7 (IP)` |\n| **Organisation** | `Example Hosting B.V.` |\n| **ASN** | `AS64500` |\n| **Detected by** | `1` |\n| Reference | [MetaDefender ip report](https://metadefender.opswat.com/threat-intelligence-feeds/ip/198.51.100.7) |\n\n**Detection sources (1 of 1):**\n| Provider | Status | Update | Detail |\n| :- | :- | :- | :- |\n| `webroot.com` | `malicious` | `2026-11-29T00:00:00Z` | `Botnet` |",
+ "reply": "**MetaDefender**\n\nMetaDefender ip record for `198.51.100.7` (IP):\n\n| Field | Value |\n| :- | :- |\n| **Country** | :flag-nl: `Netherlands` |\n| **Organisation** | `Example Hosting B.V.` |\n| **ASN** | `AS64500` |\n| **Detected By** | `1` |\n| **Report** | [MetaDefender ip report](https://metadefender.opswat.com/threat-intelligence-feeds/ip/198.51.100.7) |\n\n#### Detection sources (1 of 1)\n\n| Provider | Status | Update | Detail |\n| :- | :- | :- | :- |\n| `webroot.com` | `malicious` | `2026-11-29T00:00:00Z` | `Botnet` |\n**MetaDefender**\n\nMetaDefender ip record for `198.51.100.7` (IP):\nCountry\n:flag-nl: `Netherlands`\nOrganisation\n`Example Hosting B.V.`\nASN\n`AS64500`\nDetected By\n`1`\nReport\n[MetaDefender ip report](https://metadefender.opswat.com/threat-intelligence-feeds/ip/198.51.100.7)\nDetection sources (1 of 1)\n- **Provider**: `webroot.com` · **Status**: `malicious` · **Update**: `2026-11-29T00:00:00Z` · **Detail**: `Botnet`",
  "unreached": {
   "address": "the address shown is the one asked for",
-  "geo_info.country.name": "not shown: the module reads the country only when `address` is an object, and MetaDefender sends the address as text"
+  "geo_info.country.code": "shown only as a flag, and only when it is a two-letter code"
  }
 }

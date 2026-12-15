@@ -44,9 +44,9 @@ SHA256_RE = re.compile(r'^[A-Fa-f0-9]{64}$')
 
 
 def _is_ip(value):
+    # Not with an IPv6 zone (fe80::1%eth0): that is any text, a backtick too, and no address on the internet.
     try:
-        ipaddress.ip_address(value)
-        return True
+        return '%' not in value and bool(ipaddress.ip_address(value))
     except ValueError:
         return False
 
@@ -68,7 +68,7 @@ def _classify(raw):
         return None, None, None
     q = raw.strip()
     for r, label in [(MD5_RE, 'MD5'), (SHA1_RE, 'SHA1'), (SHA256_RE, 'SHA256')]:
-        if r.match(q):
+        if r.fullmatch(q):
             return q.lower(), 'hash', label
 
     norm = q.lower().replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
@@ -87,119 +87,117 @@ def _classify(raw):
         norm = norm.split(':', 1)[0]
     if _is_ip(norm):
         return norm, 'ip', 'IP'
-    if HOSTNAME_RE.match(norm):
+    if HOSTNAME_RE.fullmatch(norm):
         return norm, 'domain', 'domain'
     return None, None, None
 
 
-def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+_MARKDOWN = 'x-mb:markdown'
 
 
-def _format_hash(query, label, payload, max_engines):
+def _field(name, value, stixtype=None):
+    field = {'name': name, 'value': str(value)}
+    if stixtype:
+        field['stixtype'] = stixtype
+    return field
+
+
+def _more(shown, total, what):
+    return f"_…{total - shown} more {what}(s) not shown._" if total > shown else None
+
+
+def _hash_sections(query, label, payload, max_engines):
     if not isinstance(payload, dict):
         return None
-    file_info = payload.get('file_info') or {}
-    scan = payload.get('scan_results') or {}
-
-    rows = [('Query', f"{query} ({label})")]
+    file_info = payload.get('file_info') if isinstance(payload.get('file_info'), dict) else {}
+    scan = payload.get('scan_results') if isinstance(payload.get('scan_results'), dict) else {}
+    fields = []
     if file_info.get('file_type_description'):
-        rows.append(('File type', file_info['file_type_description']))
+        fields.append(_field('File Type', file_info['file_type_description']))
     if file_info.get('file_size') is not None:
-        rows.append(('File size', file_info['file_size']))
-    if scan.get('scan_all_result_a'):
-        rows.append(('Verdict', scan['scan_all_result_a']))
-    if scan.get('total_detected_avs') is not None and scan.get('total_avs') is not None:
-        rows.append(('Detection ratio', f"{scan['total_detected_avs']} / {scan['total_avs']}"))
+        fields.append(_field('File Size', file_info['file_size']))
+    verdict = scan.get('scan_all_result_a')
+    if verdict:
+        fields.append(_field('Verdict', verdict))
+    detected = scan.get('total_detected_avs')
+    if detected is not None and scan.get('total_avs') is not None:
+        fields.append(_field('Detection Ratio', f"{detected} / {scan['total_avs']}"))
     if scan.get('start_time'):
-        rows.append(('Scan start', scan['start_time']))
-
-    lines = [f"MetaDefender hash record for `{query}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
-
+        fields.append(_field('Scan Start', scan['start_time']))
     sha256 = file_info.get('sha256')
     if not re.fullmatch(r'[A-Fa-f0-9]{64}', str(sha256 or '')):
         sha256 = query  # the link only for a hash: the API's field, or else the one asked for
-    lines.append(f"| Reference | [MetaDefender hash report](https://metadefender.opswat.com/results/file/{sha256}/hash/overview) |")
+    fields.append(_field('Report', f"[MetaDefender hash report](https://metadefender.opswat.com/results/file/{sha256}/hash/overview)", _MARKDOWN))
+    record = {'preamble': f"MetaDefender hash record for `{query}` ({label}):", 'records': [{'fields': fields}]}
+    if verdict == 'Infected':
+        record['tone'] = 'danger'
+    elif verdict == 'Suspicious' or str(detected).isdigit() and int(detected) > 0:
+        record['tone'] = 'warning'
+    sections = [record]
 
-    # Engine detections: scan_results.scan_details is a dict {engine: {…}}.
+    # Engine detections: scan_results.scan_details is a dict {engine: {...}}; only the engines that found something.
     engines = scan.get('scan_details')
-    if isinstance(engines, dict) and engines:
-        # Surface only engines with a positive detection (threat_found is set).
-        detected = [(name, d) for name, d in engines.items()
-                    if isinstance(d, dict) and d.get('threat_found')]
-        if detected:
-            total = len(detected)
-            shown = detected[:max_engines]
-            lines.append('')
-            lines.append(f"**Engine detections ({len(shown)} of {total}):**")
-            lines.append('| Engine | Threat | Scan time |')
-            lines.append('| :- | :- | :- |')
-            for name, d in shown:
-                lines.append(f"| `{_cell(name)}` | `{_cell(d.get('threat_found', '?'))}` | `{_cell(d.get('scan_time', '?'))}` |")
-            if total > max_engines:
-                lines.append(f"_…{total - max_engines} more engine(s) flagged but not shown._")
-    return '\n'.join(lines)
+    detections = [(name, found) for name, found in engines.items() if isinstance(found, dict) and found.get('threat_found')] \
+        if isinstance(engines, dict) else []
+    if detections:
+        shown = detections[:max_engines]
+        section = {'paragraph': f"Engine detections ({len(shown)} of {len(detections)})", 'render': 'table',
+                   'records': [{'fields': [_field('Engine', name), _field('Threat', found.get('threat_found', '?')),
+                                           _field('Scan Time', found.get('scan_time', '?'))]} for name, found in shown]}
+        note = _more(len(shown), len(detections), 'engine')
+        if note:
+            section['raw_markdown'] = note
+        sections.append(section)
+    return sections
 
 
-def _format_ip_or_domain(query, label, endpoint, payload, max_sources):
+def _ip_or_domain_sections(query, label, endpoint, payload, max_sources):
     if not isinstance(payload, dict):
         return None
-    rows = [('Query', f"{query} ({label})")]
-
-    address = payload.get('address') or payload.get('lookup_results') or {}
-    if isinstance(address, dict):
-        country = address.get('country') or (payload.get('geo_info') or {}).get('country') or {}
-        if isinstance(country, dict):
-            country = country.get('name')
-        if country:
-            rows.append(('Country', country))
-
-    geo = payload.get('geo_info') or {}
-    if isinstance(geo, dict):
-        org = geo.get('organization') or geo.get('asn_name')
-        asn = geo.get('asn')
-        if org:
-            rows.append(('Organisation', org))
-        if asn:
-            rows.append(('ASN', asn))
-
+    fields = []
+    geo = payload.get('geo_info') if isinstance(payload.get('geo_info'), dict) else {}
+    # geo_info.country is {"code": "US", "name": "United States"}; `address` is the address, as text.
+    country = geo.get('country')
+    if isinstance(country, dict) and country.get('name'):
+        fields.append(cmdutils.country_field(country.get('code'), country['name']))
+    elif isinstance(country, str) and country:
+        fields.append(_field('Country', country))
+    org = geo.get('organization') or geo.get('asn_name')
+    if org:
+        fields.append(_field('Organisation', org))
+    if geo.get('asn'):
+        fields.append(_field('ASN', geo['asn']))
     # Source detections live in lookup_results.sources (v4 IP/domain shape).
-    lookup = payload.get('lookup_results') or {}
-    sources = lookup.get('sources') if isinstance(lookup, dict) else None
-    detected_by = lookup.get('detected_by') if isinstance(lookup, dict) else None
+    lookup = payload.get('lookup_results') if isinstance(payload.get('lookup_results'), dict) else {}
+    detected_by = lookup.get('detected_by')
     if detected_by is not None:
-        rows.append(('Detected by', detected_by))
+        fields.append(_field('Detected By', detected_by))
+    # `query` passed ipaddress or HOSTNAME_RE: nothing in it can leave the link.
+    fields.append(_field('Report', f"[MetaDefender {endpoint} report](https://metadefender.opswat.com/threat-intelligence-feeds/{endpoint}/{query})", _MARKDOWN))
+    record = {'preamble': f"MetaDefender {endpoint} record for `{query}` ({label}):", 'records': [{'fields': fields}]}
+    if str(detected_by).isdigit() and int(detected_by) > 0:
+        record['tone'] = 'warning'
+    sections = [record]
 
-    lines = [f"MetaDefender {endpoint} record for `{query}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
-    portal = f"https://metadefender.opswat.com/threat-intelligence-feeds/{endpoint}/{query}"
-    lines.append(f"| Reference | [MetaDefender {endpoint} report]({portal}) |")
-
-    if isinstance(sources, list) and sources:
-        total = len(sources)
+    sources = [source for source in lookup.get('sources') or [] if isinstance(source, dict)] \
+        if isinstance(lookup.get('sources'), list) else []
+    if sources:
         shown = sources[:max_sources]
-        lines.append('')
-        lines.append(f"**Detection sources ({len(shown)} of {total}):**")
-        lines.append('| Provider | Status | Update | Detail |')
-        lines.append('| :- | :- | :- | :- |')
-        for s in shown:
-            if not isinstance(s, dict):
-                continue
-            provider = s.get('provider') or s.get('source') or '?'
-            status = s.get('status') if 'status' in s else s.get('assessment', '?')
-            update = s.get('update_time') or s.get('updated') or ''
-            detail = s.get('detail') or s.get('category') or s.get('detection') or ''
-            lines.append(f"| `{_cell(provider)}` | `{_cell(status)}` | `{_cell(update)}` | `{_cell(detail)}` |")
-        if total > max_sources:
-            lines.append(f"_…{total - max_sources} more source(s) not shown._")
-    return '\n'.join(lines)
+        records = []
+        for source in shown:
+            status = source.get('status') if 'status' in source else source.get('assessment', '?')
+            records.append({'fields': [
+                _field('Provider', source.get('provider') or source.get('source') or '?'),
+                _field('Status', status),
+                _field('Update', source.get('update_time') or source.get('updated') or ''),
+                _field('Detail', source.get('detail') or source.get('category') or source.get('detection') or ''),
+            ]})
+        section = {'paragraph': f"Detection sources ({len(shown)} of {len(sources)})", 'render': 'table', 'records': records}
+        note = _more(len(shown), len(sources), 'source')
+        if note:
+            section['raw_markdown'] = note
+        sections.append(section)
+    return sections
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
@@ -219,7 +217,6 @@ def process(command, channel, username, params, files, conn):
     base = (cfg.get('url') or '').rstrip('/') + '/'
     max_engines = int(getattr(settings, 'MAX_ENGINES', 8))
     max_sources = int(getattr(settings, 'MAX_SOURCES', 8))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not key or key.startswith('<'):
         return {'messages': [{'text': 'MetaDefender is not configured. Set `key` in `settings.py` (free at https://metadefender.opswat.com/).'}]}
@@ -253,15 +250,9 @@ def process(command, channel, username, params, files, conn):
         return {'messages': [{'text': 'MetaDefender returned a non-JSON response.'}]}
 
     if endpoint == 'hash':
-        text = _format_hash(query, label, payload, max_engines)
+        sections = _hash_sections(query, label, payload, max_engines)
     else:
-        text = _format_ip_or_domain(query, label, endpoint, payload, max_sources)
-
-    if not text:
+        sections = _ip_or_domain_sections(query, label, endpoint, payload, max_sources)
+    if not sections:
         return {'messages': [{'text': f"MetaDefender: unrecognised response shape for `{query}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    return {'source': 'MetaDefender', 'responses': sections}

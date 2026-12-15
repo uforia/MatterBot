@@ -13,7 +13,6 @@ APIURL = {
 }
 CONTENTTYPE = 'application/json'
 MAX_HISTORY_ROWS = 30
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<IPv4|IPv6> [history]',

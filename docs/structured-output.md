@@ -140,6 +140,10 @@ Ported so far:
 | `sslmate` | several records as a table, one line each in the card; a note on the older certificates not shown |
 | `onionlookup` | one record in two groups (Seen, Content); its recorded answers in `tests/fixtures/onionlookup/`, see below |
 | `cyberthreat` | a record per hit on an address, one per domain with its subdomains, one for an actor; `tone` warning for a hit; recorded answers without indicators, see below |
+| `honeydb` | one record for the threat info, `tone` warning when the honeypots saw the address; the per-day history as a table with a link under it |
+| `metadefender` | one record for the file, address or domain, `tone` danger for an infected file and warning for any detection; the engines or sources that detected it as a second section, as a table |
+| `threatrip` | one record from whichever of its known field names the answer uses; no `tone`, as ThreatRip's severity words are not documented |
+| `wayback` | one record, its newest and oldest snapshots in groups; a link only for a plain web address |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot
