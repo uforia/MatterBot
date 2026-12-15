@@ -195,7 +195,7 @@ def _domain_fields(attributes):
             values = _joined(record.get('value') for record in records
                              if isinstance(record, dict) and record.get('type') == record_type)
             if values:
-                fields.append(_field(f'DNS {record_type}', values))
+                fields.append(_field(record_type, values))
     return (_grouped('DNS', fields) + _grouped('Certificate', _certificate_fields(attributes))
             + _grouped('Verdict', [_maliciousness(attributes)] + _threat_fields(attributes)))
 
