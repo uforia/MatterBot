@@ -1,0 +1,43 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "APT28",
+ "routes": true,
+ "answer": {
+  "find/actor/": [
+   {
+    "common_name": "APT28",
+    "synonyms": [
+     "Fancy Bear",
+     "G0007"
+    ]
+   }
+  ],
+  "find/family/": [
+   {
+    "name": "win.xagent",
+    "alt_names": [
+     "CHOPSTICK",
+     "Sednit"
+    ]
+   }
+  ],
+  "Actors/": {
+   "Malwares": {
+    "S0045": {
+     "name": [
+      "ADVSTORESHELL"
+     ]
+    }
+   },
+   "Techniques": {
+    "T1071.001": {
+     "name": [
+      "Web",
+      "Protocols"
+     ]
+    }
+   }
+  }
+ },
+ "reply": "Malpedia actor search for `APT28`:\n**Actor names/synonyms**: `APT28`, `Fancy Bear`, `G0007`\n\n**Associated** `Malwares` **TTPs for** `APT28`:\n\n| Name(s) |\n|:- |\n| **S0045**: `ADVSTORESHELL` |\n\n\n\n**Associated** `Techniques` **TTPs for** `APT28`:\n\n| Name(s) |\n|:- |\n| **T1071.001**: `Web Protocols` |\n\n\n\nMalpedia malware search for `APT28`:\n**Malware family**: `CHOPSTICK`, `Sednit`, `win.xagent`"
+}

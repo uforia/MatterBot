@@ -1,0 +1,11 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "ip": "8.8.8.8",
+  "noise": false,
+  "riot": true,
+  "message": "Success"
+ },
+ "reply": "\n| **GreyNoise** Lookup Type | `community` |\n| :- | :- |\n| **IP Address** | `8.8.8.8` |\n| **Noise** | `False` |\n| **RIOT** | `True` |\n| **Context** | `Success` |\n\n"
+}

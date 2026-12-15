@@ -1,0 +1,21 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "code": 60000,
+  "total": "1",
+  "data": [
+   {
+    "ip": "8.8.8.8",
+    "port": "53",
+    "service": "domain",
+    "country": "United States",
+    "banner": "DNS server"
+   }
+  ]
+ },
+ "reply": "Zoomeye — IP query (auto-wrapped from `8.8.8.8`) — total 1:\n\n| IP | Port | Service | Country | Banner |\n| :- | :- | :- | :- | :- |\n| `8.8.8.8` | `53` | `domain` | `United States` | `DNS server` |",
+ "unreached": {
+  "total": "a number only: text gives the count of the records shown"
+ }
+}

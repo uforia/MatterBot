@@ -1,0 +1,51 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "193.0.6.139",
+ "answer": {
+  "status": "ok",
+  "data": {
+   "records": [
+    [
+     {
+      "key": "inetnum",
+      "value": "193.0.0.0 - 193.0.7.255"
+     },
+     {
+      "key": "netname",
+      "value": "RIPE-NCC"
+     },
+     {
+      "key": "descr",
+      "value": "RIPE Network Coordination Centre, Amsterdam"
+     },
+     {
+      "key": "country",
+      "value": "NL"
+     }
+    ]
+   ],
+   "irr_records": [
+    [
+     {
+      "key": "descr",
+      "value": "RIPE-NCC, Example Transit, Backbone Ltd"
+     },
+     {
+      "key": "country",
+      "value": "NL, DE, BE, FR, GB, US"
+     }
+    ]
+   ]
+  }
+ },
+ "reply": "RIPE WHOIS lookup for `193.0.6.139` | Orgs: `Amsterdam`, `Backbone Ltd`, `Example Transit`, `RIPE Network Coordination Centre`, `RIPE-NCC` | CIDR: `193.0.0.0 - 193.0.7.255` | Geo: `BE` :flag-be:, `DE` :flag-de:, `FR` :flag-fr:, `GB` :flag-gb:, `NL` :flag-nl:, `US` :flag-us:",
+ "unreached": {
+  "status": "a status the module checks, not text it shows",
+  "data.records.0.0.key": "the name of a WHOIS field: the module picks the fields by it",
+  "data.records.0.1.key": "the name of a WHOIS field: the module picks the fields by it",
+  "data.records.0.2.key": "the name of a WHOIS field: the module picks the fields by it",
+  "data.records.0.3.key": "the name of a WHOIS field: the module picks the fields by it",
+  "data.irr_records.0.0.key": "the name of a WHOIS field: the module picks the fields by it",
+  "data.irr_records.0.1.key": "the name of a WHOIS field: the module picks the fields by it"
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "error": false,
+  "size": 1,
+  "results": [
+   [
+    "dns.google",
+    "8.8.8.8",
+    "53",
+    "dns",
+    "United States",
+    "Google LLC",
+    "",
+    ""
+   ]
+  ]
+ },
+ "reply": "Fofa — IP query (auto-wrapped from `8.8.8.8`) — total 1:\n\n| host | ip | port | protocol | country_name | as_organization | server | title |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `dns.google` | `8.8.8.8` | `53` | `dns` | `United States` | `Google LLC` | `—` | `—` |"
+}

@@ -1,0 +1,47 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "total_a_recs": 1,
+  "a": [
+   {
+    "host": "www.example.com",
+    "ips": [
+     {
+      "ip": "93.184.215.14",
+      "asn": "15133",
+      "asn_name": "EDGECAST",
+      "ptr": "example.edgecast.net",
+      "country": "United States"
+     }
+    ]
+   }
+  ],
+  "mx": [
+   {
+    "host": "mail.example.com",
+    "ips": [
+     {
+      "ip": "93.184.215.20",
+      "asn": "15133"
+     }
+    ]
+   }
+  ],
+  "ns": [
+   {
+    "host": "a.iana-servers.net",
+    "ips": [
+     {
+      "ip": "199.43.135.53",
+      "asn": "396566"
+     }
+    ]
+   }
+  ]
+ },
+ "reply": "**A Records (1 total)**\n\n| asn | asn_name | host | ip | ptr |\n| --- | --- | --- | --- | --- |\n| `15133` | `EDGECAST` | `www.example.com` | `93.184.215.14` | `example.edgecast.net` |\n**MX Records**\n\n| asn | host | ip |\n| --- | --- | --- |\n| `15133` | `mail.example.com` | `93.184.215.20` |\n**NS Records**\n\n| asn | host | ip |\n| --- | --- | --- |\n| `396566` | `a.iana-servers.net` | `199.43.135.53` |",
+ "unreached": {
+  "a.0.ips.0.country": "a column the module leaves out"
+ }
+}

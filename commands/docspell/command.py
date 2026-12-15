@@ -54,6 +54,18 @@ def getToken():
     except:
         return None
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _highlight(text):
+    """A line of document text in code spans. Docspell marks each match with `**`: the
+    matches stay in bold, around their own code span, so no text of the document is Markdown."""
+    parts = [(i % 2, _cell(part).strip()) for i, part in enumerate(str(text).split('**'))]
+    return ' '.join(('**`%s`**' if match else '`%s`') % part for match, part in parts if part)
+
+
 def process(command, channel, username, params, files, conn):
     stripchars = r'\|\`\r\n\'\"'
     regex = re.compile('[%s]' % stripchars)
@@ -128,7 +140,7 @@ def process(command, channel, username, params, files, conn):
                                                         keywords = regex.sub('',' '.join(params))
                                                         subline = re.findall(r'.{0,'+str(settings.PREAMBLE)+'}'+re.escape(keywords)+'.{0,'+str(settings.POSTAMBLE)+'}', subline, re.IGNORECASE)
                                                         if len(subline):
-                                                            lines.append('... '+subline[0]+' ...')
+                                                            lines.append(_highlight('... '+subline[0]+' ...'))
                                                         else:
                                                             try:
                                                                 subline = regex.sub(' ', line)
@@ -138,7 +150,7 @@ def process(command, channel, username, params, files, conn):
                                                                 keywords = keywords.split(' || ')[0]
                                                                 subline = re.findall(r'.{0,'+str(settings.PREAMBLE)+'}'+re.escape(keywords)+'.{0,'+str(settings.POSTAMBLE)+'}', subline, re.IGNORECASE)
                                                                 if len(subline):
-                                                                    lines.append('... '+subline[0]+' ...')
+                                                                    lines.append(_highlight('... '+subline[0]+' ...'))
                                                                 else:
                                                                     lines.append('*Search terms too far apart to show in highlight*')
                                                             except:
@@ -146,7 +158,7 @@ def process(command, channel, username, params, files, conn):
                                             else:
                                                 lines = ['*N/A*',]
                                             highlights = ' --- '.join(lines)
-                                            message += f"| {date} | {name} | `{pages}` | {highlights} |\n"
+                                            message += f"| {date} | `{_cell(name)}` | `{_cell(pages)}` | {highlights} |\n"
                                             count += 1
                                             if count>9:
                                                 message += '\n\n'

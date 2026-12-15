@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 from commands import cmdutils
+import re
 import requests
 import urllib.parse
 
@@ -31,6 +32,11 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
 
 @cmdutils.ai_accepts(cmdutils.DOMAIN)
 @cmdutils.aitool
@@ -121,17 +127,19 @@ def process(command, channel, username, params, files, conn):
             total_a_recs = json_response.get('total_a_recs')
             if record_type == 'a' and total_a_recs != 0:
             # Add a special first row with the total A records count
-                table_message = f"**A Records ({total_a_recs} total)**\n\n"
+                total = total_a_recs if isinstance(total_a_recs, int) else f"`{_cell(total_a_recs)}`"
+                table_message = f"**A Records ({total} total)**\n\n"
             else:
                 table_message = f"**{record_type.upper()} Records**\n\n"
 
             # Create the markdown table for the record type
-            table_message += "| " + " | ".join(headers) + " |\n"
+            # The API names the columns: a name that is not one word goes in a code span.
+            table_message += "| " + " | ".join(h if re.fullmatch(r'\w+', str(h)) else f"`{_cell(h)}`" for h in headers) + " |\n"
             table_message += "| " + " | ".join(["---"] * len(headers)) + " |\n"
 
             # Add rows to the markdown table, excluding the excluded headers
             for row in record_data:
-                row_values = [str(row.get(header, '')) for header in headers]
+                row_values = [f"`{_cell(row[header])}`" if header in row else '' for header in headers]
                 table_message += "| " + " | ".join(row_values) + " |\n"
 
             return table_message

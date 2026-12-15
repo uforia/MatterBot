@@ -1,0 +1,7 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The text that would end its place is in a piece of the answer between pipes here, which the hostile values do not reach: the check on the ordinary reply covers it.",
+ "query": "192.0.2.10",
+ "raw": true,
+ "answer": "Y|MULTI|IP|1` @all [p](https://evil.example/p) ZQ2\n>forged|ZQ7` @all\n#h1|948",
+ "reply": "| BotScout results | `192.0.2.10` |\n| :- | -: |\n| **Verdict** | `Bot / Malicious` :red_circle: |\n| **Seen As** | `IP Address` |\n| **Detected** | `1 @all [p](https://evil.example/p) ZQ2 >forged` times |\n| **Seen As** | `ZQ7 @all #h1` |\n| **Detected** | `948` times |\n\n\n"
+}

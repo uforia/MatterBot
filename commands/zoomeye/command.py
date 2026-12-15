@@ -103,12 +103,14 @@ def _format(label, payload, max_records):
     code = payload.get('code')
     msg = payload.get('message') or payload.get('error') or ''
     if code is not None and code != 0 and code != 60000:
-        return f"Zoomeye error (code {code}): `{_cell(msg or 'no detail')}`"
+        shown = code if isinstance(code, int) else f"`{_cell(code)}`"
+        return f"Zoomeye error (code {shown}): `{_cell(msg or 'no detail')}`"
 
     data = payload.get('data') or payload.get('matches') or []
     if not isinstance(data, list):
         return None
-    total = payload.get('total', len(data))
+    # A number only: anything else is the count of what came back.
+    total = payload.get('total') if isinstance(payload.get('total'), int) else len(data)
 
     lines = [f"Zoomeye — {label} — total {total}:"]
     if not data:
