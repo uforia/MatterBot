@@ -23,7 +23,12 @@ A site is reported when it needs something it does not get:
   span and write Markdown of its own.
 - `exposed`: outside a code span or a block. Text there is Markdown: an API
   value can post a mention or a link. Numbers and the module's own constants
-  are not reported.
+  are not reported, and neither is text whose every value is in a code span it
+  cannot leave (with a backtick, a pipe and a newline taken out): an f-string
+  such as `` f"`{_cell(v)}`" ``, either branch of an `if` or an `or` when both
+  are, a join of such items, and a call to a module function that only returns
+  such text (a `_code()`). A slice of it is still reported, as it can cut off
+  the closing backtick, and so is a link address, where a code span is no help.
 
 It cannot tell an API's text from a user's query or a value the module made
 itself, and it does not follow a string across statements (a block opened in
@@ -140,6 +145,159 @@ class Escapers:
                 if found and found != self.caps.get(name):
                     self.caps[name] = found
                     changed = True
+        # The functions that only return text with every value in a code span (a `_code()`).
+        self.spans = set()
+        changed = True
+        while changed:
+            changed = False
+            for name, node in self.functions.items():
+                returns = [n.value for n in ast.walk(node) if isinstance(n, ast.Return) and n.value is not None]
+                if name in self.spans or not returns:
+                    continue
+                assigned = _assignments(node, self.of)
+                named = self.named(node, assigned)
+                if all(self.spanned(value, assigned, named) for value in returns):
+                    self.spans.add(name)
+                    changed = True
+
+    def spanned(self, expr, assigned, named):
+        """Whether `expr` is text with every value in it inside a code span it cannot leave.
+
+        A literal is the module's own text. Any other value must sit between backticks with a
+        backtick, a pipe and a newline taken out (what a code span in a table cell needs), or be
+        spanned itself. `named` holds the names a scope gives only spanned text ('text') or a
+        list of it ('list'). A slice of spanned text is not spanned: it can cut off a backtick.
+        """
+        if isinstance(expr, ast.Constant):
+            # The module's own words; a lone backtick or a fence in them would open a span of their own.
+            return isinstance(expr.value, str) and FENCE not in expr.value and expr.value.count(BACKTICK) % 2 == 0
+        if isinstance(expr, ast.Name):
+            return named.get(expr.id) == 'text'
+        if isinstance(expr, ast.IfExp):
+            return self.spanned(expr.body, assigned, named) and self.spanned(expr.orelse, assigned, named)
+        if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.Or):
+            return all(self.spanned(value, assigned, named) for value in expr.values)
+        if isinstance(expr, ast.Call):
+            if isinstance(expr.func, ast.Name) and expr.func.id in self.spans:
+                return True
+            # ', '.join(items): the separator is the module's, so it is spanned when every item is.
+            if _name(expr.func) == 'join' and isinstance(expr.func, ast.Attribute) and \
+                    isinstance(expr.func.value, ast.Constant) and len(expr.args) == 1:
+                separator = expr.func.value.value
+                return isinstance(separator, str) and BACKTICK not in separator and \
+                    self.items_spanned(expr.args[0], assigned, named)
+            return False
+        parts = _parts(expr)
+        if parts is None:
+            return False
+        before = ''
+        for part in parts:
+            if isinstance(part, str):
+                before += part
+                continue
+            value, spec = part
+            context = _context(before)
+            before += '\x00'
+            if _not_text(value) or NUMERIC_SPEC.search(spec or ''):
+                continue
+            if context in ('code', 'code-cell'):
+                if NEEDS['code-cell'] - self.of(value, assigned):
+                    return False
+            elif not self.spanned(value, assigned, named):
+                return False
+        # Every span it opens, it closes; and no two touch: `a``b` is one run of two backticks.
+        return FENCE not in before and before.count(BACKTICK) % 2 == 0 and BACKTICK * 2 not in before
+
+    def items_spanned(self, items, assigned, named):
+        """Whether every item of a list, a comprehension or a slice of a list is spanned text."""
+        if isinstance(items, (ast.GeneratorExp, ast.ListComp)):
+            return self.spanned(items.elt, assigned, named)
+        if isinstance(items, ast.List):
+            return all(self.spanned(item, assigned, named) for item in items.elts)
+        if isinstance(items, ast.Subscript) and isinstance(items.slice, ast.Slice):
+            items = items.value
+        return isinstance(items, ast.Name) and named.get(items.id) == 'list'
+
+    def named(self, scope, assigned):
+        """{name: 'text' or 'list'} for the names a scope only ever gives spanned text, or a list of it.
+
+        A list counts when all it is given (`.append`, `.insert`, `.extend`, `+=`) is spanned,
+        and it is never handed on (aliased, passed to a call that may change it, or assigned an item).
+        A function's own parameters never count: their value comes from its caller.
+        """
+        writes = {}
+
+        def write(name, kind, value=None):
+            writes.setdefault(name, []).append((kind, value))
+
+        parents = {id(child): node for node in ast.walk(scope) for child in ast.iter_child_nodes(node)}
+        for node in ast.walk(scope):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                arguments = node.args
+                for arg in arguments.posonlyargs + arguments.args + arguments.kwonlyargs + \
+                        [a for a in (arguments.vararg, arguments.kwarg) if a]:
+                    write(arg.arg, None)
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        write(target.id, 'value', node.value)
+                    else:
+                        for leaf in ast.walk(target):
+                            if isinstance(leaf, ast.Name):
+                                write(leaf.id, None)
+            elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+                target = node.target
+                if isinstance(target, ast.Name) and node.value is not None and \
+                        (isinstance(node, ast.AnnAssign) or isinstance(node.op, ast.Add)):
+                    write(target.id, 'value', node.value)
+                else:
+                    for leaf in ast.walk(target):
+                        if isinstance(leaf, ast.Name):
+                            write(leaf.id, None)
+            elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension, ast.withitem, ast.NamedExpr)):
+                target = getattr(node, 'target', None) or getattr(node, 'optional_vars', None)
+                for leaf in ast.walk(target) if target is not None else ():
+                    if isinstance(leaf, ast.Name):
+                        write(leaf.id, None)
+            elif isinstance(node, ast.ExceptHandler) and node.name:
+                write(node.name, None)
+            elif isinstance(node, (ast.Global, ast.Nonlocal)):
+                for name in node.names:
+                    write(name, None)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                for alias in node.names:
+                    write((alias.asname or alias.name).split('.')[0], None)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
+                    isinstance(node.func.value, ast.Name):
+                name, method, args = node.func.value.id, node.func.attr, node.args
+                if method == 'append' and len(args) == 1:
+                    write(name, 'item', args[0])
+                elif method == 'insert' and len(args) == 2:
+                    write(name, 'item', args[1])
+                elif method == 'extend' and len(args) == 1:
+                    write(name, 'items', args[0])
+                elif method in ('append', 'insert', 'extend', '__setitem__', '__iadd__', 'update', 'setdefault'):
+                    write(name, None)
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and not _read_only(node, parents):
+                # Handed on: whatever gets it may add to it.
+                write(node.id, 'handed')
+        named, changed = {}, True
+        while changed:
+            changed = False
+            for name, done in writes.items():
+                if name in named or any(kind is None for kind, _ in done):
+                    continue
+                values = [value for kind, value in done if kind == 'value']
+                if all(kind in ('value', 'handed') for kind, _ in done) and values and \
+                        all(self.spanned(value, assigned, named) for value in values):
+                    named[name], changed = 'text', True
+                elif not any(kind == 'handed' for kind, _ in done) and values and \
+                        all(isinstance(value, (ast.ListComp, ast.GeneratorExp, ast.List)) and
+                            self.items_spanned(value, assigned, named) for value in values) and \
+                        all(self.spanned(value, assigned, named) for kind, value in done if kind == 'item') and \
+                        all(self.items_spanned(value, assigned, named) for kind, value in done if kind == 'items'):
+                    named[name], changed = 'list', True
+        return named
 
     def of(self, expr, assigned):
         """The characters taken out of `expr` on its way into the string."""
@@ -251,6 +409,32 @@ def _not_text(expr):
     if isinstance(expr, ast.Call) and _name(expr.func) in ('join', 'sorted', 'list') and expr.args:
         return _not_text(expr.args[0])
     return False
+
+
+# Calls that read a list without keeping or changing it.
+READS = {'join', 'len', 'sorted', 'list', 'tuple', 'enumerate', 'reversed', 'any', 'all', 'bool', 'str', 'set',
+         'zip', 'isinstance', 'min', 'max', 'sum', 'map', 'filter', 'repr', 'int', 'float', 'iter', 'next'}
+
+
+def _read_only(node, parents):
+    """Whether a name is only read where it is used: no alias, no call that may change it."""
+    parent = parents.get(id(node))
+    if isinstance(parent, ast.Attribute):
+        return True  # a method of it: the ones that add to it are counted as writes
+    if isinstance(parent, ast.Subscript):
+        return node is parent.value  # `rows[0] = x` is counted as an assignment
+    if isinstance(parent, ast.Call):
+        return node is not parent.func and _name(parent.func) in READS and \
+            not any(keyword.value is node for keyword in parent.keywords)
+    if isinstance(parent, ast.keyword):
+        return False
+    if isinstance(parent, (ast.For, ast.AsyncFor, ast.comprehension)):
+        return node is parent.iter
+    # `rows or []` and `rows if ... else []` are `rows` itself: judged by where they go.
+    if isinstance(parent, ast.IfExp) and node is not parent.test or isinstance(parent, ast.BoolOp):
+        return _read_only(parent, parents)
+    return isinstance(parent, (ast.Compare, ast.UnaryOp, ast.If, ast.While, ast.IfExp,
+                               ast.FormattedValue, ast.BinOp, ast.Return, ast.Expr, ast.Assert))
 
 
 def _context(before):
@@ -405,6 +589,7 @@ def audit_source(source, name='module'):
     for scope in scopes + [tree]:
         # A variable that was escaped when it was assigned keeps what was taken out.
         assigned = _assignments(scope, escapers.of)
+        named = escapers.named(scope, assigned)
         echoes = _echoes(scope)
         for node, parts in _outermost(scope):
             if id(node) in seen:
@@ -435,6 +620,8 @@ def audit_source(source, name='module'):
                     if not missing:
                         continue
                     kind = 'breakout'
+                elif context != 'link-url' and escapers.spanned(expr, assigned, named):
+                    continue
                 else:
                     missing = set()
                     kind = 'exposed'

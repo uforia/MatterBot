@@ -157,6 +157,115 @@ class LeftOutTests(unittest.TestCase):
         self.assertEqual(found, [('echo-breakout', 'code', 'target', ['`', '\n'])])
 
 
+class SpanTests(unittest.TestCase):
+    """Text whose every value is in a code span it cannot leave is not exposed where it goes."""
+
+    def exposed(self, source):
+        return [(kind, value) for kind, _context, value, _missing in sites(CELL + source)]
+
+    def test_a_code_function_and_its_calls(self):
+        self.assertEqual(self.exposed('''
+def _code(value):
+    text = _cell(value).strip()
+    return f"`{text}`" if text else ''
+
+def render(row):
+    return f"| {_code(row['name'])} | {_code(row['owner'])} |" + 'Error: ' + _code(row['error'])
+'''), [])
+
+    def test_spans_in_branches_joins_and_named_text(self):
+        self.assertEqual(self.exposed('''
+def render(rows, extra):
+    names = [f"`{_cell(row['name'])}`" for row in rows]
+    kind = f"`{_cell(rows[0]['kind'])}`" if rows else '-'
+    line = '- ' + ', '.join(names[:5]) + (f" — `{_cell(extra)}`" if extra else '')
+    return f"{line} ({kind})"
+'''), [])
+
+    def test_a_list_counts_by_everything_added_to_it(self):
+        self.assertEqual(self.exposed('''
+def spanned(rows):
+    cells = []
+    for row in rows:
+        cells.append('`' + _cell(row) + '`')
+    cells += [f"`{_cell(rows[0])}`"]
+    return '| ' + ' | '.join(cells) + ' |'
+
+def one_is_not(rows):
+    names = []
+    for row in rows:
+        names.append(f"`{_cell(row['id'])}`")
+        names.append(f"@{row['username']}")
+    return 'Admins: ' + ', '.join(names)
+'''), [('exposed', "row['username']"), ('exposed', "', '.join(names)")])
+
+    def test_a_list_handed_on_may_get_anything(self):
+        self.assertEqual(self.exposed('''
+def passed(rows):
+    cells = []
+    fill(cells, rows)
+    return '| ' + ' | '.join(cells) + ' |'
+
+def aliased(rows):
+    cells = []
+    alias = cells or []
+    alias.append(rows[0])
+    return '| ' + ' | '.join(cells) + ' |'
+
+def item_set(rows):
+    cells = [f"`{_cell(row)}`" for row in rows]
+    cells[0] = rows[0]
+    return '| ' + ' | '.join(cells) + ' |'
+'''), [('exposed', "' | '.join(cells)")] * 3)
+
+    def test_a_parameter_is_its_callers_value(self):
+        self.assertEqual(self.exposed('''
+def render(text, data):
+    if not text:
+        text = f"`{_cell(data)}`"
+    return 'Said: ' + text
+'''), [('exposed', 'text')])
+
+    def test_what_can_still_leave_its_span(self):
+        found = self.exposed('''
+def _code(value):
+    return '`' + _cell(value) + '`'
+
+def _raw(value):
+    return '`' + str(value) + '`'
+
+def render(data):
+    return ('Cut: ' + _code(data['a'])[:20] + ' Raw: ' + _raw(data['b']) + ' Lone: ' + LONE
+            + f" [x](https://x.example/{_code(data['c'])})")
+
+def separator(data):
+    items = [f"`{_cell(x)}`" for x in data]
+    return 'Sep: ' + '`'.join(items)
+
+def unclosed(data):
+    opened = '`' + _cell(data)
+    return 'Open: ' + opened
+
+def touching(data):
+    pair = f"`{_cell(data['d'])}``{_cell(data['e'])}`"
+    return 'Touching: ' + pair
+
+def lone(data):
+    tick = '`'
+    return 'Odd: ' + tick + f"{_code(data)}"
+''')
+        self.assertEqual(found, [
+            ('breakout', 'str(value)'),             # _raw() itself
+            ('exposed', "_code(data['a'])[:20]"),   # a slice can cut off the closing backtick
+            ('exposed', "_raw(data['b'])"),          # str() leaves the backticks in
+            ('exposed', "_code(data['c'])"),         # a link address: a span is no help there
+            ('exposed', "'`'.join(items)"),           # a backtick between the items
+            ('exposed', 'opened'),                     # a span opened and never closed
+            ('exposed', 'pair'),                       # two spans touching: an empty one opens a run of three
+            ('exposed', 'tick'),                       # a lone backtick opens a span of its own
+        ])
+
+
 class RepositoryTests(unittest.TestCase):
     """Against the real modules: it reads all of them, and finds what is known to be there."""
 
@@ -180,6 +289,13 @@ class RepositoryTests(unittest.TestCase):
         apivoid = [site for site in self.sites if site['module'] == 'apivoid' and '_cell(' in site['value']]
         self.assertTrue(apivoid)
         self.assertEqual([site for site in apivoid if 'breakout' in site['kind']], [])
+
+    def test_code_spans_are_recognised(self):
+        # sslmate puts every API value in its table through _code(); welcome lists @usernames.
+        sslmate = [site['value'] for site in self.sites if site['module'] == 'sslmate']
+        self.assertEqual([value for value in sslmate if value.startswith('_code(')], [])
+        welcome = [site['value'] for site in self.sites if site['module'] == 'welcome']
+        self.assertIn("', '.join(names)", welcome)
 
     def test_the_summary_and_the_listing(self):
         out = io.StringIO()
