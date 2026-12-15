@@ -278,11 +278,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({site['module'] for site in self.sites}, modules)
         self.assertGreater(len({site['module'] for site in self.sites}), 50)
 
-    def test_honeydbs_table_cells_are_complete(self):
-        # #448 made honeydb's _cell() drop newlines too; a value it escapes completely is not listed.
-        honeydb = [site['value'] for site in self.sites if site['module'] == 'honeydb']
-        self.assertTrue(honeydb)
-        self.assertNotIn('_cell(last_seen)', honeydb)
+    def test_table_cells_that_are_escaped_completely_are_not_listed(self):
+        # #448 made circlpdns's _cell() drop newlines too. (honeydb was the example until it returned fields.)
+        circlpdns = [site['value'] for site in self.sites if site['module'] == 'circlpdns']
+        self.assertTrue(circlpdns)
+        self.assertNotIn("_cell(rec.get('rrname', ''))", circlpdns)
 
     def test_the_shared_cell_function_is_recognised(self):
         # In a code span it is enough; outside one, its text is still Markdown (exposed).
@@ -304,9 +304,9 @@ class RepositoryTests(unittest.TestCase):
         self.assertRegex(out.getvalue().splitlines()[-1], r'^\d+ modules: \d+ breakout, \d+ exposed, ')
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            render_audit.main(['--root', str(ROOT), '--module', 'honeydb', '--json'])
+            render_audit.main(['--root', str(ROOT), '--module', 'circlpdns', '--json'])
         listed = json.loads(out.getvalue())
-        self.assertTrue(listed and all(site['module'] == 'honeydb' for site in listed))
+        self.assertTrue(listed and all(site['module'] == 'circlpdns' for site in listed))
 
 
 if __name__ == '__main__':

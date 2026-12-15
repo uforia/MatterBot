@@ -13,7 +13,6 @@ APIURL = {
 CONTENTTYPE = 'application/json'
 MAX_ENGINES = 8
 MAX_SOURCES = 8
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<IP|domain|MD5|SHA1|SHA256>',

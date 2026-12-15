@@ -11,7 +11,7 @@
    }
   }
  },
- "reply": "| Wayback Machine result | `https://example.com/` |\n| :- | -: |\n| **Available** | :large_green_circle: |\n| **HTTP Status** | `200` |\n| **Newest Snapshot Time** | `December 01, 2026 at 00:00:00 UTC` |\n| **Newest Snapshot Link** | [Wayback Machine](http://web.archive.org/web/20261201000000/https://example.com/) |\n\n\n",
+ "reply": "**Wayback Machine**\n\nWayback Machine result for `https://example.com/`:\n\n| Field | Value |\n| :- | :- |\n| **Available** | `Yes` |\n| **HTTP Status** | `200` |\n| ***Newest Snapshot*** |  |\n| **Time** | `December 01, 2026 at 00:00:00 UTC` |\n| **Link** | [Wayback Machine](http://web.archive.org/web/20261201000000/https://example.com/) |\n**Wayback Machine**\n\nWayback Machine result for `https://example.com/`:\nAvailable\n`Yes`\nHTTP Status\n`200`\nNewest Snapshot\n\nTime\n`December 01, 2026 at 00:00:00 UTC`\nLink\n[Wayback Machine](http://web.archive.org/web/20261201000000/https://example.com/)",
  "unreached": {
   "archived_snapshots.closest.timestamp": "read as a date: other text fails the lookup"
  }
