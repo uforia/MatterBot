@@ -1,0 +1,15 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "mitre T1566",
+ "params": [
+  "mitre",
+  "T1566"
+ ],
+ "routes": true,
+ "answer": {
+  "explore/Actors/": {
+   "error": "Database not loaded"
+  }
+ },
+ "reply": "An error occurred querying AttackMatrix:\nError: `Database not loaded`\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found."
+}

@@ -1,0 +1,25 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": [
+  [
+   "original"
+  ],
+  [
+   "https://example.com/admin/"
+  ],
+  [
+   "https://example.com/backup/"
+  ],
+  [
+   "https://example.com/index.html"
+  ]
+ ],
+ "reply": "**Wayback directory enumeration for `example.com`:**\n```\n## Directory-shaped Wayback paths for example.com (2 of 3 archived URLs)\n  https://example.com/admin/\n  https://example.com/backup/\n```",
+ "unreached": {
+  "0.0": "the CDX header row",
+  "1.0": "a hostile value is not directory-shaped, so it is not shown; waybacklister.fence carries a URL that is",
+  "2.0": "a hostile value is not directory-shaped, so it is not shown; waybacklister.fence carries a URL that is",
+  "3.0": "a hostile value is not directory-shaped, so it is not shown; waybacklister.fence carries a URL that is"
+ }
+}

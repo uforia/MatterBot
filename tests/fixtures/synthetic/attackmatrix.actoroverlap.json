@@ -1,0 +1,92 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "actoroverlap G0007 G0016",
+ "params": [
+  "actoroverlap",
+  "G0007",
+  "G0016"
+ ],
+ "routes": true,
+ "without": [
+  "graphviz"
+ ],
+ "answer": {
+  "actoroverlap?": {
+   "count": 2,
+   "G0007": {
+    "Metadata": {
+     "name": [
+      "APT28"
+     ]
+    },
+    "Techniques": {
+     "T1566": {
+      "name": [
+       "Phishing"
+      ]
+     }
+    }
+   },
+   "G0016": {
+    "Metadata": {
+     "name": [
+      "APT29"
+     ]
+    },
+    "Techniques": {
+     "T1566": {
+      "name": [
+       "Phishing"
+      ]
+     }
+    }
+   }
+  },
+  "explore/Actors/G0007": {
+   "Metadata": {
+    "name": [
+     "APT28",
+     "Fancy Bear"
+    ]
+   },
+   "Techniques": {
+    "T1566": {
+     "name": [
+      "Phishing"
+     ]
+    },
+    "T1071": {
+     "name": [
+      "Application Layer Protocol"
+     ]
+    }
+   }
+  },
+  "explore/Actors/G0016": {
+   "Metadata": {
+    "name": [
+     "APT29",
+     "Cozy Bear"
+    ]
+   },
+   "Techniques": {
+    "T1566": {
+     "name": [
+      "Phishing"
+     ]
+    },
+    "T1078": {
+     "name": [
+      "Valid Accounts"
+     ]
+    }
+   }
+  }
+ },
+ "reply": "**Common TTPs** for `G0007`: `APT28` and `G0016`: `APT29`\n\n\n| **Type** | **MITRE ID** | **Name** |\n|:- |:- |:- |\n| Techniques | T1566 | `Phishing` |\n\n\n\n\n\n**Unique TTPs** for `G0007`: `APT28`, `Fancy Bear`\n\n\n\n\n\n\n\n\n| **Type** | **MITRE IDs** |\n|:- |:- |\n| Techniques | T1071: `Application Layer Protocol`|\n\n\n\n\n\n**Unique TTPs** for `G0016`: `APT29`, `Cozy Bear`\n\n\n\n\n\n\n\n\n| **Type** | **MITRE IDs** |\n|:- |:- |\n| Techniques | T1078: `Valid Accounts`|\n\n\n",
+ "unreached": {
+  "actoroverlap?.G0016.Techniques.T1566.name.0": "the common TTPs are listed from the first actor in the answer",
+  "explore/Actors/G0007.Techniques.T1566.name.0": "a common TTP is taken out of the actor's unique ones",
+  "explore/Actors/G0016.Techniques.T1566.name.0": "a common TTP is taken out of the actor's unique ones"
+ }
+}

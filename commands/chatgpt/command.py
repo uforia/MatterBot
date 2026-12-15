@@ -2,6 +2,8 @@
 
 import requests
 
+from matterbot_formatting import sanitize_block
+
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
 from types import SimpleNamespace
@@ -27,6 +29,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         params = ' '.join(params)
@@ -44,9 +51,10 @@ def process(command, channel, username, params, files, conn):
             answer = response.json()
             reply = None
             if 'error' in answer:
-                reply = "An error occurred querying OpenAI: `"+answer['error']['message']+'`'
+                reply = "An error occurred querying OpenAI: `"+_cell(answer['error']['message'])+'`'
             if 'choices' in answer:
-                reply = '\n```%s\n```' % (answer['choices'][0]['message']['content'][1:],)
+                # In the code block: no run of backticks in the answer may close it.
+                reply = '\n```%s\n```' % (sanitize_block(answer['choices'][0]['message']['content'][1:]),)
             if reply:
                 return {'messages': [
                     {'text': reply},

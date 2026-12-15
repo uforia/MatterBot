@@ -33,6 +33,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -65,16 +70,20 @@ def process(command, channel, username, params, files, conn):
                                 if k in entry:
                                     if isinstance(entry[k], list):
                                         if len(entry[k]):
-                                            v = '`, `'.join(entry[k])
+                                            v = '`, `'.join(_cell(item) for item in entry[k])
                                         else:
                                             v = 'N/A'
                                     else:
-                                        v = entry[k]
+                                        v = _cell(entry[k])
                                     message += '| `%s` ' % (v,)
                                 else:
                                     message += '| `N/A` '
                             if 'tweet' in entry:
-                                message += '| [Link](%s) ' % (entry['tweet'],)
+                                # A link only for a plain web address; anything else in a code span.
+                                if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(entry['tweet'])):
+                                    message += '| [Link](%s) ' % (entry['tweet'],)
+                                else:
+                                    message += '| `%s` ' % (_cell(entry['tweet']),)
                             else:
                                 message += '| `N/A` '
                             message += '|\n'

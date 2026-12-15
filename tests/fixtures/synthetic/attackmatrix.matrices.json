@@ -1,0 +1,24 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "matrices",
+ "params": [
+  "matrices"
+ ],
+ "answer": {
+  "Metadata": {
+   "matrices": {
+    "Enterprise": {
+     "Metadata": {
+      "name": [
+       "Enterprise ATT&CK"
+      ],
+      "description": [
+       "Tactics and techniques against enterprise networks"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "reply": "ATT&CK Matrix API endpoint currently has 1 databases loaded:\n\n| **Matrix Name** | **Description** |\n|:- |:- |\n| `Enterprise ATT&CK` | `Tactics and techniques against enterprise networks` |\n\n\n"
+}

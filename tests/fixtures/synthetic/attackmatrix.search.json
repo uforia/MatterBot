@@ -1,0 +1,27 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "search phishing",
+ "params": [
+  "search",
+  "phishing"
+ ],
+ "answer": {
+  "count": 1,
+  "Techniques": {
+   "T1566": {
+    "Metadata": {
+     "name": [
+      "Phishing"
+     ],
+     "description": [
+      "Adversaries may send phishing messages to gain access to victim systems."
+     ],
+     "url": [
+      "https://attack.mitre.org/techniques/T1566"
+     ]
+    }
+   }
+  }
+ },
+ "reply": "AttackMatrix API search results for: `phishing`\n\n\n\n\n| **MITRE ID** | **Techniques** | **Description** | **URL** |\n|:- |:- |:- |:- |\n| T1566 | `Phishing` | `Adversaries may send phishing messages to gain access to victim systems.` | https://attack.mitre.org/techniques/T1566 |\n\n\n"
+}

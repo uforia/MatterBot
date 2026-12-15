@@ -1,0 +1,42 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "mitre T1566",
+ "params": [
+  "mitre",
+  "T1566"
+ ],
+ "answer": {
+  "Metadata": {
+   "name": [
+    "Phishing"
+   ],
+   "description": [
+    "Adversaries may send phishing messages."
+   ],
+   "url": [
+    "https://attack.mitre.org/techniques/T1566"
+   ]
+  },
+  "Actors": {
+   "G0007": {
+    "name": [
+     "APT28"
+    ],
+    "url": [
+     "https://attack.mitre.org/groups/G0007"
+    ]
+   }
+  },
+  "Mitigations": {
+   "M1049": {
+    "name": [
+     "Antivirus/Antimalware"
+    ],
+    "url": [
+     "https://attack.mitre.org/mitigations/M1049"
+    ]
+   }
+  }
+ },
+ "reply": "\n\n| **MITRE ID** | **Name** | **Description** | **URL** |\n|:- |:- |:- |:- |\n| T1566 | `Phishing` | `Adversaries may send phishing messages.` | https://attack.mitre.org/techniques/T1566 |\n\n\n\n\n\n**Associated** `Actors`\n\n\n| **MITRE ID** | **Name ** | **URL** |\n|:- |:- |:- |\n| G0007 | `APT28` | https://attack.mitre.org/groups/G0007 |\n\n\n\n\n\n**Associated** `Mitigations`\n\n\n| **MITRE ID** | **Name ** | **URL** |\n|:- |:- |:- |\n| M1049 | `Antivirus/Antimalware` | https://attack.mitre.org/mitigations/M1049 |\n\n\n"
+}
