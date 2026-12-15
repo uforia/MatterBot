@@ -64,13 +64,17 @@ def _unique(values):
     return list(dict.fromkeys(str(value) for value in values if value))
 
 
-def _spans(values, limit):
-    shown = ', '.join(f"`{_cell(value)}`" for value in values[:limit])
+def _listed(values, limit):
+    shown = ', '.join(values[:limit])
     return shown + (f" and {len(values) - limit} more" if len(values) > limit else '')
 
 
-def _format_record(data):
-    """The lines for one `lookup_hash` answer, or None if it is not one.
+def _field(group, name, value):
+    return {'name': name, 'value': value, 'group': group}
+
+
+def _record_sections(data):
+    """The sections for one `lookup_hash` answer, or None if it is not one.
 
     `data` holds the file under `metadata` and one entry per scan under
     `tasks`. A file scanned ten times matched the same rules ten times, so the
@@ -92,25 +96,27 @@ def _format_record(data):
     clamav = _unique(item for item in collected("clamav_results") if isinstance(item, str))
     names = _unique(task.get("file_name") for task in tasks)
 
-    rows = [(label, metadata.get(key)) for label, key in (
-        ("SHA256", "sha256_hash"), ("File type", "file_type_mime"), ("Size", "file_size"),
-        ("First seen", "first_seen"), ("Last seen", "last_seen"), ("Sightings", "sightings"))]
-    lines = ["| Field | Value |", "| :- | :- |"]
-    lines += [f"| **{label}** | `{_cell(value)}` |" for label, value in rows if value not in (None, "")]
-    lines.append(f"| **Scans** | `{len(tasks)}` |")
+    def present(group, rows):
+        return [_field(group, label, metadata[key]) for label, key in rows if metadata.get(key) not in (None, "")]
+
+    fields = present("File", (("SHA256", "sha256_hash"), ("File type", "file_type_mime"), ("Size", "file_size")))
     if names:
-        lines.append(f"| **File names** | {_spans(names, 5)} |")
+        fields.append(_field("File", "File names", _listed(names, 5)))
+    fields += present("Seen", (("First seen", "first_seen"), ("Last seen", "last_seen"), ("Sightings", "sightings")))
+    fields.append(_field("Seen", "Scans", len(tasks)))
     if clamav:
-        lines.append(f"| **ClamAV** | {_spans(clamav, 10)} |")
-    lines.append("")
-    if rules:
-        lines.append(f"**Matched YARA rules ({len(rules)}):**")
-        lines += [f"- `{_cell(rule)}`" for rule in rules[: settings.MAX_RULES]]
-        if len(rules) > settings.MAX_RULES:
-            lines.append(f"_… {len(rules) - settings.MAX_RULES} more rule(s); see yaraify.abuse.ch for the full set._")
-    else:
-        lines.append("No YARA rule matched in any scan.")
-    return lines
+        fields.append(_field("Detection", "ClamAV", _listed(clamav, 10)))
+    sections = [{"records": [{"fields": fields}]}]
+    if not rules:
+        sections.append({"preamble": "No YARA rule matched in any scan."})
+        return sections
+    shown = rules[: settings.MAX_RULES]
+    section = {"paragraph": f"Matched YARA rules ({len(rules)})", "render": "table",
+               "records": [{"fields": [{"name": "Rule", "value": rule}]} for rule in shown]}
+    if len(rules) > len(shown):
+        section["raw_markdown"] = f"_… {len(rules) - len(shown)} more rule(s); see yaraify.abuse.ch for the full set._"
+    sections.append(section)
+    return sections
 
 
 @cmdutils.handles(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
@@ -223,28 +229,13 @@ def process(command, channel, username, params, files, conn):
 
     # One object for the file that was asked for; older answers held a list.
     answer = data.get("data")
-    records = [_format_record(item) for item in (answer if isinstance(answer, list) else [answer])]
-    records = [record for record in records if record]
-    if not records:
+    records = [_record_sections(item) for item in (answer if isinstance(answer, list) else [answer])]
+    sections = [section for record in records if record for section in record]
+    if not sections:
         return {
             "messages": [
                 {"text": f"Yaraify returned status=ok but no samples for `{raw}`."}
             ]
         }
-
-    parts = [f"**Yaraify results for `{raw}` ({hash_kind}):**", ""]
-    for record in records:
-        parts.extend(record)
-    body_text = "\n".join(parts)
-
-    truncated = False
-    if len(body_text) > settings.MAX_OUTPUT_CHARS:
-        body_text = body_text[: settings.MAX_OUTPUT_CHARS]
-        truncated = True
-    if truncated:
-        body_text += (
-            f"\n_Output truncated at {settings.MAX_OUTPUT_CHARS} characters; "
-            "see yaraify.abuse.ch for the full result._"
-        )
-
-    return {"messages": [{"text": body_text}]}
+    sections[0]["preamble"] = f"Results for `{raw}` ({hash_kind}):"
+    return {"source": "Yaraify", "responses": sections}
