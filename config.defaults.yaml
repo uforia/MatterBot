@@ -191,6 +191,11 @@ AI:
   hunt_offer: True
   cards: True          # An answer that opens with a verdict is posted as a card, in the colour of the
                        # verdict. False: plain text, as before. See docs/AI.md.
+  cost_footer: True    # A line in small print under each answer: model calls, tokens, time and,
+                       # when known, the price. False: none. See docs/AI.md, "What an answer cost".
+  # The price per million tokens in dollars, for an endpoint that reports none
+  # (a price LiteLLM reports wins). For example {input: 3.0, output: 15.0}.
+  price_per_million: {}
   hunt_templates: {}
   hunt_languages: []
                        # An analyst overrides this per-thread with `@ai full` / `@ai brief`.
