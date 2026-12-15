@@ -1,0 +1,28 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "operation",
+ "params": [
+  "operation",
+  "op-1"
+ ],
+ "settings": {
+  "APIURL": {
+   "caldera": {
+    "url": "https://caldera.probe.example/api/v2/",
+    "key": "probe-key"
+   }
+  }
+ },
+ "answer": {
+  "id": "op-1",
+  "name": "Quarterly test",
+  "state": "finished",
+  "adversary": {
+   "name": "Hunter"
+  },
+  "start": "2026-12-01T00:00:00Z",
+  "group": "red",
+  "chain": []
+ },
+ "reply": "Caldera operation `Quarterly test`:\n| Field | Value |\n| :- | :- |\n| **Operation** | `Quarterly test` |\n| **ID** | `op-1` |\n| **State** | `finished` |\n| **Adversary** | `Hunter` |\n| **Started** | `2026-12-01T00:00:00Z` |\n| **Agent group** | `red` |\n| **Chain length** | `0` |"
+}

@@ -1,0 +1,32 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "is_vpn": false,
+  "is_tor": true,
+  "is_relay": false,
+  "is_anycast": true,
+  "is_bogon": false,
+  "tor": {
+   "provider_name": "Tor Project",
+   "confidence": "high",
+   "last_seen": "2026-12-01"
+  },
+  "asn": {
+   "prefix": "8.8.8.0/24",
+   "asn": "AS15169",
+   "name": "Google LLC",
+   "domain": "google.com"
+  },
+  "hostname": "dns.google",
+  "location": {
+   "country": "US",
+   "country_name": "United States",
+   "timezone": "America/Los_Angeles"
+  }
+ },
+ "reply": "**VPNDetection for:** `8.8.8.8`\n\n| Detection Information | `8.8.8.8` |\n| :- | -: |\n| **VPN** | :heavy_minus_sign: |\n| **TOR** | :exclamation: |\n| **Privacy Relay** | :heavy_minus_sign: |\n| **Anycast** | :exclamation: |\n| **Bogon** | :heavy_minus_sign: |\n\n\n| TOR Details | `8.8.8.8` |\n| :- | -: |\n| **Provider** | `Tor Project` |\n| **Confidence** | `high` |\n| **Last Seen** | `2026-12-01` |\n\n\n| Network Information | `8.8.8.8` |\n| :- | -: |\n| **CIDR** | `8.8.8.0/24` |\n| **ASN** | `AS15169` |\n| **Organisation** | `Google LLC` |\n| **Domain** | `google.com` |\n| **Hostname** | `dns.google` |\n\n\n| Location Information | `8.8.8.8` |\n| :- | -: |\n| **Country** | :flag-us: `United States` |\n| **Timezone** | `America/Los_Angeles` |\n\n\n",
+ "unreached": {
+  "location.country": "a flag only for a two-letter country code: anything else is left out"
+ }
+}

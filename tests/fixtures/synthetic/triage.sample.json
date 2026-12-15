@@ -1,0 +1,41 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "query:261201-abcd123456",
+ "answer": {
+  "sample": {
+   "id": "261201-abcd123456",
+   "created": "2026-12-01T00:00:00Z",
+   "score": 10,
+   "size": "1024",
+   "md5": "d41d8cd98f00b204e9800998ecf8427e",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "signatures": [
+   {
+    "name": "Credentials from password stores",
+    "ttp": [
+     "T1555"
+    ]
+   },
+   {
+    "name": "Suspicious use of SetWindowsHookEx"
+   }
+  ],
+  "targets": [
+   {
+    "iocs": {
+     "domains": [
+      "evil-c2.example.net"
+     ],
+     "ips": [
+      "192.0.2.10"
+     ],
+     "urls": [
+      "http://evil-c2.example.net/gate.php"
+     ]
+    }
+   }
+  ]
+ },
+ "reply": "** Tria.ge API search for type: `sample`, value: `261201-abcd123456`**\n\n| **Type** | **Value **|\n| :- | :- |\n| **Triage ID** | `261201-abcd123456` |\n| **Timestamp** | `2026-12-01T00:00:00Z` |\n| **Score** | `Known bad` |\n| **Filesize** | `1024` |\n| **MD5** | `d41d8cd98f00b204e9800998ecf8427e` |\n| **SHA1** | `-` |\n| **SHA256** | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n| **SHA512** | `-` |\n| **SSDEEP** | `-` |\n\n\n\n| **MITRE ID** | **Behaviour** |\n| -: | :- |\n| `T1555` | `Credentials from password stores` |\n| - | `Suspicious use of SetWindowsHookEx` |\n|\n\n**Easy TTP list for further pivoting:** `T1555`\n| **Type** | **Value** |\n| -: | :- |\n| Domains | `evil-c2[.]example.net` |\n| IPs | `192[.]0.2.10` |\n| URLs | `hxxp://evil-c2[.]example.net/gate.php` |\n|\n\nTria.ge Malware Sample (DANGEROUS):"
+}

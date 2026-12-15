@@ -1,0 +1,20 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "query:8.8.8.8",
+ "answer": {
+  "data": [
+   {
+    "id": "261201-abcd123456",
+    "kind": "file",
+    "filename": "invoice.exe",
+    "submitted": "2026-12-01T00:00:00Z",
+    "tags": [
+     "family:agenttesla"
+    ],
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  ],
+  "next": null
+ },
+ "reply": "** Tria.ge API search for type: `ip`, value: `8.8.8.8`**\n\n| **#** | **Triage ID** | **Timestamp** | **Type** | **Filename** | **TTPs** | **SHA256** |\n| -: | :- | :- | :- | :- | :- | :- |\n| `1` | `261201-abcd123456` | `2026-12-01T00:00:00Z` | `file` | `invoice.exe` | `['family:agenttesla']` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n\n\n"
+}

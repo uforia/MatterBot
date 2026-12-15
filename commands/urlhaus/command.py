@@ -32,6 +32,18 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _reference(id, url):
+    """The link to URLhaus's own page: only for a number and a plain web address; else in a code span."""
+    if re.fullmatch(r'\d+', str(id)) and re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)):
+        return ' | Reference: [URLhaus ID %s](%s)' % (id, url)
+    return ' | Reference: `URLhaus ID %s`' % (_cell(id),)
+
+
 @cmdutils.handles(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -74,9 +86,9 @@ def process(command, channel, username, params, files, conn):
                             host = json_response['host']
                             payloads = json_response['payloads']
                             tags = json_response['tags']
-                            message += '- Threat: `%s`' % (threat,)
+                            message += '- Threat: `%s`' % (_cell(threat),)
                             if tags:
-                                message += ' | Tags: `' + '`, `'.join(tags) + '`'
+                                message += ' | Tags: `' + '`, `'.join(_cell(tag) for tag in tags) + '`'
                             if payloads:
                                 filenames = set()
                                 message += ' | Payload(s): '
@@ -84,9 +96,9 @@ def process(command, channel, username, params, files, conn):
                                     filename = payload['filename']
                                     if filename not in filenames:
                                         filenames.add(filename)
-                                        message += '`%s` ' % (filename,)
-                            message += ' | Status: `%s`' % (url_status,)
-                            message += ' | Reference: [URLhaus ID %s](%s)' % (id, urlhaus_reference)
+                                        message += '`%s` ' % (_cell(filename),)
+                            message += ' | Status: `%s`' % (_cell(url_status),)
+                            message += _reference(id, urlhaus_reference)
                             message += '\n'
                             messages.append({'text': message.strip()})
             if type == 'hash':
@@ -105,9 +117,9 @@ def process(command, channel, username, params, files, conn):
                                     urlhaus_reference = url['urlhaus_reference']
                                     link = url['url']
                                     filename = url['filename']
-                                    message += '- URL: `%s`' % (link,)
-                                    message += ' | Payload: `%s` (%s)' % (filename, file_type)
-                                    message += ' | Reference: [URLhaus ID %s](%s)' % (id, urlhaus_reference)
+                                    message += '- URL: `%s`' % (_cell(link),)
+                                    message += ' | Payload: `%s` (`%s`)' % (_cell(filename), _cell(file_type))
+                                    message += _reference(id, urlhaus_reference)
                             messages.append({'text': message.strip()})
         except Exception:
             log.exception("urlhaus module error")

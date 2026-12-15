@@ -1,0 +1,31 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "credits_remained": "24.5",
+  "data": {
+   "report": {
+    "information": {
+     "country_name": "United States",
+     "country_code": "US",
+     "isp": "Google LLC",
+     "asn_number": "AS15169"
+    },
+    "blacklists": {
+     "detections": "1",
+     "engines_count": "80",
+     "engines": {
+      "Example DNSBL": {
+       "detected": true,
+       "reference": "https://dnsbl.example.com/"
+      }
+     }
+    },
+    "risk_score": {
+     "result": "20"
+    }
+   }
+  }
+ },
+ "reply": "APIVoid iprep for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Target** | `8.8.8.8 (IP reputation)` |\n| **Credits remaining** | `24.5` |\n| **Country** | `United States` |\n| **Country code** | `US` |\n| **ISP** | `Google LLC` |\n| **ASN** | `AS15169` |\n| **Detection ratio** | `1 / 80` |\n| **Risk score** | `20` |\n\n**Engine detections (1 of 1):**\n| Engine | Reference | Detected |\n| :- | :- | :- |\n| `Example DNSBL` | `https://dnsbl.example.com/` | `yes` |"
+}

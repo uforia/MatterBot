@@ -1,0 +1,21 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "d41d8cd98f00b204e9800998ecf8427e",
+ "answer": {
+  "query_status": "ok",
+  "file_type": "exe",
+  "urls": [
+   {
+    "url_id": "1",
+    "urlhaus_reference": "https://urlhaus.abuse.ch/url/1/",
+    "url": "https://example.com/a.exe",
+    "filename": "a.exe"
+   }
+  ]
+ },
+ "reply": "URLhaus search for `d41d8cd98f00b204e9800998ecf8427e`:\n- URL: `https://example.com/a.exe` | Payload: `a.exe` (`exe`) | Reference: [URLhaus ID 1](https://urlhaus.abuse.ch/url/1/)",
+ "unreached": {
+  "query_status": "a status the module checks, not text it shows",
+  "urls.0.urlhaus_reference": "a link only for a plain web address: anything else leaves the ID alone, in a code span"
+ }
+}

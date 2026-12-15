@@ -1,0 +1,8 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "answer": {
+  "message": "Authentication failed."
+ },
+ "reply": "The MISP API returned an unexpected response `Authentication failed.`."
+}

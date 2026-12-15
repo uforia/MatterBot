@@ -1,0 +1,25 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "agents",
+ "params": [
+  "agents"
+ ],
+ "settings": {
+  "APIURL": {
+   "caldera": {
+    "url": "https://caldera.probe.example/api/v2/",
+    "key": "probe-key"
+   }
+  }
+ },
+ "answer": [
+  {
+   "paw": "abcdef",
+   "host": "WS-001",
+   "platform": "windows",
+   "contact": "HTTP",
+   "last_seen": "2026-12-01T00:00:00Z"
+  }
+ ],
+ "reply": "Caldera agents — 1 record:\n\n| PAW | Host | Platform | Contact | Last seen |\n| :- | :- | :- | :- | :- |\n| `abcdef` | `WS-001` | `windows` | `HTTP` | `2026-12-01T00:00:00Z` |"
+}

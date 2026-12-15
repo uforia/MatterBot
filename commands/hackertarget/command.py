@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from pathlib import Path
 import logging
 from commands import cmdutils
+from matterbot_formatting import sanitize_block
 
 log = logging.getLogger('MatterBot')
 _pkg = __package__ or Path(__file__).parent.name
@@ -190,7 +191,8 @@ def process(command, channel, username, params, files, conn):
     lines = body.splitlines()
     total = len(lines)
     truncated_lines = total > max_lines
-    rendered_body = '\n'.join(lines[:max_lines])
+    # The API's text goes in a code block: no run of backticks in it may close the block.
+    rendered_body = sanitize_block('\n'.join(lines[:max_lines]))
     if truncated_lines:
         rendered_body += f"\n…({total - max_lines} more line(s) omitted)"
 

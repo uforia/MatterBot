@@ -43,6 +43,11 @@ def _same_address(one, other):
         return False
 
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -79,7 +84,7 @@ def process(command, channel, username, params, files, conn):
                             said = response.json().get('message')
                         except Exception:
                             said = None
-                        said = f": `{regex.sub(' ', str(said))[:200]}`" if said else '.'
+                        said = f": `{_cell(regex.sub(' ', str(said))[:200])}`" if said else '.'
                         messages.append({'text': f"ProxyCheck did not answer the lookup (HTTP {response.status_code}){said}"})
                     if response.status_code in (200,):
                         json_response = response.json()
@@ -113,7 +118,7 @@ def process(command, channel, username, params, files, conn):
                                 message += "| :- | -: |\n"
                                 for networkfield in networkfields:
                                     if json_response[query]['network'].get(networkfield) is not None:
-                                        result = f"`{json_response[query]['network'][networkfield]}`"
+                                        result = f"`{_cell(json_response[query]['network'][networkfield])}`"
                                         message += f"| **{networkfields[networkfield]}** | {result} |\n"
                                 message += "\n\n"
                             if 'location' in json_response[query]:
@@ -132,15 +137,21 @@ def process(command, channel, username, params, files, conn):
                                     result = None
                                     if json_response[query]['location'].get(locationfield) is not None:
                                         if locationfield in ('country_code',):
-                                            result = f":flag-{json_response[query]['location'][locationfield].lower()}:"
+                                            code = str(json_response[query]['location'][locationfield])
+                                            # A flag only for a two-letter country code.
+                                            result = f":flag-{code.lower()}:" if re.fullmatch('[A-Za-z]{2}', code) else f"`{_cell(code)}`"
                                         elif locationfield in ('latitude',):
                                             result = None
                                         elif locationfield in ('longitude',):
                                             latitude = json_response[query]['location']['latitude']
                                             longitude = json_response[query]['location']['longitude']
-                                            result = f"[OpenStreetMap](https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}&zoom=12)"
+                                            # A map link only for two numbers.
+                                            if all(re.fullmatch(r'-?\d+(\.\d+)?', str(n)) for n in (latitude, longitude)):
+                                                result = f"[OpenStreetMap](https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}&zoom=12)"
+                                            else:
+                                                result = f"`{_cell(latitude)}`, `{_cell(longitude)}`"
                                         else:
-                                            result = f"`{json_response[query]['location'][locationfield]}`"
+                                            result = f"`{_cell(json_response[query]['location'][locationfield])}`"
                                         if result:
                                             message += f"| **{locationfields[locationfield]}** | {result} |\n"
                                 message += "\n\n"

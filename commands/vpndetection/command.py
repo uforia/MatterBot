@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import collections
+import re
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -31,6 +32,11 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6)
 @cmdutils.aitool
@@ -83,7 +89,7 @@ def process(command, channel, username, params, files, conn):
             rows = ""
             for detailfield in detailfields:
                 if details.get(detailfield):
-                    rows += f"| **{detailfields[detailfield]}** | `{details[detailfield]}` |\n"
+                    rows += f"| **{detailfields[detailfield]}** | `{_cell(details[detailfield])}` |\n"
             if rows:
                 message += f"| {title} | `{query}` |\n| :- | -: |\n" + rows + "\n\n"
         network = json_response.get('asn') or {}
@@ -96,17 +102,19 @@ def process(command, channel, username, params, files, conn):
         rows = ""
         for networkfield in networkfields:
             if network.get(networkfield):
-                rows += f"| **{networkfields[networkfield]}** | `{network[networkfield]}` |\n"
+                rows += f"| **{networkfields[networkfield]}** | `{_cell(network[networkfield])}` |\n"
         if json_response.get('hostname'):
-            rows += f"| **Hostname** | `{json_response['hostname']}` |\n"
+            rows += f"| **Hostname** | `{_cell(json_response['hostname'])}` |\n"
         if rows:
             message += f"| Network Information | `{query}` |\n| :- | -: |\n" + rows + "\n\n"
         location = json_response.get('location') or {}
         rows = ""
         if location.get('country'):
-            rows += f"| **Country** | :flag-{location['country'].lower()}: `{location.get('country_name', '')}` |\n"
+            # A flag only for a two-letter country code.
+            flag = f":flag-{location['country'].lower()}: " if re.fullmatch('[A-Za-z]{2}', str(location['country'])) else ''
+            rows += f"| **Country** | {flag}`{_cell(location.get('country_name', ''))}` |\n"
         if location.get('timezone'):
-            rows += f"| **Timezone** | `{location['timezone']}` |\n"
+            rows += f"| **Timezone** | `{_cell(location['timezone'])}` |\n"
         if rows:
             message += f"| Location Information | `{query}` |\n| :- | -: |\n" + rows + "\n\n"
         messages.append({'text': message})
