@@ -1,0 +1,30 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+ "answer": {
+  "count": 2,
+  "results": [
+   {
+    "scamCategory": "PHISHING",
+    "createdAt": "2026-11-01T10:00:00Z",
+    "description": "Fake exchange login page asked for the seed phrase.",
+    "addresses": [
+     {
+      "chain": "BTC"
+     }
+    ]
+   },
+   {
+    "scamCategory": "RANSOMWARE",
+    "createdAt": "2026-10-01T10:00:00Z",
+    "description": "Ransom note named this address.",
+    "addresses": [
+     {
+      "chain": "BTC"
+     }
+    ]
+   }
+  ]
+ },
+ "reply": "ChainAbuse reports for `bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh` — **2** reports:\n| Field | Value |\n| :- | :- |\n| **Categories** | `PHISHING (1), RANSOMWARE (1)` |\n| **Chains** | `BTC` |\n| Reference | [ChainAbuse address page](https://www.chainabuse.com/address/bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh) |\n\n**Recent reports (first 2):**\n- `PHISHING` · `2026-11-01T10:00:00Z` — `Fake exchange login page asked for the seed phrase.`\n- `RANSOMWARE` · `2026-10-01T10:00:00Z` — `Ransom note named this address.`"
+}

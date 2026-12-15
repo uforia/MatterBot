@@ -1,0 +1,31 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+ "answer": {
+  "Zone": "Red",
+  "FileGeneralInfo": {
+   "FileStatus": "Malware",
+   "Type": "PE32",
+   "Size": 1024,
+   "Signer": "Unknown Ltd",
+   "Packer": "UPX",
+   "FirstSeen": "2026-01-01T00:00:00Z",
+   "LastSeen": "2026-12-01T00:00:00Z",
+   "HitsCount": 12,
+   "Md5": "0123456789abcdef0123456789abcdef",
+   "Sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "Sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+  },
+  "Categories": [
+   "Malware"
+  ],
+  "DetectionsInfo": [
+   {
+    "DetectionMethod": "Signature",
+    "DescriptionUrl": "Trojan.Win32.Agent",
+    "LastDetectDate": "2026-12-01"
+   }
+  ]
+ },
+ "reply": "Kaspersky OpenTIP record for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab`:\n| Field | Value |\n| :- | :- |\n| **Query** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab (SHA256)` |\n| **Verdict zone** | `Red (malicious)` |\n| **File status** | `Malware` |\n| **File type** | `PE32` |\n| **File size** | `1024` |\n| **Signer** | `Unknown Ltd` |\n| **Packer** | `UPX` |\n| **First seen** | `2026-01-01T00:00:00Z` |\n| **Last seen** | `2026-12-01T00:00:00Z` |\n| **Hits count** | `12` |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **SHA256** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` |\n| **Categories** | `Malware` |\n\n**Detections (1 of 1):**\n| Type | Description | LastDetectDate |\n| :- | :- | :- |\n| `Signature` | `Trojan.Win32.Agent` | `2026-12-01` |"
+}

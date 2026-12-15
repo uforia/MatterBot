@@ -160,6 +160,9 @@ def _format(query, label, endpoint, payload, max_tags, max_blacklist):
 
     ref_id = payload.get('_id') or payload.get('id')
     if ref_id:
+        if not re.fullmatch(r'[A-Za-z0-9.:-]+', str(ref_id)):
+            # In the link only an ID that is one; else the one the module asked for.
+            ref_id = _maltiverse_id_for_url(query) if endpoint == 'url' else query
         # /sample/<sha256>, /ip/<ip>, /hostname/<host>, /url/<sha256-of-url>
         lines.append(f"| Reference | [Maltiverse {endpoint} page](https://maltiverse.com/{endpoint}/{ref_id}) |")
 
@@ -180,7 +183,7 @@ def _format(query, label, endpoint, payload, max_tags, max_blacklist):
             if first_seen:
                 line += f" · `{_cell(first_seen)}`"
             if desc:
-                line += f" — {_cell(desc)[:120]}"
+                line += f" — `{_cell(desc)[:120]}`"
             lines.append(line)
         if truncated:
             lines.append(f"_…{total - max_blacklist} more not shown._")

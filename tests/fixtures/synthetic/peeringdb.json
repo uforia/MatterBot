@@ -1,0 +1,46 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The module asks three endpoints: the network, its exchanges and its facilities.",
+ "query": "AS64500",
+ "routes": true,
+ "answer": {
+  "/netixlan": {
+   "data": [
+    {
+     "name": "AMS-IX",
+     "speed": 100000,
+     "ipaddr4": "80.249.208.1",
+     "ipaddr6": "2001:7f8:1::a506:4500:1"
+    }
+   ]
+  },
+  "/netfac": {
+   "data": [
+    {
+     "name": "Equinix AM5",
+     "city": "Amsterdam",
+     "country": "NL"
+    }
+   ]
+  },
+  "/net": {
+   "data": [
+    {
+     "id": 1,
+     "name": "Example Net",
+     "aka": "ExNet",
+     "org": {
+      "name": "Example BV"
+     },
+     "info_type": "NSP",
+     "info_traffic": "1-5Tbps",
+     "info_scope": "Europe",
+     "info_ratio": "Balanced",
+     "irr_as_set": "AS-EXAMPLE",
+     "policy_general": "Open",
+     "website": "https://example.net"
+    }
+   ]
+  }
+ },
+ "reply": "PeeringDB record for `AS64500`:\n| Field | Value |\n| :- | :- |\n| **ASN** | `AS64500` |\n| **Network** | `Example Net` |\n| **Also known as** | `ExNet` |\n| **Organisation** | `Example BV` |\n| **Network type** | `NSP` |\n| **Traffic estimate** | `1-5Tbps` |\n| **Scope** | `Europe` |\n| **Traffic ratio** | `Balanced` |\n| **IRR AS-set** | `AS-EXAMPLE` |\n| **Peering policy** | `Open` |\n| **Website** | `https://example.net` |\n\n**Internet exchanges (1 of 1):**\n- `AMS-IX` · 100 Gbps · `80.249.208.1 / 2001:7f8:1::a506:4500:1`\n\n**Facilities (1 of 1):**\n- `Equinix AM5` — `Amsterdam, NL`\n\nReference: [PeeringDB AS64500](https://www.peeringdb.com/asn/64500)"
+}

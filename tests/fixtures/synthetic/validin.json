@@ -1,0 +1,41 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its record types are the keys of `records`: `keys` renames them too.",
+ "query": "example.com",
+ "settings": {
+  "MAX_RECORDS_PER_TYPE": 1
+ },
+ "keys": [
+  [
+   "records"
+  ]
+ ],
+ "answer": {
+  "records": {
+   "A": [
+    {
+     "value": "93.184.215.14",
+     "first_seen": "2024-01-01",
+     "last_seen": "2026-12-01"
+    },
+    {
+     "value": "93.184.216.34",
+     "first_seen": "2019-01-01",
+     "last_seen": "2023-12-31"
+    }
+   ],
+   "NS": [
+    {
+     "value": "a.iana-servers.net",
+     "first_seen": "2019-01-01",
+     "last_seen": "2026-12-01"
+    }
+   ]
+  }
+ },
+ "reply": "Validin DNS history for `example.com` (domain):\n\n**`A` (1 of 2):**\n| Value | First seen | Last seen |\n| :- | :- | :- |\n| `93.184.215.14` | `2024-01-01` | `2026-12-01` |\n_…1 more `A` record(s) not shown._\n\n**`NS` (1 of 1):**\n| Value | First seen | Last seen |\n| :- | :- | :- |\n| `a.iana-servers.net` | `2019-01-01` | `2026-12-01` |",
+ "unreached": {
+  "records.A.1.first_seen": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply",
+  "records.A.1.last_seen": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply",
+  "records.A.1.value": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply"
+ }
+}

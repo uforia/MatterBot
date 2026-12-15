@@ -1,0 +1,29 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "_id": "8.8.8.8",
+  "classification": "whitelist",
+  "score": 0,
+  "creation_time": "2019-01-01 00:00:00",
+  "modification_time": "2026-12-01 10:00:00",
+  "country_code": "US",
+  "as_name": "GOOGLE",
+  "asn_cidr": "8.8.8.0/24",
+  "tag": [
+   "dns",
+   "google"
+  ],
+  "blacklist": [
+   {
+    "source": "Spamhaus",
+    "description": "Open resolver seen in a DDoS",
+    "first_seen": "2024-03-02 11:00:00"
+   }
+  ]
+ },
+ "reply": "Maltiverse record for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Query** | `8.8.8.8 (IP)` |\n| **Classification** | `whitelist` |\n| **Risk score** | `0` |\n| **First seen** | `2019-01-01 00:00:00` |\n| **Last updated** | `2026-12-01 10:00:00` |\n| **Country** | `US` |\n| **AS** | `GOOGLE` |\n| **ASN/CIDR** | `8.8.8.0/24` |\n| **Tags** | `dns, google` |\n| Reference | [Maltiverse ip page](https://maltiverse.com/ip/8.8.8.8) |\n\n**Blacklist entries (1 of 1):**\n- `Spamhaus` · `2024-03-02 11:00:00` — `Open resolver seen in a DDoS`",
+ "unreached": {
+  "_id": "in the link only a Maltiverse ID; otherwise the link uses the value asked for"
+ }
+}

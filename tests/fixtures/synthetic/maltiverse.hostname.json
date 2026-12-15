@@ -1,0 +1,22 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "_id": "example.com",
+  "classification": "neutral",
+  "creation_time": "2019-01-01 00:00:00",
+  "registrar": "RESERVED-Internet Assigned Numbers Authority",
+  "resolved_ip": [
+   {
+    "ip_addr": "93.184.215.14"
+   }
+  ],
+  "tag": [
+   "reserved"
+  ]
+ },
+ "reply": "Maltiverse record for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Query** | `example.com (hostname)` |\n| **Classification** | `neutral` |\n| **First seen** | `2019-01-01 00:00:00` |\n| **Registrar** | `RESERVED-Internet Assigned Numbers Authority` |\n| **Resolved IPs** | `93.184.215.14` |\n| **Tags** | `reserved` |\n| Reference | [Maltiverse hostname page](https://maltiverse.com/hostname/example.com) |",
+ "unreached": {
+  "_id": "in the link only a Maltiverse ID; otherwise the link uses the value asked for"
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "params": [
+  "whois",
+  "8.8.8.8"
+ ],
+ "answer": {
+  "data": {
+   "asn": "AS15169",
+   "country": "US",
+   "organization": "Google LLC",
+   "net_name": "GOGL",
+   "cidr": "8.8.8.0/24",
+   "range": "8.8.8.0 - 8.8.8.255",
+   "description": "Google public DNS"
+  }
+ },
+ "reply": "Netlas WHOIS for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Target** | `8.8.8.8 (ip)` |\n| **ASN** | `AS15169` |\n| **Country** | `US` |\n| **Organisation** | `Google LLC` |\n| **Network name** | `GOGL` |\n| **CIDR** | `8.8.8.0/24` |\n| **Range** | `8.8.8.0 - 8.8.8.255` |\n| **Description** | `Google public DNS` |"
+}

@@ -106,7 +106,7 @@ def _format(query_hash, query_kind, payload, max_sources):
         lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
 
     # Top-pick reference uses SHA256 if available, otherwise the queried hash.
-    ref_hash = sha256 or query_hash
+    ref_hash = sha256 if SHA256_RE.fullmatch(str(sha256 or '')) else query_hash
     lines.append(f"| Reference | [MalShare sample](https://malshare.com/sample.php?action=detail&hash={ref_hash}) |")
 
     # Sources — MalShare returns these as a list of URL strings, sometimes
@@ -190,7 +190,7 @@ def process(command, channel, username, params, files, conn):
         payload = resp.json()
     except ValueError:
         # Plain-text error path — surface the message.
-        return {'messages': [{'text': f"MalShare: {_cell(body[:300])}"}]}
+        return {'messages': [{'text': f"MalShare: `{_cell(body[:300])}`"}]}
 
     text = _format(query_hash, query_kind, payload, max_sources)
     if not text:

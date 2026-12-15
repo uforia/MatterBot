@@ -117,7 +117,7 @@ def _format(target, target_kind, payload, max_per_type):
             last = r.get('last_seen') or r.get('last_observed') or ''
             lines.append(f"| `{_cell(value)}` | `{_cell(first)}` | `{_cell(last)}` |")
         if truncated:
-            lines.append(f"_…{total - max_per_type} more {rtype} record(s) not shown._")
+            lines.append(f"_…{total - max_per_type} more `{_cell(rtype)}` record(s) not shown._")
         rendered_any = True
 
     if not rendered_any:

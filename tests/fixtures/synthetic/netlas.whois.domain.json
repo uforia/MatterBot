@@ -1,0 +1,27 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "params": [
+  "whois",
+  "example.com"
+ ],
+ "answer": {
+  "data": {
+   "registrar": "RESERVED-Internet Assigned Numbers Authority",
+   "creation_date": "1995-08-14",
+   "updated_date": "2025-08-14",
+   "expiration_date": "2026-08-13",
+   "name_servers": [
+    "a.iana-servers.net",
+    "b.iana-servers.net"
+   ],
+   "status": [
+    "clientDeleteProhibited"
+   ],
+   "emails": [
+    "abuse@example.org"
+   ]
+  }
+ },
+ "reply": "Netlas WHOIS for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Target** | `example.com (domain)` |\n| **Registrar** | `RESERVED-Internet Assigned Numbers Authority` |\n| **Created** | `1995-08-14` |\n| **Updated** | `2025-08-14` |\n| **Expires** | `2026-08-13` |\n| **Name servers** | `a.iana-servers.net, b.iana-servers.net` |\n| **Status** | `clientDeleteProhibited` |\n| **Emails** | `abuse@example.org` |"
+}

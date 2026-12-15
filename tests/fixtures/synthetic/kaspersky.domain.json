@@ -1,0 +1,17 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "Zone": "Grey",
+  "DomainGeneralInfo": {
+   "Domain": "example.com",
+   "Ipv4Count": 1,
+   "FilesCount": 0,
+   "UrlsCount": 3,
+   "HitsCount": 5,
+   "FirstSeen": "2019-01-01T00:00:00Z",
+   "LastSeen": "2026-12-01T00:00:00Z"
+  }
+ },
+ "reply": "Kaspersky OpenTIP record for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Query** | `example.com (domain)` |\n| **Verdict zone** | `Grey (unknown)` |\n| **Domain** | `example.com` |\n| **IPv4 count** | `1` |\n| **File count** | `0` |\n| **URL count** | `3` |\n| **Hits count** | `5` |\n| **First seen** | `2019-01-01T00:00:00Z` |\n| **Last seen** | `2026-12-01T00:00:00Z` |"
+}

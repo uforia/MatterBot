@@ -1,0 +1,17 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "https://example.com/a",
+ "answer": {
+  "Zone": "Yellow",
+  "UrlGeneralInfo": {
+   "Url": "https://example.com/a",
+   "Host": "example.com",
+   "Ipv4Count": 1,
+   "FilesCount": 0
+  },
+  "Categories": [
+   "Phishing"
+  ]
+ },
+ "reply": "Kaspersky OpenTIP record for `https://example.com/a`:\n| Field | Value |\n| :- | :- |\n| **Query** | `https://example.com/a (URL)` |\n| **Verdict zone** | `Yellow (suspicious)` |\n| **URL** | `https://example.com/a` |\n| **Host** | `example.com` |\n| **Resolved IP count** | `1` |\n| **Linked file count** | `0` |\n| **Categories** | `Phishing` |"
+}

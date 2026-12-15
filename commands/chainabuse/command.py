@@ -116,7 +116,7 @@ def _format(addr, payload, max_reports, max_desc):
             if created:
                 line += f" · `{_cell(created)}`"
             if desc:
-                line += f" — {_cell(desc)}"
+                line += f" — `{_cell(desc)}`"
             lines.append(line)
 
     return '\n'.join(lines)
