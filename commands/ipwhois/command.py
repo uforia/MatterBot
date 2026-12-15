@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import logging
 import re
 import requests
 
@@ -8,6 +9,8 @@ from importlib import import_module
 from types import SimpleNamespace
 from pathlib import Path
 from commands import cmdutils
+
+log = logging.getLogger('MatterBot')
 _pkg = __package__ or Path(__file__).parent.name
 def _load(module_name):
     try:
@@ -30,6 +33,11 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 # IPv4 only: the module validates with a v4 regex and does not handle IPv6.
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
 @cmdutils.handles(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -50,24 +58,28 @@ def process(command, channel, username, params, files, conn):
                             ]}
                         if 'connection' in json_response:
                             if 'isp' in json_response['connection']:
-                                message += ' | ISP: `' + json_response['connection']['isp'] + '`'
+                                message += ' | ISP: `' + _cell(json_response['connection']['isp']) + '`'
                             if 'asn' in json_response['connection']:
                                 asn = json_response['connection']['asn']
                                 if asn != 0:
-                                    message += ', ASN `' + str(asn) + '`'
+                                    message += ', ASN `' + _cell(asn) + '`'
                         if 'city' in json_response:
-                            message += ' | Geo: `' + json_response['city'] + '`'
+                            message += ' | Geo: `' + _cell(json_response['city']) + '`'
                         if 'country' in json_response:
-                            message += ', `' + json_response['country'] + '`'
+                            message += ', `' + _cell(json_response['country']) + '`'
                         if 'flag' in json_response:
-                            if 'emoji' in json_response['flag']:
+                            # Only a flag: two regional indicator symbols, nothing else.
+                            if re.fullmatch('[\U0001F1E6-\U0001F1FF]{2}', str(json_response['flag'].get('emoji', ''))):
                                 message += ' ' + json_response['flag']['emoji']
                         if 'continent' in json_response:
-                                message += ', `' + json_response['continent'] + '`'
+                                message += ', `' + _cell(json_response['continent']) + '`'
                         return {'messages': [
                             {'text': message.strip()},
                         ]}
-        except Exception as e:
+        except Exception:
+            # Exceptions have no .message in Python 3: this used to raise again. Their
+            # text stays in the log, as in the other modules.
+            log.exception("ipwhois module error")
             return {'messages': [
-                {'text': "An error occurred searching IPWHOIS for `%s`:\nError: `%s`" % (params, e.message)},
+                {'text': 'The IPWHOIS lookup failed; see the bot log for details.'},
             ]}

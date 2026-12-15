@@ -34,6 +34,11 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 # CIDR: netblocks are looked up via the check-block endpoint, single addresses via check.
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.CIDR)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -134,7 +139,7 @@ def process(command, channel, username, params, files, conn):
                                         value = data[field]
                                         if field == 'countryCode':
                                             # AbuseIPDB has no country for an address that is not public (10.0.0.1, ::1).
-                                            value = ':flag-'+value.lower()+':' if isinstance(value, str) and value else '-'
+                                            value = ':flag-'+value.lower()+':' if isinstance(value, str) and re.fullmatch(r'[A-Za-z]{2}', value) else '-'
                                         elif field == 'isTor':
                                             if value:
                                                 value = ':onion:'
@@ -142,7 +147,7 @@ def process(command, channel, username, params, files, conn):
                                                 value = '-'
                                         elif field == 'hostnames':
                                             if value and len(value)>0:
-                                                value = '`'+'`, `'.join(value)+'`'
+                                                value = '`'+'`, `'.join(_cell(hostname) for hostname in value)+'`'
                                             else:
                                                 value = '-'
                                         elif field == 'isWhitelisted':
@@ -161,7 +166,7 @@ def process(command, channel, username, params, files, conn):
                                                         for category in categories:
                                                             uniquecats.add(reportCategories.get(str(category), str(category)))
                                             if len(uniquecats):
-                                                value = '`'+'`, `'.join(uniquecats)+'`'
+                                                value = '`'+'`, `'.join(_cell(category) for category in sorted(uniquecats))+'`'
                                             else:
                                                 value = '-'
                                         else:
@@ -169,7 +174,7 @@ def process(command, channel, username, params, files, conn):
                                                 value = '`'+str(value)+'`'
                                             elif value:
                                                 if len(value):
-                                                    value = '`'+value+'`'
+                                                    value = '`'+_cell(value)+'`'
                                             else:
                                                 value = '`-`'
                                         message += f'| {value} '
@@ -207,7 +212,7 @@ def process(command, channel, username, params, files, conn):
                                                 value = '`'+str(value)+'`'
                                             elif value:
                                                 if len(value):
-                                                    value = '`'+value+'`'
+                                                    value = '`'+_cell(value)+'`'
                                             else:
                                                 value = '`-`'
                                         message += f'| {value} '

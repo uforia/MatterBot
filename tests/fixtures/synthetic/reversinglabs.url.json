@@ -1,0 +1,29 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "https://example.com/a",
+ "answer": {
+  "analysis": {
+   "top_threats": [
+    {
+     "risk_score": "5",
+     "files_count": "3",
+     "threat_name": "Win32.Trojan.Generic"
+    }
+   ],
+   "first_analysis": "2026-01-01T00:00:00"
+  },
+  "third_party_reputations": {
+   "statistics": {
+    "malicious": "1",
+    "suspicious": "0",
+    "clean": "10",
+    "undetected": "50",
+    "total": "61"
+   }
+  },
+  "classification": "malicious",
+  "threat_level": "5",
+  "reason": "third_party"
+ },
+ "reply": "**ReversingLabs URL Analysis**: `https://example.com/a`**First Seen**: `2026-01-01T00:00:00`\n\n| Risk | Count | Name |\n| :- | :- | :- |\n| `5` | `3` | `Win32.Trojan.Generic` |\n\n\n\n| **ReversingLabs Third Party Results** | **Query**: `https://example.com/a` |\n| :- | :- |\n| **Statistics** | Total: `61` |\n| **Undetected** | `50` |\n| **Clean** | `10` |\n| **Suspicious** | `0` |\n| **Malicious** | `1` |\n\n\n\n**ReversingLabs Classification:** `malicious` **Threat Level**: `5` **Reason**: `Third Party`"
+}

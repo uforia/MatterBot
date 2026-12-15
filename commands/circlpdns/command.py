@@ -78,8 +78,8 @@ def _fmt_ts(ts):
 
 
 def _cell(value):
-    """Escape pipe and backtick so the markdown table stays well-formed."""
-    return str(value).replace('`', '').replace('|', '/')
+    """Escape pipe, backtick and line breaks so the markdown table stays well-formed."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.CIDR, cmdutils.DOMAIN)

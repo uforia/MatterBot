@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import re
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -30,6 +31,11 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6)
 @cmdutils.aitool
@@ -70,7 +76,9 @@ def process(command, channel, username, params, files, conn):
         ip_address = json_response.get('ip', 'Unknown IP')
         city = json_response.get('city', 'Unknown City')
         region = json_response.get('region', 'Unknown Region')
-        country = json_response.get('country', 'Unknown Country').lower()
+        country = str(json_response.get('country', 'Unknown Country')).lower()
+        # A flag only for a two-letter country code; any other text stays in a code span.
+        flag = f":flag-{country}:" if re.fullmatch(r'[a-z]{2}', country) else f"`{_cell(country)}`"
         location = json_response.get('loc', 'Unknown Location')
         org = json_response.get('org', 'Unknown Organization')
         postal_code = json_response.get('postal', 'Unknown Postal Code')
@@ -81,7 +89,8 @@ def process(command, channel, username, params, files, conn):
         message += (
             "| IP Address      | City            | Region          | Country         | GPS Coordinates | Organization    | Postal Code     | Timezone        |\n"
             "|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|-----------------|\n"
-            f"| `{ip_address}`    | `{city}`          | `{region}`        | :flag-{country}: | `{location}`      | `{org}`           | `{postal_code}`   | `{timezone}`     |"
+            f"| `{_cell(ip_address)}`    | `{_cell(city)}`          | `{_cell(region)}`        | {flag} | `{_cell(location)}`      "
+            f"| `{_cell(org)}`           | `{_cell(postal_code)}`   | `{_cell(timezone)}`     |"
         )
         if message:
             messages.append({'text': message.strip()})

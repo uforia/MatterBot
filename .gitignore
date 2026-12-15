@@ -44,6 +44,8 @@ CVE-*
 !tests/fixtures/commands/*.json
 !tests/fixtures/virustotal/*.json
 !tests/fixtures/greynoise/*.json
+# Answers built from a module's code, that tests/test_command_render.py checks it against
+!tests/fixtures/synthetic/*.json
 # MISP warninglists for the indicators taken from feed articles (warninglists/update.py)
 !warninglists/*.json
 *.log

@@ -39,6 +39,11 @@ def is_valid_domain(domain):
     return bool(re.match(domain_regex, domain))
 
 
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
 @cmdutils.handles(cmdutils.DOMAIN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -80,7 +85,8 @@ def process(command, channel, username, params, files, conn):
                         not_after = entry.get('not_after', 'N/A')
                         # Add a row for each entry in the table
                         table_message += (
-                            f"| `{issuer_name}`     | `{common_name}`    | `{entry_timestamp}` | `{not_before}` to `{not_after}` |\n"
+                            f"| `{_cell(issuer_name)}`     | `{_cell(common_name)}`    | `{_cell(entry_timestamp)}` "
+                            f"| `{_cell(not_before)}` to `{_cell(not_after)}` |\n"
                         )
                         length += 1
                         if length == settings.ENTRIES:

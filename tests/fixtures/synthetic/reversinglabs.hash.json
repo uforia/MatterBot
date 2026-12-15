@@ -1,0 +1,46 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "answer": {
+  "count": 1,
+  "results": [
+   {
+    "ticloud": {
+     "classification": "malicious",
+     "riskscore": "10",
+     "first_seen": "2026-01-01T00:00:00",
+     "classification_result": "Win32.Trojan.Generic"
+    },
+    "ticore": {
+     "info": {
+      "file": {
+       "size": "1024",
+       "hashes": [
+        {
+         "name": "md5",
+         "value": "d41d8cd98f00b204e9800998ecf8427e"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "rl": {
+   "malware_presence": {
+    "status": "MALICIOUS",
+    "reason": "antivirus",
+    "threat_name": "Win32.Trojan.Generic",
+    "threat_level": 5,
+    "trust_factor": 0,
+    "first_seen": "2026-01-01T00:00:00",
+    "last_seen": "2026-12-01T00:00:00",
+    "scanner_percent": 50.0
+   }
+  }
+ },
+ "reply": "| **ReversingLabs A1000 Spectra Analyze** | **Query**: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n| :- | :- |\n| Classification | `malicious (10)` |\n| Timestamp | `2026-01-01T00:00:00` |\n| Name | `Win32.Trojan.Generic` |\n| **Filesize** | `1024` |\n| MD5 | `d41d8cd98f00b204e9800998ecf8427e` |\n\n\n\nReversingLabs JSON output and related samples:\n| **ReversingLabs TitaniumCloud** | **Query**: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n| :- | :- |\n| Classification | `MALICIOUS` |\n| Reason | `antivirus` |\n| Name | `Win32.Trojan.Generic` |\n| Threat Level | `Immediate response required` |\n| Reliability | `Confirmed by other sources` |\n| First Seen | `2026-01-01T00:00:00` |\n| Last Seen | `2026-12-01T00:00:00` |\n| Detection Rate | `50.0%` |\n\n\n",
+ "unreached": {
+  "results.0.ticore.info.file.hashes.0.name": "picks which hashes are shown; not shown itself"
+ }
+}

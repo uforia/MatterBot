@@ -1,0 +1,34 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "response_code": 0,
+  "data": {
+   "8.8.8.8": {
+    "severity": "info",
+    "judgments": [
+     "Whitelist"
+    ],
+    "tags_classes": [
+     {
+      "tags_type": "public_info",
+      "tags": [
+       "Google DNS"
+      ]
+     }
+    ],
+    "basic": {
+     "location": {
+      "country": "United States",
+      "city": "Mountain View"
+     },
+     "carrier": "Google LLC"
+    }
+   }
+  }
+ },
+ "reply": "ThreatBook (ip) for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Severity** | `info` |\n| **Judgments** | `Whitelist` |\n| **Tags** | `Google DNS` |\n| **Location** | `United States / Mountain View` |\n| **ASN/Carrier** | `Google LLC` |\n| Reference | [ThreatBook](https://x.threatbook.com/v5/ip/8.8.8.8) |",
+ "unreached": {
+  "data.8.8.8.8.tags_classes.0.tags_type": "the module does not show it"
+ }
+}

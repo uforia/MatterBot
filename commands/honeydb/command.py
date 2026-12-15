@@ -48,8 +48,8 @@ def _normalize_ip(raw):
 
 
 def _cell(value):
-    """Escape pipe and backtick so the markdown table stays well-formed."""
-    return str(value).replace('`', '').replace('|', '/')
+    """Escape pipe, backtick and line breaks so the markdown table stays well-formed."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 
 def _format_threat_info(ip, data):

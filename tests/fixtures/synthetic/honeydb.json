@@ -1,0 +1,17 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "count": "12",
+  "last_seen": "2026-12-01",
+  "ports": [
+   "22",
+   "23"
+  ],
+  "services": [
+   "ssh",
+   "telnet"
+  ]
+ },
+ "reply": "HoneyDB threat-info for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Hits** | `12` |\n| **Last seen** | `2026-12-01` |\n| **Ports** | `22, 23` |\n| **Services** | `ssh, telnet` |\n| Reference | [HoneyDB IP report](https://honeydb.io/explore/8.8.8.8) |"
+}
