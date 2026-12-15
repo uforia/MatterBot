@@ -1,10 +1,10 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields the module reads, the way CIRCL sends them (the value in rrname, the name it belongs to in rdata). tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "example.com",
  "answer": {
   "rrtype": "A",
-  "rrname": "www.example.com",
-  "rdata": "93.184.215.14",
+  "rrname": "93.184.215.14",
+  "rdata": "www.example.com",
   "time_first": 1700000000,
   "time_last": 1700086400
  },
