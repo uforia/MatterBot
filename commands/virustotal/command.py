@@ -170,13 +170,15 @@ def _url_fields(attributes):
         fields.append(_field('Status', attributes['last_http_response_code']))
     headers = attributes.get('last_http_response_headers')
     if isinstance(headers, dict):
-        if headers.get('Content-Type'):
-            content = str(headers['Content-Type'])
-            if headers.get('Content-Length'):
-                content += f" ({headers['Content-Length']} bytes)"
+        # Header names do not depend on case, and over HTTP/2 they arrive in lower case.
+        headers = {str(name).lower(): value for name, value in headers.items()}
+        if headers.get('content-type'):
+            content = str(headers['content-type'])
+            if headers.get('content-length'):
+                content += f" ({headers['content-length']} bytes)"
             fields.append(_field('Content', content))
-        if headers.get('Server'):
-            fields.append(_field('Server', headers['Server']))
+        if headers.get('server'):
+            fields.append(_field('Server', headers['server']))
     return fields + [_maliciousness(attributes)] + _threat_fields(attributes)
 
 
