@@ -1,0 +1,45 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "count query:nginx facets:country",
+ "params": [
+  "count",
+  "query:nginx",
+  "facets:country"
+ ],
+ "answer": {
+  "total": 12,
+  "facets": {
+   "country": [
+    {
+     "count": "7",
+     "value": "US"
+    }
+   ]
+  },
+  "matches": [
+   {
+    "ip_str": "192.0.2.10",
+    "hostnames": [
+     "www.example.com"
+    ],
+    "port": "443",
+    "transport": "tcp",
+    "product": "nginx",
+    "data": "HTTP/1.1 200 OK",
+    "_shodan": {
+     "module": "https"
+    },
+    "ssl": {
+     "cipher": {
+      "version": "TLSv1.3"
+     }
+    }
+   }
+  ]
+ },
+ "reply": "Shodan `count` search for query: `nginx`, facets: `country`, result(s): `12`:\n\n**Grouped by**: `country`\n\n| Value | Count |\n| ----- | -----:|\n| `US` | `7` |\n\n**Service**: `HTTPS` | **Port**: `443`/`tcp` | **Hostname(s)**: `www.example.com` (SSL/TLS) | **Product**: `nginx`| **Banner**: `HTTP1.1 200 OK`\nShodan JSON output:",
+ "unreached": {
+  "matches.0.ip_str": "a count does not show it",
+  "matches.0.ssl.cipher.version": "a count shows only (SSL/TLS)"
+ }
+}

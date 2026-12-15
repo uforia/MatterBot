@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 from commands import cmdutils
-from bs4 import BeautifulSoup
 import collections
 import datetime
 import re
@@ -35,6 +34,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.CVE)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -82,7 +86,7 @@ def process(command, channel, username, params, files, conn):
                         exploitfields = collections.OrderedDict({
                             'Title': json_response['title']['data'],
                             'Description': regex.sub('',json_response['description']['data']),
-                            'Tags': '` ,`'.join(sorted([_['tag'] for _ in json_response['tags']['data']])),
+                            'Tags': ', '.join(sorted([str(_['tag']) for _ in json_response['tags']['data']])),
                             'MD5': json_response['exploit_hash']['data']['local']['md5'] if json_response['exploit_hash']['data']['local']['md5'] else '-',
                             'SHA1': json_response['exploit_hash']['data']['local']['sha-1'] if json_response['exploit_hash']['data']['local']['sha-1'] else '-',
                             'SHA256': json_response['exploit_hash']['data']['local']['sha-256'] if json_response['exploit_hash']['data']['local']['sha-256'] else '-',
@@ -92,14 +96,15 @@ def process(command, channel, username, params, files, conn):
                         message = f"| VARIoT Results | `{query.upper()}` |\n"
                         message += "| :- | :- |\n"
                         for exploitfield in exploitfields:
-                            message += f"| **{exploitfield}** | `{exploitfields[exploitfield]}` |\n"
+                            message += f"| **{exploitfield}** | `{_cell(exploitfields[exploitfield])}` |\n"
                         if 'sources' in json_response:
                             sources = [(_['db'], _['url']) for _ in json_response['sources']['data']]
                             if len(sources):
                                 message += "| **Sources** | "
                                 for sourcetuple in sources:
                                     source, url = sourcetuple
-                                    message += f"[{source}]({url}), "
+                                    # A link only for a plain web address; its text in a code span.
+                                    message += f"[`{_cell(source)}`]({url}), " if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)) else f"`{_cell(source)}`, "
                                 message = message[:-2]
                                 message += " |\n"
                         message += "\n\n"
@@ -128,7 +133,7 @@ def process(command, channel, username, params, files, conn):
                         message = f"| VARIoT Results | `{query.upper()}` |\n"
                         message += "| :- | :- |\n"
                         for vulnfield in vulnfields:
-                            message += f"| **{vulnfield}** | `{vulnfields[vulnfield]}` |\n"
+                            message += f"| **{vulnfield}** | `{_cell(vulnfields[vulnfield])}` |\n"
                         sources = [_['id'] for _ in json_response['sources']['data']]
                         if len(json_response['cvss']['data']):
                             baseScoreV2 = json_response['cvss']['data'][0]['cvssV2'][0]['baseScore'] if len(json_response['cvss']['data'][0]['cvssV2']) else None
@@ -136,16 +141,17 @@ def process(command, channel, username, params, files, conn):
                             baseScoreV3 = json_response['cvss']['data'][0]['cvssV3'][0]['baseScore'] if len(json_response['cvss']['data'][0]['cvssV3']) else None
                             severityV3 = json_response['cvss']['data'][0]['cvssV3'][0]['baseSeverity'] if len(json_response['cvss']['data'][0]['cvssV3']) else None
                         if baseScoreV2:
-                            message += f"| **CVSS v2** | `{baseScoreV2}` (`{severityV2}`) |\n"
+                            message += f"| **CVSS v2** | `{_cell(baseScoreV2)}` (`{_cell(severityV2)}`) |\n"
                         if baseScoreV3:
-                            message += f"| **CVSS v3** |  `{baseScoreV3}` (`{severityV3}`) |\n"
+                            message += f"| **CVSS v3** |  `{_cell(baseScoreV3)}` (`{_cell(severityV3)}`) |\n"
                         if 'references' in json_response:
                             references = [_['url'] for _ in json_response['references']['data']]
                             if len(references):
                                 message += "| **References** | "
                                 count = 1
                                 for url in references:
-                                    message += f"[Link #{count}]({url}), "
+                                    # A link only for a plain web address.
+                                    message += f"[Link #{count}]({url}), " if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)) else f"`{_cell(url)}`, "
                                     count += 1
                                 message = message[:-2]
                                 message += " |\n"
@@ -158,6 +164,8 @@ def process(command, channel, username, params, files, conn):
                 url = settings.APIURL['variot']['url'].replace('/api','')+f"vulns/?free_text={'%20'.join(query)}"
                 with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
                     if response.status_code in (200,):
+                        # Only the search reads HTML: the module imports, and its lookups work, without bs4.
+                        from bs4 import BeautifulSoup
                         parsed_html = BeautifulSoup(response.content, features='lxml')
                         items = parsed_html.body.find_all('div', attrs={'class':'accordion-item'})
                         if len(items):
@@ -175,7 +183,9 @@ def process(command, channel, username, params, files, conn):
                                     cve = "N/A"
                                 title = ' '.join(', '.join([_.strip() for _ in vulnfields[2].strip().split('\n')]).split())
                                 cvss = ', '.join([_.strip() for _ in vulnfields[3].strip().split('\n')])
-                                message += f"| [`{var}`](https://www.variotdbs.pl/vuln/{var}/) | `{title}` | `{cve}` | `{cvss}` |\n"
+                                # A link only for an ID that is one.
+                                varlink = f"[`{var}`](https://www.variotdbs.pl/vuln/{var}/)" if re.fullmatch(r'VAR-[A-Z0-9-]+', var) else f"`{_cell(var)}`"
+                                message += f"| {varlink} | `{_cell(title)}` | `{_cell(cve)}` | `{_cell(cvss)}` |\n"
                                 count += 1
                                 if count>=10:
                                     message += "\n\n"

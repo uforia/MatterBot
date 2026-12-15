@@ -1,0 +1,16 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "result": [
+   {
+    "submit_name": "invoice.exe",
+    "verdict": "malicious",
+    "analysis_start_time": "2026-12-01T00:00:00+00:00",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vx_family": "Trojan.Generic"
+   }
+  ]
+ },
+ "reply": "| Hybrid-Analysis `domain` Result 1 | `example.com` |\n| -: | :- |\n| Submitted Name | `invoice.exe` |\n| Verdict | `malicious` |\n| Submitted at | `2026-12-01T00:00:00+00:00` |\n| SHA256 hash | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n| Malware family | `Trojan.Generic` |\n\n"
+}

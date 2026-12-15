@@ -1,0 +1,59 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "vuln VAR-202012-0001",
+ "params": [
+  "vuln",
+  "VAR-202012-0001"
+ ],
+ "answer": {
+  "description": {
+   "data": "A vulnerability in an example router"
+  },
+  "sources_release_date": {
+   "data": [
+    {
+     "date": "2026-12-01T00:00:00"
+    }
+   ]
+  },
+  "last_update_date": "2026-12-02T00:00:00Z",
+  "sources": {
+   "data": [
+    {
+     "id": "CVE-2026-0001"
+    }
+   ]
+  },
+  "cvss": {
+   "data": [
+    {
+     "cvssV2": [
+      {
+       "baseScore": "7.5",
+       "severity": "HIGH"
+      }
+     ],
+     "cvssV3": [
+      {
+       "baseScore": "9.8",
+       "baseSeverity": "CRITICAL"
+      }
+     ]
+    }
+   ]
+  },
+  "references": {
+   "data": [
+    {
+     "url": "https://example.com/advisory"
+    }
+   ]
+  }
+ },
+ "reply": "| VARIoT Results | `VAR-202012-0001` |\n| :- | :- |\n| **Description** | `A vulnerability in an example router` |\n| **Release Date** | `December 01, 2026 at 00:00:00 UTC` |\n| **Last Updated** | `December 02, 2026 at 00:00:00 UTC` |\n| **CVSS v2** | `7.5` (`HIGH`) |\n| **CVSS v3** |  `9.8` (`CRITICAL`) |\n| **References** | [Link #1](https://example.com/advisory) |\n\n\n",
+ "unreached": {
+  "last_update_date": "read as a date; other text fails the lookup",
+  "sources_release_date.data.0.date": "read as a date; other text fails the lookup",
+  "sources.data.0.id": "the module does not show it"
+ }
+}

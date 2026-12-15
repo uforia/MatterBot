@@ -36,6 +36,17 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _code(value):
+    """A value from the API in a code span; the module's own ' - ' (nothing) stays as it is."""
+    value = _cell(value).strip()
+    return f"`{value}`" if value and value != '-' else ' - '
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -81,7 +92,7 @@ def process(command, channel, username, params, files, conn):
                             if 'No information available' in error:
                                 return
                             else:
-                                return {'messages': [{'text': 'An error occurred searching Shodan: ' + error}]}
+                                return {'messages': [{'text': 'An error occurred searching Shodan: `' + _cell(error) + '`'}]}
                         if 'matches' in json_response:
                             total = len(json_response['matches'])
                             if total==0:
@@ -124,7 +135,7 @@ def process(command, channel, username, params, files, conn):
                                 fields = ('hostnames', 'name', 'port', 'transport', 'vulns', 'ssl', 'product', 'data')
                                 for field in fields:
                                     if field in result:
-                                        text += '| ' + result[field].encode('ascii','ignore').decode() + ' '
+                                        text += '| ' + _code(result[field].encode('ascii','ignore').decode()) + ' '
                                     else:
                                         text += '| - '
                                 text += ' |\n'
@@ -154,7 +165,7 @@ def process(command, channel, username, params, files, conn):
                             if 'No information available' in error:
                                 return
                             else:
-                                return {'messages': [{'text': 'An error occurred searching Shodan: ' + error}]}
+                                return {'messages': [{'text': 'An error occurred searching Shodan: `' + _cell(error) + '`'}]}
                         text += '\n\n'
                         text += '| Hostname(s) | Service | Port | Proto | Vulns | SSL/TLS | Product | Banner |\n'
                         text += '|:----------- |--------:| ----:| -----:| -----:| -------:|:------- |:-------|\n'
@@ -193,7 +204,7 @@ def process(command, channel, username, params, files, conn):
                                                 result[field] = result[field][:60] + ' [...]'
                                     fields = ('hostnames', 'name', 'port', 'transport', 'vulns', 'ssl', 'product', 'data')
                                     for field in fields:
-                                        text += '| ' + result[field].encode('ascii','ignore').decode() + ' '
+                                        text += '| ' + _code(result[field].encode('ascii','ignore').decode()) + ' '
                                     text += ' |\n'
                             else:
                                 text += '\nNo matches.'
@@ -241,7 +252,7 @@ def process(command, channel, username, params, files, conn):
                     json_response = response.json()
                     if 'error' in json_response:
                         error = json_response['error']
-                        return {'messages': [{'text': 'An error occurred, wrong/missing API key? Error: ' + error}]}
+                        return {'messages': [{'text': 'An error occurred, wrong/missing API key? Error: `' + _cell(error) + '`'}]}
                     if 'total' in json_response:
                         total = json_response['total']
                         if total>0:
@@ -250,12 +261,12 @@ def process(command, channel, username, params, files, conn):
                         facets = json_response['facets']
                         for facet in facets:
                             if len(facets[facet]):
-                                text += '\n**Grouped by**: `' + facet + '`\n\n'
+                                text += '\n**Grouped by**: `' + _cell(facet) + '`\n\n'
                                 text += '| Value | Count |\n'
                                 text += '| ----- | -----:|\n'
                                 for entry in facets[facet]:
                                     count, value = entry['count'], entry['value']
-                                    text += '| ' + value + ' | ' + str(count) + ' |\n'
+                                    text += '| ' + _code(value) + ' | ' + _code(count) + ' |\n'
                     if 'matches' in json_response:
                         matches = json_response['matches']
                         if len(matches):
@@ -280,16 +291,16 @@ def process(command, channel, username, params, files, conn):
                                         product += ' [...]'
                                 if 'ssl' in match:
                                     ssl = True
-                                text += '\n**Service**: ' + name.upper() + ' '
-                                text += '| **Port**: `' + port + '`/`' + transport + '` '
+                                text += '\n**Service**: `' + _cell(name.upper()) + '` '
+                                text += '| **Port**: `' + _cell(port) + '`/`' + _cell(transport) + '` '
                                 if hostnames:
-                                    text += '| **Hostname(s)**: `' + '`, `'.join(hostnames) + '` '
+                                    text += '| **Hostname(s)**: `' + '`, `'.join(_cell(h) for h in hostnames) + '` '
                                 if ssl:
                                     text += '(SSL/TLS) '
                                 if product:
-                                    text += '| **Product**: `' + product + '`'
+                                    text += '| **Product**: `' + _cell(product) + '`'
                                 if banner:
-                                    text += '| **Banner**: `' + banner + '`'
+                                    text += '| **Banner**: `' + _cell(banner) + '`'
                         else:
                             text += 'No details.'
                     messages.append({'text': text})
@@ -349,22 +360,22 @@ def process(command, channel, username, params, files, conn):
                         json_response = response.json()
                         if 'error' in json_response:
                             error = json_response['error']
-                            return {'messages': [{'text': 'An error occurred, wrong/missing API key? Error: ' + error}]}
+                            return {'messages': [{'text': 'An error occurred, wrong/missing API key? Error: `' + _cell(error) + '`'}]}
                         if 'facets' in json_response:
                             facets = json_response['facets']
                             for facet in facets:
                                 if len(facets[facet]):
-                                    text += '\n**Grouped by**: `' + facet + '`\n\n'
+                                    text += '\n**Grouped by**: `' + _cell(facet) + '`\n\n'
                                     text += '| Value | Count |\n'
                                     text += '| ----- | -----:|\n'
                                     for entry in facets[facet]:
                                         count, value = entry['count'], entry['value']
-                                        text += '| ' + value + ' | ' + str(count) + ' |\n'
+                                        text += '| ' + _code(value) + ' | ' + _code(count) + ' |\n'
                         if 'matches' in json_response:
                             matches = json_response['matches']
                             if len(matches) and page==1 and not table_header_displayed:
                                 total = json_response['total']
-                                text += '\nReturning up to 10 matches from the first page only; download the JSON file(s) for all ' + str(total) + ' result(s):'
+                                text += '\nReturning up to 10 matches from the first page only; download the JSON file(s) for all ' + _code(total) + ' result(s):'
                                 text += '\n\n'
                                 text += '| IP Address | Hostname(s) | Service | Port | Proto | Vulns | SSL/TLS | Product | Banner |\n'
                                 text += '| ---------: | :---------- | ------: | ---: | ----: | ----: | ------: | :------ | :---- -|\n'
@@ -386,7 +397,7 @@ def process(command, channel, username, params, files, conn):
                                             else:
                                                 result[field] = str(match[field])
                                         if not len(str(match[field])):
-                                            result = ' - '
+                                            result[field] = ' - '
                                     else:
                                         result[field] = ' - '
                                 result['name'] = match['_shodan']['module']
@@ -407,7 +418,7 @@ def process(command, channel, username, params, files, conn):
                                 fields = ('ip_str', 'hostnames', 'name', 'port', 'transport', 'vulns', 'ssl', 'product', 'data')
                                 for field in fields:
                                     if field in result:
-                                        text += '| ' + result[field] + ' '
+                                        text += '| ' + _code(result[field]) + ' '
                                 text += ' |\n'
                             uploads.append({'filename': 'shodan-'+querytype+'-page-'+str(page)+'-'+datetime.datetime.now().strftime('%Y%m%dT%H%M%S')+'.json', 'bytes': response.content})
                         elif page==1:
@@ -425,26 +436,26 @@ def process(command, channel, username, params, files, conn):
                     json_response = response.json()
                     if 'error' in json_response:
                         error = json_response['error']
-                        return {'messages': [{'text': 'An error occurred, wrong/missing API key? Error: ' + error}]}
+                        return {'messages': [{'text': 'An error occurred, wrong/missing API key? Error: `' + _cell(error) + '`'}]}
                     usage_limits = json_response['usage_limits']
                     plan = json_response['plan']
                     https = 'Yes' if json_response['https'] else 'No'
                     telnet = 'Yes' if json_response['telnet'] else 'No'
-                    text += '\n**Plan**: ' + plan + ', **HTTPS**: ' + https + ', **Telnet**: ' + telnet
+                    text += '\n**Plan**: `' + _cell(plan) + '`, **HTTPS**: ' + https + ', **Telnet**: ' + telnet
                     query_credits_remaining = str(json_response['query_credits'])
                     query_credits_limit = str(usage_limits['query_credits'])
-                    text += '\n**Query**: ' + query_credits_remaining + '/' + query_credits_limit
+                    text += '\n**Query**: ' + _code(query_credits_remaining) + '/' + _code(query_credits_limit)
                     scan_credits_remaining = str(json_response['scan_credits'])
                     scan_credits_limit = str(usage_limits['scan_credits'])
-                    text += '\n**Scan**: ' + scan_credits_remaining + '/' + scan_credits_limit
+                    text += '\n**Scan**: ' + _code(scan_credits_remaining) + '/' + _code(scan_credits_limit)
                     monitored_ips_remaining = str(json_response['monitored_ips'])
                     monitored_ips_limit = str(usage_limits['monitored_ips'])
-                    text += '\n**Monitor**: ' + monitored_ips_remaining + '/' + monitored_ips_limit
+                    text += '\n**Monitor**: ' + _code(monitored_ips_remaining) + '/' + _code(monitored_ips_limit)
                     messages.append({'text': text})
             return {'messages': messages}
         except ValueError:
             return {'messages': [
-                {'text': 'Seems like Shodan did not return something like JSON: `%s`' % (response.content,)}
+                {'text': 'Seems like Shodan did not return something like JSON: `%s`' % (_cell(response.content[:200]),)}
             ]}
         except Exception:
             log.exception("shodan module error")

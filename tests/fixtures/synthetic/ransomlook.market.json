@@ -1,0 +1,33 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "market examplemarket",
+ "params": [
+  "market",
+  "examplemarket"
+ ],
+ "answer": [
+  {
+   "meta": "Ransomware-as-a-service group",
+   "locations": [
+    {
+     "fqdn": "exampleleaksite.onion",
+     "title": "Example BLOG",
+     "available": true,
+     "updated": "2026-12-01 00:00:00"
+    }
+   ]
+  },
+  [
+   {
+    "post_title": "example-victim.com",
+    "description": "Data published",
+    "discovered": "2026-12-01 00:00:00"
+   }
+  ],
+  "examplemarket"
+ ],
+ "reply": "**Ransomlook Market Information for `examplemarket`**\n\n\n**Description:** `Ransomware-as-a-service group`\n\n| FQDN | Title | Active | Last Update |\n| :- | :- | -: | -: |\n| `exampleleaksite.onion` | `Example BLOG` | Yes | `2026-12-01 00:00:00` |\n\n\n| Title | Description | Timestamp |\n| :- | :- | -: |\n| `example-victim.com` | `Data published` | `2026-12-01 00:00:00` |\n",
+ "unreached": {
+  "2": "the name the query matches; any other text matches nothing"
+ }
+}

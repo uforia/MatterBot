@@ -1,0 +1,64 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "answer": {
+  "responseCode": "SUCCESS",
+  "assetListData": {
+   "asset": [
+    {
+     "assetName": "SRV01",
+     "address": "192.0.2.10",
+     "dnsName": "srv01.example.com",
+     "hardware": {
+      "category2": "Server",
+      "manufacturer": "Dell"
+     },
+     "operatingSystem": {
+      "osName": "Ubuntu 24.04"
+     },
+     "openPortListData": {
+      "openPort": [
+       {
+        "port": "22",
+        "protocol": "TCP",
+        "detectedService": "SSH"
+       }
+      ]
+     },
+     "tagList": {
+      "tag": [
+       {
+        "tagName": "Production"
+       }
+      ]
+     },
+     "sensorLastUpdatedDate": "2026-12-01T00:00:00Z",
+     "networkInterfaceListData": {
+      "networkInterface": [
+       {
+        "addressIpV4": "192.0.2.14",
+        "addressIpV6": null
+       },
+       {
+        "addressIpV4": "192.0.2.11",
+        "addressIpV6": null
+       },
+       {
+        "addressIpV4": "192.0.2.13",
+        "addressIpV6": null
+       },
+       {
+        "addressIpV4": "192.0.2.12",
+        "addressIpV6": null
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "reply": "\n**Qualys Cyber Security Asset Management query results**\n*Querytype*: `ip` --- *Query*: `192.0.2.10`\n\n| Name | Network | Hostname | Hardware | OS | Services | Tags | Last Update  |\n| :- | :- | :- | :- | :- | :- | :- | :-  |\n| `SRV01` | `192.0.2.10`, `192.0.2.11`, `192.0.2.12`, `192.0.2.13`, `192.0.2.14` | `srv01.example.com` | `Server` (`Dell`)| `Ubuntu 24.04`| `22/TCP`:`SSH`,| `Production` | `2026-12-01T00:00:00Z` ",
+ "unreached": {
+  "responseCode": "checked, not shown"
+ }
+}

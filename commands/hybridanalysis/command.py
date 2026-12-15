@@ -57,6 +57,11 @@ def _refusal(name, response):
     return f"{name} did not answer the lookup (HTTP {status}){said}"
 
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -178,7 +183,7 @@ def process(command, channel, username, params, files, conn):
                                         if singlefield in entry:
                                             value = entry[singlefield]
                                             if value:
-                                                message += '\n| %s | `%s` |' % (singlefields[singlefield], entry[singlefield])
+                                                message += '\n| %s | `%s` |' % (singlefields[singlefield], _cell(entry[singlefield]))
                                     for multifield in multifields:
                                         if multifield in entry:
                                             value = entry[multifield]
@@ -194,7 +199,7 @@ def process(command, channel, username, params, files, conn):
                                                             if key in multifields:
                                                                 values.add(value[item][key])
                                                 if len(values):
-                                                    message += '\n| %s | `%s` |' % (multifield, '`, `'.join(values))
+                                                    message += '\n| %s | `%s` |' % (multifield, '`, `'.join(_cell(v) for v in sorted(values, key=str)))
                                     message += '\n\n'
                                     messages.append({'text': message})
                             # Deal with /search/terms output
@@ -224,7 +229,7 @@ def process(command, channel, username, params, files, conn):
                                             if singlefield in entry:
                                                 value = entry[singlefield]
                                                 if value:
-                                                    message += '\n| %s | `%s` |' % (singlefields[singlefield], entry[singlefield])
+                                                    message += '\n| %s | `%s` |' % (singlefields[singlefield], _cell(entry[singlefield]))
                                         message += '\n\n'
                                         messages.append({'text': message})
     except Exception:

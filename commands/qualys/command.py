@@ -65,6 +65,11 @@ def normalizeFields(filters: list):
             filters = list(map(lambda _: _.replace(filter,normalization[filter.lower()]),filters))
     return filters
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.DOMAIN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -231,7 +236,7 @@ def process(command, channel, username, params, files, conn):
                                                             message += '\n| :- | -: | -: |'
                                                             for product in sorted(productlist):
                                                                 for version in {k: v for k,v in sorted(productlist[product].items(), key=lambda _: _[1], reverse=True)}:
-                                                                    message += f'\n| {product} | {version} | {productlist[product][version]} |'
+                                                                    message += f'\n| `{_cell(product)}` | `{_cell(version)}` | {productlist[product][version]} |'
                                                             message += '\n\n'
                                                             messages.append({'text': message})
                                                             messages.append({'text': 'CSV of Qualys results:', 'uploads': [
@@ -261,11 +266,11 @@ def process(command, channel, username, params, files, conn):
                                                                 for displayfield in displayfields:
                                                                     if displayfield in foundfields:
                                                                         if displayfield in ('assetName', 'dnsName', 'sensorLastUpdatedDate'):
-                                                                            message += f'| `{asset[displayfield]}` '
+                                                                            message += f'| `{_cell(asset[displayfield])}` '
                                                                         if displayfield == 'hardware':
                                                                             hwtype = asset[displayfield]['category2']
                                                                             product = regex.sub(' ',asset[displayfield]['manufacturer'])
-                                                                            message += f'| `{hwtype}` (`{product}`)'
+                                                                            message += f'| `{_cell(hwtype)}` (`{_cell(product)}`)'
                                                                         if displayfield == 'address':
                                                                             addresses = set()
                                                                             addresses.add(asset[displayfield])
@@ -278,10 +283,10 @@ def process(command, channel, username, params, files, conn):
                                                                                             addresses.add(networkInterface['addressIpV4'])
                                                                                         if networkInterface['addressIpV6']:
                                                                                             addresses.add(networkInterface['addressIpV6'])
-                                                                                message += '| `%s` ' % ('`, `'.join(addresses),)
+                                                                                message += '| `%s` ' % ('`, `'.join(_cell(a) for a in sorted(addresses, key=str)),)
                                                                         if displayfield == 'operatingSystem':
                                                                             osName = asset[displayfield]['osName']
-                                                                            message += f'| `{osName}`'
+                                                                            message += f'| `{_cell(osName)}`'
                                                                         if displayfield == 'openPortListData':
                                                                             services = collections.OrderedDict()
                                                                             if 'openPortListData' in asset:
@@ -295,7 +300,7 @@ def process(command, channel, username, params, files, conn):
                                                                                         services[str(port)+'/'+protocol] = service
                                                                                 message += '| '
                                                                                 for service in sorted(services):
-                                                                                    message += f'`{service}`:`{services[service]}`, '
+                                                                                    message += f'`{_cell(service)}`:`{_cell(services[service])}`, '
                                                                             message = message[:-1]
                                                                         if displayfield == 'tagList':
                                                                             assettags = set()
@@ -305,7 +310,7 @@ def process(command, channel, username, params, files, conn):
                                                                                     tags = tagList['tag']
                                                                                     for tag in tags:
                                                                                         assettags.add(tag['tagName'])
-                                                                            message += '| `%s` ' % ('`, `'.join(assettags),)
+                                                                            message += '| `%s` ' % ('`, `'.join(_cell(t) for t in sorted(assettags, key=str)),)
                                                             messages.append({'text': message})
                                                         else:
                                                             messages.append({'text': f'No Qualys assets were found matching for `{querytype}`: `{query}`.'})

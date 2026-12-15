@@ -5,7 +5,14 @@ API, and recording one takes a key for that API. The files in
 tests/fixtures/synthetic/<module>[.<case>].json are answers built instead from the
 fields a module reads:
 
-    {"query": "8.8.8.8", "answer": {...}, "reply": "...", "unreached": {"field": "why"}}
+    {"query": "8.8.8.8", "answer": {...}, "reply": "...", "unreached": {"field": "why"},
+     "settings": {"CACHE": "{tmp}/cache.json"}}
+
+`settings` sets a module setting for the test; `{tmp}` in it is a new, empty
+folder for each answer, so a module that keeps the API's answer in a file (a
+catalog it downloads once) writes it there, and reads the answer under test.
+`params`, when given, are the words of the command instead of the one `query`
+(`["sw", "openssl"]`).
 
 Every string in the answer is replaced in turn, once by the hostile text of R1 in
 test_command_output_safety (a backtick, a mention, a link, a pipe, a newline) and
@@ -22,6 +29,7 @@ When a module's rendering changes on purpose, write its new reply into `reply`.
 import importlib
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -41,14 +49,22 @@ def fixtures():
 
 def replies(name, fixture, answers):
     """The module's reply to each answer: (text, the exception process() raised or None)."""
-    with safety._isolated(safety.REPO_ROOT) as wire:
+    with safety._isolated(safety.REPO_ROOT) as wire, tempfile.TemporaryDirectory() as tmp:
         importlib.import_module('commands.cmdutils')
         cmd = importlib.import_module(f"commands.{name.split('.')[0]}.command")
         safety._set_keys(cmd.settings)
         bind = (getattr(cmd.settings, 'BINDS', None) or ['@probe'])[0]
+        process = cmd.process
+        if fixture.get('params'):
+            def process(command, channel, username, params, files, conn):
+                return cmd.process(command, channel, username, list(fixture['params']), files, conn)
         out = []
-        for answer in answers:
-            text, _, crash = safety._call(cmd.process, bind, wire, fixture['query'], payload=answer)
+        for i, answer in enumerate(answers):
+            folder = Path(tmp) / str(i)
+            folder.mkdir()
+            for key, value in (fixture.get('settings') or {}).items():
+                setattr(cmd.settings, key, value.replace('{tmp}', str(folder)))
+            text, _, crash = safety._call(process, bind, wire, fixture['query'], payload=answer)
             out.append((text, crash))
         return out
 

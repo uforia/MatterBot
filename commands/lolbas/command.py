@@ -32,6 +32,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     messages = []
     try:
@@ -65,9 +70,9 @@ def process(command, channel, username, params, files, conn):
                     if filename == lolbas['Name'].lower():
                         uploads = []
                         description = lolbas['Description']
-                        message =  '\n| **LOLBAS** | `%s` |' % (filename,)
+                        message =  '\n| **LOLBAS** | `%s` |' % (_cell(filename),)
                         message += '\n| :- | :- |'
-                        message += '\n| **Description** | `%s` |' % (description,)
+                        message += '\n| **Description** | `%s` |' % (_cell(description),)
                         for field in fields:
                             if field == 'Commands':
                                 count = 0
@@ -77,23 +82,24 @@ def process(command, channel, username, params, files, conn):
                                     usecase = command['Usecase']
                                     privs = command['Privileges']
                                     mitreid = command['MitreID']
-                                    message += '\n| **Command** #%d | `%s`: %s |' % (count,cmd,usecase)
-                                    message += '\n| **Context** #%d | MitreID: `%s` - Privileges: `%s` |' % (count,mitreid,privs)
+                                    message += '\n| **Command** #%d | `%s`: `%s` |' % (count,_cell(cmd),_cell(usecase))
+                                    message += '\n| **Context** #%d | MitreID: `%s` - Privileges: `%s` |' % (count,_cell(mitreid),_cell(privs))
                             if field == 'Full_Path':
                                 count = 0
                                 full_paths = set()
                                 for full_path in lolbas['Full_Path']:
                                     count += 1
                                     full_paths.add(full_path['Path'])
-                                message += '\n| **Full Paths** | %d: `%s` |' % (count,'`, `'.join(full_paths))
+                                message += '\n| **Full Paths** | %d: `%s` |' % (count,'`, `'.join(_cell(p) for p in sorted(full_paths, key=str)))
                             if field == 'Resources':
                                 count = 0
                                 urls = set()
                                 for resource in lolbas['Resources']:
                                     count += 1
                                     url = resource['Link']
-                                    urls.add('[%s](%s)' % (url,url))
-                                message += '\n| **URLs** | %d: %s |' % (count,', '.join(urls))
+                                    # A link only for a plain web address; any other text in a code span.
+                                    urls.add('[%s](%s)' % (url,url) if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)) else '`%s`' % _cell(url))
+                                message += '\n| **URLs** | %d: %s |' % (count,', '.join(sorted(urls)))
                         if 'Detection' in lolbas:
                             urls = set()
                             detections = set()
@@ -112,7 +118,8 @@ def process(command, channel, username, params, files, conn):
                             except:
                                 pass
                         if len(detections):
-                            message += '\n| **Detections** | `%s`, `%s` |' % ('`, `'.join(detections), '`, `'.join(iocs))
+                            message += '\n| **Detections** | `%s`, `%s` |' % ('`, `'.join(_cell(d) for d in sorted(detections, key=str)),
+                                                                          '`, `'.join(_cell(i) for i in sorted(iocs, key=str)))
                         if len(uploads):
                             messages.append({'text': message, 'uploads': uploads})
                         else:

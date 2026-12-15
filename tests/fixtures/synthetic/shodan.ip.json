@@ -1,0 +1,22 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "data": [
+   {
+    "hostnames": [
+     "dns.google"
+    ],
+    "port": "53",
+    "transport": "udp",
+    "product": "Google DNS",
+    "data": "Recursion: enabled",
+    "_shodan": {
+     "module": "dns-udp"
+    },
+    "opts": {}
+   }
+  ]
+ },
+ "reply": "Shodan `ip` search for `8.8.8.8`: \n\n| Hostname(s) | Service | Port | Proto | Vulns | SSL/TLS | Product | Banner |\n|:----------- |--------:| ----:| -----:| -----:| -------:|:------- |:-------|\n| `dns.google` | `dns-udp` | `53` | `udp` | `0` | `No` | `Google DNS` | `Recursion: enabled`  |\n\nShodan JSON output:"
+}

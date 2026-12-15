@@ -1,0 +1,21 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "credits",
+ "params": [
+  "credits"
+ ],
+ "answer": {
+  "usage_limits": {
+   "query_credits": "100",
+   "scan_credits": "100",
+   "monitored_ips": "16"
+  },
+  "plan": "dev",
+  "https": true,
+  "telnet": false,
+  "query_credits": "90",
+  "scan_credits": "100",
+  "monitored_ips": "16"
+ },
+ "reply": "Shodan API account credits (remaining/total):\n**Plan**: `dev`, **HTTPS**: Yes, **Telnet**: No\n**Query**: `90`/`100`\n**Scan**: `100`/`100`\n**Monitor**: `16`/`16`"
+}

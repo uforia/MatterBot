@@ -59,6 +59,11 @@ def _refusal(name, response):
     return f"{name} did not answer the lookup (HTTP {status}){said}"
 
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -138,7 +143,7 @@ def process(command, channel, username, params, files, conn):
                                             message += '\n| **Result** `%s` | ' % (count,)
                                             for fieldname in fieldnames:
                                                 value = subdomain.get(fieldname, '-')
-                                                message += '`%s` |' % (value,)
+                                                message += '`%s` |' % (_cell(value),)
                                 if count>0 and count<=10:
                                     message += '\n\n'
                                     messages.append({'text': message})
@@ -187,7 +192,7 @@ def process(command, channel, username, params, files, conn):
                                                                 value = value[:60] + ' [...]'
                                                         if not len(value)>0:
                                                             value = '-'
-                                                        message += '`%s` |' % (value,)
+                                                        message += '`%s` |' % (_cell(value),)
                                         message += '\n'
                                         if count>=10:
                                             message += '\n\nOnly showing first 10 records - check JSON for complete output.'
@@ -242,7 +247,7 @@ def process(command, channel, username, params, files, conn):
                                                             value = value[:60] + ' [...]'
                                                 else:
                                                     value = '-'
-                                                line += '`%s` |' % (value,)
+                                                line += '`%s` |' % (_cell(value),)
                                             if line not in message:
                                                 message += '\n| **Result** `'+str(count)+'` | '+line
                                         if count>=settings.LEAKLIMIT:

@@ -1,0 +1,8 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "error": "Invalid API key"
+ },
+ "reply": "An error occurred searching Shodan: `Invalid API key`"
+}

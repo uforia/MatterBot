@@ -1,0 +1,26 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "d41d8cd98f00b204e9800998ecf8427e",
+ "answer": [
+  {
+   "submit_name": "invoice.exe",
+   "verdict": "malicious",
+   "analysis_start_time": "2026-12-01T00:00:00+00:00",
+   "type": "PE32 executable",
+   "size": "102400",
+   "md5": "d41d8cd98f00b204e9800998ecf8427e",
+   "vx_family": "Trojan.Generic",
+   "tags": [
+    "trojan",
+    "stealer"
+   ],
+   "domains": [
+    "evil-c2.example.net"
+   ],
+   "hosts": [
+    "192.0.2.10"
+   ]
+  }
+ ],
+ "reply": "| Hybrid-Analysis `hash` Result 1 | `d41d8cd98f00b204e9800998ecf8427e` |\n| -: | :- |\n| Filename | `invoice.exe` |\n| Verdict | `malicious` |\n| Submitted at | `2026-12-01T00:00:00+00:00` |\n| Filetype | `PE32 executable` |\n| Filesize | `102400` |\n| MD5 hash | `d41d8cd98f00b204e9800998ecf8427e` |\n| Malware family | `Trojan.Generic` |\n| tags | `stealer`, `trojan` |\n| domains | `evil-c2.example.net` |\n| hosts | `192.0.2.10` |\n\n"
+}

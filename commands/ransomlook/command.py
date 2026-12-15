@@ -56,6 +56,11 @@ def _matches(query, names):
     return exact or found
 
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     stripchars = r'\|\`\r\n\'\"'
     regex = re.compile('[%s]' % stripchars)
@@ -103,7 +108,7 @@ def process(command, channel, username, params, files, conn):
                         if not candidates:
                             messages.append({'text': f"No group matches `{query}`. `@ransomlook groups` lists them all."})
                         elif len(candidates)>1:
-                            message = 'Please be more specific, as multiple groups match your query: `%s`' % '`, `'.join(candidates)
+                            message = 'Please be more specific, as multiple groups match your query: `%s`' % '`, `'.join(_cell(candidate) for candidate in candidates)
                             messages.append({'text': message})
                         else:
                             endpoint = settings.APIURL['ransomlook']['url']+f"group/{candidates[0]}"
@@ -115,7 +120,7 @@ def process(command, channel, username, params, files, conn):
                                     message = f"**Ransomlook Group Information for `{query}`**\n"
                                     message += '\n\n'
                                     meta = groupinfo['meta'] if groupinfo['meta'] else 'N/A'
-                                    message += f"**Description:** `{meta}`\n\n"
+                                    message += f"**Description:** `{_cell(meta)}`\n\n"
                                     if 'locations' in groupinfo:
                                         locations = groupinfo['locations']
                                         fields = collections.OrderedDict({
@@ -141,9 +146,7 @@ def process(command, channel, username, params, files, conn):
                                                     else:
                                                         value = location[field]
                                                         if value:
-                                                            value = value.replace('|','/')
-                                                            if not len(value):
-                                                                value = 'Unavailable'
+                                                            value = '`'+_cell(value)+'`'
                                                         else:
                                                             value = ' - '
                                                     message += f"| {value} "
@@ -176,9 +179,8 @@ def process(command, channel, username, params, files, conn):
                                                     break
                                                 for field in fields:
                                                     if field in post:
-                                                        value = post[field].replace('|','/')
-                                                        if not len(value):
-                                                            value = 'Unavailable'
+                                                        value = _cell(post[field])
+                                                        value = '`'+value+'`' if len(value) else 'Unavailable'
                                                         message += f"| {value} "
                                                     else:
                                                         message += '| - '
@@ -201,7 +203,7 @@ def process(command, channel, username, params, files, conn):
                         message += '| Group ' * settings.WIDTH + '|\n'
                         message += '| :- ' * settings.WIDTH + '|\n'
                         for group in sorted(json_response):
-                            message += f"| `{group}` "
+                            message += f"| `{_cell(group)}` "
                             if not count % settings.WIDTH:
                                 message += '|\n'
                             count += 1
@@ -216,7 +218,7 @@ def process(command, channel, username, params, files, conn):
                         if not candidates:
                             messages.append({'text': f"No market matches `{query}`. `@ransomlook markets` lists them all."})
                         elif len(candidates)>1:
-                            message = 'Please be more specific, as multiple markets match your query: `%s`' % '`, `'.join(candidates)
+                            message = 'Please be more specific, as multiple markets match your query: `%s`' % '`, `'.join(_cell(candidate) for candidate in candidates)
                             messages.append({'text': message})
                         else:
                             endpoint = settings.APIURL['ransomlook']['url']+f"market/{candidates[0]}"
@@ -228,7 +230,7 @@ def process(command, channel, username, params, files, conn):
                                     message = f"**Ransomlook Market Information for `{query}`**\n"
                                     message += '\n\n'
                                     meta = marketinfo['meta'] if marketinfo['meta'] else 'N/A'
-                                    message += f"**Description:** `{meta}`\n\n"
+                                    message += f"**Description:** `{_cell(meta)}`\n\n"
                                     if 'locations' in marketinfo:
                                         locations = marketinfo['locations']
                                         fields = collections.OrderedDict({
@@ -254,9 +256,7 @@ def process(command, channel, username, params, files, conn):
                                                     else:
                                                         value = location[field]
                                                         if value:
-                                                            value = value.replace('|','/')
-                                                            if not len(value):
-                                                                value = 'Unavailable'
+                                                            value = '`'+_cell(value)+'`'
                                                         else:
                                                             value = ' - '
                                                     message += f"| {value} "
@@ -289,9 +289,8 @@ def process(command, channel, username, params, files, conn):
                                                     break
                                                 for field in fields:
                                                     if field in post:
-                                                        value = post[field].replace('|','/')
-                                                        if not len(value):
-                                                            value = 'Unavailable'
+                                                        value = _cell(post[field])
+                                                        value = '`'+value+'`' if len(value) else 'Unavailable'
                                                         message += f"| {value} "
                                                     else:
                                                         message += '| - '
@@ -314,7 +313,7 @@ def process(command, channel, username, params, files, conn):
                         message += '| Market ' * settings.WIDTH + '|\n'
                         message += '| :- ' * settings.WIDTH + '|\n'
                         for market in sorted(json_response):
-                            message += f"| `{market}` "
+                            message += f"| `{_cell(market)}` "
                             if not count % settings.WIDTH:
                                 message += '|\n'
                             count += 1
@@ -354,9 +353,14 @@ def process(command, channel, username, params, files, conn):
                                     if field in post:
                                         if post[field]:
                                             if field == 'screen':
-                                                url = settings.APIURL['ransomlook']['url'].replace('/api','')+post[field]
-                                                desc = urllib.parse.unquote_plus(post[field].split('/')[-1])
-                                                value = f"[{desc}]({url})"
+                                                # A link only for a plain path; its text in a code span, so that
+                                                # no ']' in it (or '%5D' unquoted) can end the link text.
+                                                if re.fullmatch(r'[\w./%+=~-]+', str(post[field])):
+                                                    url = settings.APIURL['ransomlook']['url'].replace('/api','')+post[field]
+                                                    desc = urllib.parse.unquote_plus(post[field].split('/')[-1])
+                                                    value = f"[`{_cell(desc)}`]({url})"
+                                                else:
+                                                    value = '`'+_cell(post[field])+'`'
                                             else:
                                                 value = regex.sub(' ', urllib.parse.unquote_plus(post[field].replace('`','')))
                                             if len(value)>400:
@@ -365,7 +369,7 @@ def process(command, channel, username, params, files, conn):
                                             value = 'N/A'
                                     else:
                                         value = 'N/A'
-                                    if field in ('group_name', 'post_title', 'description'):
+                                    if field in ('discovered', 'group_name', 'post_title', 'description'):
                                         value = '`'+value+'`'
                                     messageline += f"| {value} "
                             else:

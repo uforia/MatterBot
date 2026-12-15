@@ -1,0 +1,26 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "matches": [
+   {
+    "hostnames": [
+     "www.example.com"
+    ],
+    "port": "443",
+    "transport": "tcp",
+    "product": "nginx",
+    "data": "HTTP/1.1 200 OK",
+    "_shodan": {
+     "module": "https"
+    },
+    "ssl": {
+     "cipher": {
+      "version": "TLSv1.3"
+     }
+    }
+   }
+  ]
+ },
+ "reply": "Shodan `host` search for `example.com`:\n\n| Hostname(s) | Service | Port | Proto | Vulns | SSL/TLS | Product | Banner |\n|:----------- |--------:| ----:| -----:| -----:| -------:|:------- |:-------|\n| `www.example.com` | `https` | `443` | `tcp` | `0` | `TLSv1.3` | `nginx` | `HTTP/1.1 200 OK`  |\n\nShodan JSON output:"
+}
