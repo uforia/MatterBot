@@ -77,8 +77,8 @@ def _fmt_ts(ts):
         return '?'
 
 
-def _rdata(value):
-    """A record's data: one value, or a list of them (the Passive DNS Common Output Format allows both)."""
+def _joined(value):
+    """One value, or a list of them (the Passive DNS Common Output Format allows both)."""
     return ', '.join(str(item) for item in value) if isinstance(value, list) else str(value)
 
 
@@ -156,12 +156,15 @@ def process(command, channel, username, params, files, conn):
     if not rows:
         return {'messages': [{'text': f"CIRCL Passive DNS: no records for `{query}`."}]}
     total = len(rows)
+    # CIRCL sends each record the other way round from DNS: the value in `rrname`, the name it belongs
+    # to in `rdata` (an A record for example.com: rrname 192.0.2.10, rdata example.com). Seen for a
+    # domain and an address query, in A, AAAA, NS, MX, SOA, HTTPS and PTR records (2026-12-15).
     records = [{'fields': [
         {'name': 'First Seen', 'value': _fmt_ts(record.get('time_first'))},
         {'name': 'Last Seen', 'value': _fmt_ts(record.get('time_last'))},
         {'name': 'Type', 'value': str(record.get('rrtype', '?'))},
-        {'name': 'Name', 'value': str(record['rrname'])},
-        {'name': 'Data', 'value': _rdata(record.get('rdata', ''))},
+        {'name': 'Name', 'value': _joined(record.get('rdata', ''))},
+        {'name': 'Data', 'value': _joined(record['rrname'])},
     ]} for record in rows[:max_rows]]
     section = {'preamble': f"CIRCL Passive DNS for `{query}` ({kind}), {len(records)} of {total} record{'s' if total != 1 else ''}, newest first:",
                'records': records, 'render': 'table'}

@@ -12,8 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_command_output_safety as harness  # noqa: E402
 from matterbot_structured import to_legacy  # noqa: E402
 
-OLD = {'rrname': 'www.example.com', 'rrtype': 'A', 'rdata': '192.0.2.10', 'time_first': 1700000000, 'time_last': 1700086400}
-NEW = {'rrname': 'example.com', 'rrtype': 'NS', 'rdata': ['a.iana-servers.net', 'b.iana-servers.net'],
+# As CIRCL sends them: the value in rrname, the name it belongs to in rdata.
+OLD = {'rrname': '192.0.2.10', 'rrtype': 'A', 'rdata': 'www.example.com', 'time_first': 1700000000, 'time_last': 1700086400}
+NEW = {'rrname': ['a.iana-servers.net', 'b.iana-servers.net'], 'rrtype': 'NS', 'rdata': 'example.com',
        'time_first': 1700000000, 'time_last': 1760000000}
 
 
@@ -60,6 +61,22 @@ class RecordsTests(unittest.TestCase):
             '| `2023-11-14 22:13:20` | `2025-10-09 08:53:20` | `NS` | `example.com` | `a.iana-servers.net, b.iana-servers.net` |',
             '| `2023-11-14 22:13:20` | `2023-11-15 22:13:20` | `A` | `www.example.com` | `192.0.2.10` |',
         ])
+
+    def test_name_and_data_the_way_dns_has_them(self):
+        # CIRCL's answers on 2026-12-15, with documentation values: example.com's A record came as
+        # rrname 104.20.23.154, rdata example.com, and so did the same record asked for by address.
+        # The card showed the address as the Name.
+        for value, record, name, data in (
+                ('example.com', {'rrtype': 'A', 'rrname': '192.0.2.10', 'rdata': 'example.com'}, 'example.com', '192.0.2.10'),
+                ('192.0.2.10', {'rrtype': 'A', 'rrname': '192.0.2.10', 'rdata': 'example.com'}, 'example.com', '192.0.2.10'),
+                ('example.com', {'rrtype': 'PTR', 'rrname': 'example.com', 'rdata': '10.2.0.192.in-addr.arpa'},
+                 '10.2.0.192.in-addr.arpa', 'example.com'),
+                ('example.com', {'rrtype': 'SOA', 'rrname': 'ns.example.net hostmaster.example.net 1 7200 900 1209600 86400',
+                                 'rdata': 'example.com'},
+                 'example.com', 'ns.example.net hostmaster.example.net 1 7200 900 1209600 86400')):
+            with self.subTest(rrtype=record['rrtype'], value=value):
+                text, _ = _run(value, lines=(dict(record, time_first=1700000000, time_last=1700086400),))
+                self.assertIn(f"| `{record['rrtype']}` | `{name}` | `{data}` |", text)
 
     def test_records_past_the_limit_are_counted(self):
         text, _ = _run('example.com', settings={'MAX_ROWS': 1})
