@@ -1,0 +1,36 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "jane.doe@gmail.com",
+ "fakes": [
+  "tool"
+ ],
+ "answer": {
+  "PROFILE_CONTAINER": {
+   "profile": {
+    "names": {
+     "full_name": "Jane Doe"
+    },
+    "gaia_id": "104000000000000000000",
+    "profile_url": "https://www.google.com/maps/contrib/104000000000000000000"
+   },
+   "services": {
+    "Calendar": {},
+    "Maps": {
+     "stats": "two reviews"
+    }
+   }
+  },
+  "PUBLIC_PROFILE_CONTAINER": {
+   "reviews": [
+    {
+     "comment": "Good coffee"
+    }
+   ]
+  }
+ },
+ "reply": "**Ghunt profile for `jane.doe@gmail.com`:**\n```\nName:        Jane Doe\nGaia ID:     104000000000000000000\nProfile URL: https://www.google.com/maps/contrib/104000000000000000000\n\nServices with data (1):\n  - Maps\n\nPublic Maps reviews: 1\n```",
+ "unreached": {
+  "PROFILE_CONTAINER.services.Maps.stats": "only the names of the services with data are shown",
+  "PUBLIC_PROFILE_CONTAINER.reviews.0.comment": "only the number of reviews is shown"
+ }
+}

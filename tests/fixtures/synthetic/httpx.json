@@ -1,0 +1,29 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "fakes": [
+  "tool"
+ ],
+ "answer": [
+  {
+   "url": "https://example.com",
+   "status_code": 200,
+   "title": "Example Domain",
+   "webserver": "ECS (nyd/D11D)",
+   "content_type": "text/html",
+   "content_length": 1256,
+   "tech": [
+    "Nginx",
+    "HSTS"
+   ],
+   "host": "93.184.215.14",
+   "cdn_name": "edgecast",
+   "tls": {
+    "subject_cn": "example.com",
+    "issuer_cn": "DigiCert Global G3"
+   },
+   "time": "118.4ms"
+  }
+ ],
+ "reply": "httpx probe for `https://example.com`:\n| Field | Value |\n| :- | :- |\n| **Status** | `200` |\n| **Title** | `Example Domain` |\n| **Server** | `ECS (nyd/D11D)` |\n| **Content-Type** | `text/html` |\n| **Content-Length** | `1256` |\n| **Tech** | `Nginx, HSTS` |\n| **Resolved IP** | `93.184.215.14` |\n| **CDN** | `edgecast` |\n| **TLS CN** | `example.com` |\n| **TLS Issuer** | `DigiCert Global G3` |\n| **Response time** | `118.4ms` |"
+}

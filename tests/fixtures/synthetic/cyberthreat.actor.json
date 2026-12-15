@@ -1,0 +1,25 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "sandworm",
+ "routes": true,
+ "fakes": [
+  "tldextract"
+ ],
+ "module": {
+  "_actorlist": null
+ },
+ "answer": {
+  "actors": {
+   "results": [
+    {
+     "name": "sandworm",
+     "description": "A threat actor known for attacks on energy infrastructure."
+    }
+   ]
+  }
+ },
+ "reply": "cyberthreat.nl *Hosting Intelligence* API search for `sandworm`:\n**Sandworm**\n`A threat actor known for attacks on energy infrastructure.`",
+ "unreached": {
+  "actors.results.0.name": "the actor is found by its name, so another name is not the actor asked for; the name shown is the query"
+ }
+}

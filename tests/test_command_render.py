@@ -19,6 +19,11 @@ response's text instead of as JSON, for a module that reads plain text. With
 for a module that asks two services (a request no part matches gets `{}`).
 `without` names packages the module must not find, so a reply does not depend on
 whether they are installed (`attackmatrix` draws its graph only with `graphviz`).
+`fakes` names stand-ins for what a module asks other than a web API (see FAKES):
+`tool`, a command-line tool whose output is the answer; `certificate`, a TLS
+server whose certificate names are the answer; `tldextract`, the package.
+`module` sets module globals before each answer, as `settings` sets settings, for a
+module that keeps an API's answer between commands (`cyberthreat`'s actor list).
 
 Lines inside a code block are left alone, as R1 leaves them: there a quote or a
 heading is text. What a value must not do there is open or close a block, so a
@@ -36,10 +41,15 @@ this test stopped checking, or a reply the module lost.
 When a module's rendering changes on purpose, write its new reply into `reply`.
 """
 
+import contextlib
 import importlib
 import json
+import shutil
+import ssl
+import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -52,6 +62,77 @@ MARKDOWN = 'ZQ5\n```\n>forged\n#h1\n` ZQ6'
 # value added. (A module may add a row of its own for a new value: that is not one.)
 # Its fence line is counted instead: see fences().
 LINE_STARTS = ('>forged', '#h1', '` zq6')
+
+
+@contextlib.contextmanager
+def _patched(owner, **attributes):
+    saved = {name: getattr(owner, name) for name in attributes}
+    for name, value in attributes.items():
+        setattr(owner, name, value)
+    try:
+        yield
+    finally:
+        for name, value in saved.items():
+            setattr(owner, name, value)
+
+
+@contextlib.contextmanager
+def _module(name, module):
+    saved = sys.modules.get(name)
+    sys.modules[name] = module
+    try:
+        yield
+    finally:
+        if saved is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = saved
+
+
+def _tool(wire):
+    """A command-line tool on PATH. It writes the answer as JSON to the file `--json` names
+    (`ghunt`), or prints it: a list as JSON lines (`httpx -json`), text as it is. `-version` is
+    answered as ProjectDiscovery's tools answer it."""
+    def run(argv, *args, **kwargs):
+        argv = [str(arg) for arg in argv]
+        if '-version' in argv:
+            return subprocess.CompletedProcess(argv, 0, '', 'Current Version: v0.0.0\n')
+        answer = wire.payload
+        if '--json' in argv:
+            Path(argv[argv.index('--json') + 1]).write_text(json.dumps(answer))
+            return subprocess.CompletedProcess(argv, 0, '', '')
+        lines = answer if isinstance(answer, list) else [answer]
+        printed = ''.join((line if isinstance(line, str) else json.dumps(line)) + '\n' for line in lines)
+        return subprocess.CompletedProcess(argv, 0, printed, '')
+    stack = contextlib.ExitStack()
+    stack.enter_context(_patched(shutil, which=lambda name, *args, **kwargs: '/usr/local/bin/' + Path(name).name))
+    stack.enter_context(_patched(subprocess, run=run))
+    return stack
+
+
+def _certificate(wire):
+    """A TLS server whose certificate's subject holds the answer's common names (a list), read
+    through a stand-in for pyOpenSSL: the "PEM" passed between the two is the answer as JSON."""
+    def load_certificate(kind, pem):
+        components = [(b'CN', str(name).encode('utf-8')) for name in json.loads(pem)]
+        subject = types.SimpleNamespace(get_components=lambda: components)
+        return types.SimpleNamespace(get_subject=lambda: subject)
+    openssl = types.SimpleNamespace(crypto=types.SimpleNamespace(FILETYPE_PEM=1, load_certificate=load_certificate))
+    stack = contextlib.ExitStack()
+    stack.enter_context(_module('OpenSSL', openssl))
+    stack.enter_context(_patched(ssl, get_server_certificate=lambda address, *args, **kwargs: json.dumps(wire.payload)))
+    return stack
+
+
+def _tldextract(wire):
+    """tldextract without its public-suffix list: a name's registered domain is its last two labels."""
+    def extract(name):
+        labels = str(name).split('.')
+        return types.SimpleNamespace(registered_domain='.'.join(labels[-2:]) if len(labels) > 1 else '')
+    return _module('tldextract', types.SimpleNamespace(extract=extract))
+
+
+FAKES = {'tool': _tool, 'certificate': _certificate, 'tldextract': _tldextract}
 
 
 def fixtures():
@@ -90,7 +171,10 @@ def replies(name, fixture, answers):
 
 
 def _replies(name, fixture, answers):
-    with safety._isolated(safety.REPO_ROOT) as wire, tempfile.TemporaryDirectory() as tmp:
+    with safety._isolated(safety.REPO_ROOT) as wire, tempfile.TemporaryDirectory() as tmp, \
+            contextlib.ExitStack() as fakes:
+        for fake in fixture.get('fakes') or ():
+            fakes.enter_context(FAKES[fake](wire))  # before the import: a module may import what it fakes
         importlib.import_module('commands.cmdutils')
         cmd = importlib.import_module(f"commands.{name.split('.')[0]}.command")
         safety._set_keys(cmd.settings)
@@ -107,6 +191,8 @@ def _replies(name, fixture, answers):
                 if isinstance(value, str):
                     value = value.replace('{tmp}', str(folder))
                 setattr(cmd.settings, key, json.loads(json.dumps(value)))
+            for key, value in (fixture.get('module') or {}).items():
+                setattr(cmd, key, json.loads(json.dumps(value)))
             text, _, crash = safety._call(process, bind, wire, fixture['query'], payload=answer)
             out.append((text, crash))
         return out
