@@ -84,6 +84,18 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual('url', cmdutils.classify('hxxp://bad[.]com/x')[1])
         self.assertEqual('domain', cmdutils.classify('bad[.]com')[1])
 
+    def test_an_ipv6_zone_is_not_an_address(self):
+        # ipaddress.ip_address() and ip_network() take any text after the %, backticks and mentions included,
+        # and modules echo the value they get in a code span: `@ioc fe80::1%`@all`` posted @all outside it.
+        for value in ('fe80::1%eth0', 'fe80::1%`@all`', 'fe80::1%<@channel>', 'fe80::1%25', 'fe80::1%1/128'):
+            with self.subTest(value=value):
+                self.assertEqual((value, None), cmdutils.classify(value))
+
+    def test_addresses_without_a_zone_are_still_addresses(self):
+        self.assertEqual(('fe80::1', 'ipv6'), cmdutils.classify('fe80::1'))
+        self.assertEqual(('2001:db8::/32', 'cidr'), cmdutils.classify('2001:db8::/32'))
+        self.assertEqual('url', self._type('https://example.com/a%20b'))
+
     def test_cve_identifiers(self):
         self.assertEqual(('CVE-2021-44228', 'cve'), cmdutils.classify('CVE-2021-44228'))
         self.assertEqual(('CVE-2021-44228', 'cve'), cmdutils.classify(' cve-2021-44228 '))

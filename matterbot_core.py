@@ -567,6 +567,16 @@ class Quota(object):
 
 # --- Running a command module ------------------------------------------------
 
+def unclassified_reply(value, command, types_human):
+    """What `command` answers when cmdutils.classify() cannot type its argument.
+
+    The argument is what the user typed, as it was typed: shown in a code span it
+    cannot leave (no backtick, no line break), so it cannot post a mention or a link.
+    """
+    shown = ' '.join(str(value).replace('`', '').split()) or '-'
+    return f"`{shown}` doesn't look like {types_human}, so I didn't query anything for `{command}`."
+
+
 def result_text(result):
     """The text of a module result, without its uploads."""
     texts = [m['text'] for m in (result or {}).get('messages', []) if m.get('text')]

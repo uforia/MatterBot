@@ -1300,8 +1300,7 @@ class MattermostManager(object):
                                 # accepts what the user typed. Say so once, instead
                                 # of staying silent or letting N modules each error.
                                 if indicator_type is None:
-                                    text = (f"`{params[0]}` doesn't look like {cmdutils.TYPES_HUMAN}, "
-                                            f"so I didn't query anything for `{command}`.")
+                                    text = matterbot_core.unclassified_reply(params[0], command, cmdutils.TYPES_HUMAN)
                                 else:
                                     text = (f"No `{command}` module is configured to look up "
                                             f"{indicator_type} indicators.")

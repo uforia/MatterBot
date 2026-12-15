@@ -129,6 +129,12 @@ def classify(value):
     if norm[:8].lower().startswith(('http://', 'https://')):
         return norm, URL
 
+    # An IPv6 zone (fe80::1%eth0) names an interface on one machine, so it is no
+    # indicator, and ipaddress takes any text after the %: a backtick, a mention.
+    # Refused here, or ip_network() below would take it as a range.
+    if '%' in norm:
+        return raw, None
+
     # IP (v4 or v6) before hostname -- an IP literal is never a hostname. A bare
     # address is matched here, so anything that only parses as a *network* below
     # necessarily carries a prefix and is a CIDR range, not a single address.
