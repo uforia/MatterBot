@@ -20,14 +20,12 @@ HELP = {
     },
     'search': {
         'args': '<text> [limit:<limit>]',
-        'desc': 'Search the VARIoT database for the given text and return all known vulnerabilities and '
-                'exploits. The last `%s` results are returned by default, but this can be overridden '
-                'with the `limit:##` option. Be warned that some searches can return tens of thousands '
-                'of results. A JSON file is returned with each query for further processing.' % LIMIT,
+        'desc': 'Search the VARIoT database: a CVE ID is looked up as a CVE, other text in the titles and '
+                'descriptions. The first `%s` results are shown, with a link to the rest.' % LIMIT,
     },
     'vuln': {
         'args': '<VAR ID>',
-        'desc': 'Display information for the vulnerability with the given ID, e.g. `vuln VAR-201810-002`.',
+        'desc': 'Display information for the vulnerability with the given ID, e.g. `vuln VAR-202404-0001`.',
     },
     'exploit': {
         'args': '<VAR-E ID>',

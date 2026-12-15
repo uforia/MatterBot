@@ -46,13 +46,13 @@
    ]
   }
  ],
- "reply": "Bootloaders cache rebuilt.\n\n| Bootloaders | **MD5**: `d41d8cd98f00b204e9800998ecf8427e` :white_check_mark: |\n| :- | :- |\n| **Category** | `vulnerable driver` |\n| **Commands** | `sc.exe create shim binPath=C:\\shim.sys type=kernel (Elevate privileges)` |\n| **MitreID** | `T1068` |\n| **Detection** | `driver.yar`\n| **Resources** | [https://example.com/advisory](https://example.com/advisory) |\n| **Authentihash** | `0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9` |\n| **RichPEHeaderHash** | `0123456789abcdef0123456789abcdef` |\n| **Imports** | `ntoskrnl.exe` |\n| **Imported Functions** | `MmMapIoSpace` |\n\n",
+ "reply": "**Bootloaders**\n\nBootloaders entry for `d41d8cd98f00b204e9800998ecf8427e` (MD5):\n\n| Field | Value |\n| :- | :- |\n| **Category** | `vulnerable driver` |\n| **Use Case** | `Elevate privileges` |\n| **Command** | `sc.exe create shim binPath=C:\\shim.sys type=kernel` |\n| **MITRE ATT&CK** | `T1068` |\n| **Verified** | `Yes` |\n| ***Samples*** |  |\n| **File Names** | `shim.sys` |\n| **MD5** | `d41d8cd98f00b204e9800998ecf8427e` |\n| **Authentihash** | `0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9` |\n| **Rich PE Header Hash** | `0123456789abcdef0123456789abcdef` |\n| **Imports** | `ntoskrnl.exe` |\n| **Imported Functions** | `MmMapIoSpace` |\n| ***Links*** |  |\n| **Detection** | [Yara Signature](https://example.com/rules/driver.yar) |\n| **Resources** | [example.com](https://example.com/advisory) |\n**Bootloaders**\n\nBootloaders entry for `d41d8cd98f00b204e9800998ecf8427e` (MD5):\nCategory\n`vulnerable driver`\nUse Case\n`Elevate privileges`\nCommand\n`sc.exe create shim binPath=C:\\shim.sys type=kernel`\nMITRE ATT&CK\n`T1068`\nVerified\n`Yes`\nSamples\n\nFile Names\n`shim.sys`\nMD5\n`d41d8cd98f00b204e9800998ecf8427e`\nAuthentihash\n`0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9`\nRich PE Header Hash\n`0123456789abcdef0123456789abcdef`\nImports\n`ntoskrnl.exe`\nImported Functions\n`MmMapIoSpace`\nLinks\n\nDetection\n[Yara Signature](https://example.com/rules/driver.yar)\nResources\n[example.com](https://example.com/advisory)",
  "unreached": {
-  "0.Detection.0.type": "the module does not show it",
-  "0.Id": "the module does not show it",
-  "0.KnownVulnerableSamples.0.Filename": "matched against a file name query; not shown",
+  "0.Detection.0.value": "shown only as a link, for a plain web address",
+  "0.Id": "shown only for an entry with nothing else to show",
   "0.KnownVulnerableSamples.0.MD5": "the hash the query matches; any other text matches nothing",
+  "0.Resources.0": "shown only as a link, for a plain web address",
   "0.Tags.0": "matched against a file name query; not shown",
-  "0.Verified": "shown only as a check mark or a cross"
+  "0.Verified": "shown only as Yes or No"
  }
 }

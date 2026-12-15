@@ -14,7 +14,7 @@
    ]
   }
  ],
- "reply": "Bootloaders cache rebuilt.\n\n| Bootloaders | **MD5**: `d41d8cd98f00b204e9800998ecf8427e`  |\n| :- | :- |\n| **Category** | `vulnerable driver` |\n\n",
+ "reply": "**Bootloaders**\n\nBootloaders entry for `d41d8cd98f00b204e9800998ecf8427e` (MD5):\n\n| Field | Value |\n| :- | :- |\n| **Category** | `vulnerable driver` |\n| ***Samples*** |  |\n| **MD5** | `d41d8cd98f00b204e9800998ecf8427e` |\n**Bootloaders**\n\nBootloaders entry for `d41d8cd98f00b204e9800998ecf8427e` (MD5):\nCategory\n`vulnerable driver`\nSamples\n\nMD5\n`d41d8cd98f00b204e9800998ecf8427e`",
  "unreached": {
   "0.KnownVulnerableSamples.0.MD5": "the hash the query matches; any other text matches nothing"
  }
