@@ -1,0 +1,23 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The module keeps the catalog it downloads in CACHE.",
+ "query": "plutil",
+ "settings": {
+  "CACHE": "{tmp}/loobins.json"
+ },
+ "answer": [
+  {
+   "name": "plutil",
+   "short_description": "Read and change property list files.",
+   "full_description": "plutil reads, converts and writes property list files.",
+   "paths": [
+    "/usr/bin/plutil"
+   ],
+   "created": "2023-05-01"
+  }
+ ],
+ "reply": "LOOBINS cache rebuilt.\n**LOOBINS** search results for: `plutil`\n\n| **Name** | **Description** | **Updated** | **Details** |\n| :- | :- | -: | :- |\n| `plutil` | `Read and change property list files.` | `2023-05-01` | [Link](https://loobins.io/binaries/plutil) |\n\n",
+ "unreached": {
+  "0.full_description": "used to find the matches, not shown",
+  "0.paths.0": "used to find the matches, not shown"
+ }
+}

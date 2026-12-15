@@ -1,0 +1,47 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The module keeps the catalog it downloads in CACHE.",
+ "query": "anydesk",
+ "settings": {
+  "CACHE": "{tmp}/lolrmm.json"
+ },
+ "answer": [
+  {
+   "Name": "AnyDesk",
+   "Description": "Remote desktop tool, often abused for access.",
+   "LastModified": "2026-11-01",
+   "Artifacts": {
+    "Network": [
+     {
+      "Domains": [
+       "relay.anydesk.com"
+      ]
+     }
+    ],
+    "Disk": [
+     {
+      "File": [
+       "C:\\ProgramData\\AnyDesk\\ad.trace"
+      ]
+     }
+    ],
+    "Registry": [
+     {
+      "Path": "HKLM\\SOFTWARE\\Clients\\Media\\AnyDesk"
+     }
+    ]
+   },
+   "Details": {
+    "InstallationPaths": [
+     "C:\\Program Files (x86)\\AnyDesk\\AnyDesk.exe"
+    ]
+   }
+  }
+ ],
+ "reply": "LOLRMM cache rebuilt.\n**LOLRMM** search results for: `anydesk`\n\n| **Name** | **Description** | **Updated** | **Details** |\n| :- | :- | -: | :- |\n| `AnyDesk` | `Remote desktop tool, often abused for access.` | `2026-11-01` | [Link](https://lolrmm.io/tools/anydesk) |\n\n",
+ "unreached": {
+  "0.Artifacts.Disk.0.File.0": "used to find the matches, not shown",
+  "0.Artifacts.Network.0.Domains.0": "used to find the matches, not shown",
+  "0.Artifacts.Registry.0.Path": "used to find the matches, not shown",
+  "0.Details.InstallationPaths.0": "used to find the matches, not shown"
+ }
+}

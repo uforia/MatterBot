@@ -33,6 +33,17 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _code(value):
+    """A value from the API in a code span; nothing for an empty one, as `` is no code span."""
+    text = _cell(value).strip()
+    return f"`{text}`" if text else ''
+
+
 def process(command, channel, username, params, files, conn):
     messages = []
     try:
@@ -96,7 +107,9 @@ def process(command, channel, username, params, files, conn):
                         name = lolrmm['Name'].replace('\n','. ').replace('|','-').replace('\\','')
                         description = lolrmm['Description'].replace('\n','. ').replace('|','-').replace('\\','')
                         timestamp = lolrmm['LastModified']
-                        url = "https://lolrmm.io/tools/%s" % (name.lower().replace(' ','_').replace('(','_').replace(')','_'),)
+                        slug = name.lower().replace(' ','_').replace('(','_').replace(')','_')
+                        # A link only to a page name; else the row has none.
+                        url = "https://lolrmm.io/tools/%s" % (slug,) if re.fullmatch(r'[\w.+-]+', slug) else ''
                         results.append(collections.OrderedDict({
                             'Name': name,
                             'Description': description,
@@ -108,7 +121,8 @@ def process(command, channel, username, params, files, conn):
                     message += '\n| **Name** | **Description** | **Updated** | **Details** |'
                     message += '\n| :- | :- | -: | :- |'
                     for result in results:
-                        message += f"\n| {result['Name']} | {result['Description']} | {result['Updated']} | [Link]({result['Details']}) |"
+                        link = f"[Link]({result['Details']})" if result['Details'] else '-'
+                        message += f"\n| {_code(result['Name'])} | {_code(result['Description'])} | {_code(result['Updated'])} | {link} |"
                     message += '\n\n'
                     messages.append({'text': message})
     except Exception:

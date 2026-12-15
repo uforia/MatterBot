@@ -1,0 +1,22 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The subdomains are in a code block.",
+ "query": "example.com",
+ "params": [
+  "subdomains",
+  "example.com"
+ ],
+ "answer": {
+  "hosts": [
+   "www.example.com",
+   {
+    "host": "mail.example.com",
+    "ip": "93.184.215.20",
+    "ports": [
+     25,
+     587
+    ]
+   }
+  ]
+ },
+ "reply": "FullHunt subdomains for `example.com` — 2 of 2:\n```\nwww.example.com\nmail.example.com [93.184.215.20 | ports=25,587]\n```"
+}

@@ -23,7 +23,9 @@ whether they are installed (`attackmatrix` draws its graph only with `graphviz`)
 `fakes` names stand-ins for what a module asks other than a web API (see FAKES):
 `tool`, a command-line tool whose output is the answer; `certificate`, a TLS
 server whose certificate names are the answer; `tldextract`, the package; `pypandoc`
-and `weasyprint`, empty, for `ewa`, whose PDF path alone uses them.
+and `weasyprint`, empty, for `ewa`, whose PDF path alone uses them; `pandas`, the
+three calls `grayhat` makes; `azuresearch`, an Azure AI Search client that answers
+`wikijs` with the answer, the pages its index found.
 `module` sets module globals before each answer, as `settings` sets settings, for a
 module that keeps an API's answer between commands (`cyberthreat`'s actor list).
 `status` is the HTTP status of every response (200 when not given), for the reply a
@@ -142,13 +144,49 @@ def _tldextract(wire):
     return _module('tldextract', types.SimpleNamespace(extract=extract))
 
 
+class _Frame:
+    """pandas' DataFrame for `grayhat`: the three calls it makes, and a CSV that is not pandas' own."""
+    def __init__(self, rows):
+        self.rows = list(rows)
+
+    def sort_values(self, by):
+        return _Frame(sorted(self.rows, key=lambda row: str(row.get(by))))
+
+    def to_csv(self, output, index=False):
+        output.write('\n'.join(','.join(str(v) for v in row.values()) for row in self.rows))
+
+
+def _pandas(wire):
+    return _module('pandas', types.SimpleNamespace(DataFrame=_Frame))
+
+
+@contextlib.contextmanager
+def _azuresearch(wire):
+    """Azure AI Search for `wikijs`: a search answers with the answer, the pages the index found."""
+    class SearchClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def search(self, search_text=None, **kwargs):
+            return json.loads(json.dumps(wire.payload))
+    parts = {'azure': types.SimpleNamespace(), 'azure.core': types.SimpleNamespace(),
+             'azure.core.credentials': types.SimpleNamespace(AzureKeyCredential=lambda key: key),
+             'azure.search': types.SimpleNamespace(),
+             'azure.search.documents': types.SimpleNamespace(SearchClient=SearchClient)}
+    with contextlib.ExitStack() as stack:
+        for name, module in parts.items():
+            stack.enter_context(_module(name, module))
+        yield
+
+
 def _unused(name):
     """A package only another path of the module uses: there, empty, so that the module loads."""
     return lambda wire: _module(name, types.SimpleNamespace())
 
 
 FAKES = {'tool': _tool, 'certificate': _certificate, 'tldextract': _tldextract,
-         'pypandoc': _unused('pypandoc'), 'weasyprint': _unused('weasyprint')}
+         'pypandoc': _unused('pypandoc'), 'weasyprint': _unused('weasyprint'),
+         'pandas': _pandas, 'azuresearch': _azuresearch}
 
 
 def fixtures():
