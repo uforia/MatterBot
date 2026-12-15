@@ -2,7 +2,6 @@
 import os
 import requests
 import logging
-from time import sleep
 
 """
 Util section
@@ -36,8 +35,9 @@ def wget(url: str) -> dict:
         logging.debug(f"GET: {url}")
         response = requests.get(url, headers=headers, timeout=(10, 30))
         if response.status_code >= 500:
-            logging.info("Error. Sleeping for 5 seconds.")
-            sleep(5)
+            # Asked once more, at once: a wait here held up the reply in the channel,
+            # and twice per command (the actor list, then the lookup).
+            logging.info("Error %s. Asking once more.", response.status_code)
             response = requests.get(url, headers=headers, timeout=(10, 30))
 
     except requests.exceptions.Timeout:

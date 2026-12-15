@@ -18,7 +18,7 @@
    ]
   }
  },
- "reply": "cyberthreat.nl *Hosting Intelligence* API search for `sandworm`:\n**Sandworm**\n`A threat actor known for attacks on energy infrastructure.`",
+ "reply": "**cyberthreat.nl**\n\ncyberthreat.nl *Hosting Intelligence* for this actor:\n\n| Field | Value |\n| :- | :- |\n| **Actor** | `sandworm` |\n| **Description** | `A threat actor known for attacks on energy infrastructure.` |\n**cyberthreat.nl**\n\ncyberthreat.nl *Hosting Intelligence* for this actor:\nActor\n`sandworm`\nDescription\n`A threat actor known for attacks on energy infrastructure.`",
  "unreached": {
   "actors.results.0.name": "the actor is found by its name, so another name is not the actor asked for; the name shown is the query"
  }

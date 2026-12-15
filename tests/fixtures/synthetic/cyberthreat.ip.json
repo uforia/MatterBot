@@ -17,8 +17,5 @@
    }
   ]
  },
- "reply": "cyberthreat.nl *Hosting Intelligence* API search for `198.51.100.7`:\nIPv4 address `198.51.100.7` is used by the actor **`Bulletproofhost`**.\nLast seen: 2026-11-30",
- "unreached": {
-  "addresses/.0.last_seen": "parsed as a date: one that does not parse ends the lookup with the error reply"
- }
+ "reply": "**cyberthreat.nl**\n\ncyberthreat.nl *Hosting Intelligence* for `198.51.100.7`:\n\n| Field | Value |\n| :- | :- |\n| **Actor** | `bulletproofhost` |\n| **Credibility** | `1 \u00b7 Confirmed` |\n| **Last Seen** | `2026-11-30` |\n**cyberthreat.nl**\n\ncyberthreat.nl *Hosting Intelligence* for `198.51.100.7`:\nActor\n`bulletproofhost`\nCredibility\n`1 \u00b7 Confirmed`\nLast Seen\n`2026-11-30`"
 }

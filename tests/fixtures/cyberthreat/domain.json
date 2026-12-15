@@ -1,0 +1,18 @@
+{
+  "note": "Recorded from the cyberthreat.nl API on 2026-12-15 for a domain it lists. No indicators are published in this repository: the domain and host name in the answer are <REDACTED>, and the query is a value reserved for documentation.",
+  "query": "www.example.com",
+  "answer": {
+    "next": null,
+    "previous": null,
+    "results": [
+      {
+        "domain": "<REDACTED>",
+        "fqdn": "<REDACTED>",
+        "actor": "abushost",
+        "credibility": 3,
+        "type": "Fastflux",
+        "last_seen": "2026-12-15T07:49:35.950123Z"
+      }
+    ]
+  }
+}

@@ -35,6 +35,7 @@ import argparse
 import contextlib
 import copy
 import importlib
+import importlib.util
 import io
 import json
 import logging
@@ -78,6 +79,49 @@ FREE_TEXT = 'hello there'
 KEY_NAME = re.compile(r'^(key|apikey|api_key|token|secret|password|apitoken)$', re.I)
 CODE_SPAN = re.compile(r'(`+)(.+?)\1')
 REQUESTS_MODULES = ('requests', 'requests.exceptions', 'requests.utils', 'requests.auth', 'requests.adapters')
+# Packages a module imports that load `requests` themselves when they are imported, which the
+# fake cannot stand in for (tldextract needs requests.adapters.BaseAdapter). See _preloaded().
+# Nothing they do reaches the network: sockets are blocked. CI installs them; where one is not
+# installed, the recorded answers of a module that needs it are skipped, saying so.
+PRELOADED = ('tldextract',)
+
+
+def missing_preloaded(error_text):
+    """The PRELOADED package that is not installed here and that `error_text` says is missing, or None."""
+    for name in PRELOADED:
+        if importlib.util.find_spec(name) is None and f"No module named '{name}'" in str(error_text):
+            return name
+    return None
+_preloaded_modules = None
+
+
+def _preloaded():
+    """The PRELOADED packages and the modules they load, imported once with the real `requests`.
+
+    They are imported aside: a stand-in `requests` another test put in sys.modules is set
+    aside meanwhile, and sys.modules is put back as it was afterwards, so that the real
+    `requests` does not stay behind for tests that bring their own. _isolated() adds these
+    modules, `requests` itself excepted, for as long as a module runs.
+    """
+    global _preloaded_modules
+    if _preloaded_modules is None:
+        before = dict(sys.modules)
+        for name in [k for k in sys.modules if k == 'requests' or k.startswith('requests.')]:
+            del sys.modules[name]
+        try:
+            for name in PRELOADED:
+                try:
+                    importlib.import_module(name)
+                except ImportError:
+                    pass
+            _preloaded_modules = {k: v for k, v in sys.modules.items()
+                                  if (k not in before or v is not before[k])
+                                  and k != 'requests' and not k.startswith('requests.')}
+        finally:
+            for k in [k for k in sys.modules if k not in before]:
+                del sys.modules[k]
+            sys.modules.update(before)
+    return _preloaded_modules
 
 
 class _RequestException(Exception):
@@ -200,6 +244,9 @@ def _blocked(*args, **kwargs):
 def _isolated(repo):
     """Fake `requests`, block sockets, and import `commands` from `repo`; undo it all after."""
     wire = _Wire()
+    preloaded = _preloaded()
+    saved_preloaded = {name: sys.modules.get(name) for name in preloaded}
+    sys.modules.update(preloaded)
     saved_modules = {name: sys.modules.get(name) for name in REQUESTS_MODULES}
     saved_commands = {k: v for k, v in sys.modules.items() if k == 'commands' or k.startswith('commands.')}
     saved_socket = (socket.socket.connect, socket.socket.connect_ex, socket.create_connection, socket.getaddrinfo)
@@ -227,6 +274,11 @@ def _isolated(repo):
         for k in [k for k in sys.modules if k == 'commands' or k.startswith('commands.')]:
             del sys.modules[k]
         sys.modules.update(saved_commands)
+        for name, mod in saved_preloaded.items():
+            if mod is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = mod
         importlib.invalidate_caches()
 
 
@@ -404,6 +456,9 @@ class RecordedAnswerTests(unittest.TestCase):
         for path in fixtures:
             with self.subTest(module=path.stem):
                 findings, info = check(REPO_ROOT, path.stem, json.loads(path.read_text()))
+                missing = len(findings) == 1 and findings[0][0] == 'R0' and missing_preloaded(findings[0][1])
+                if missing:
+                    self.skipTest(f'{path.stem} needs {missing}, which is not installed here')
                 self.assertEqual([], findings, info.get('R1 coverage'))
 
 
