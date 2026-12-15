@@ -124,9 +124,11 @@ class RecordedAnswerTests(unittest.TestCase):
         text = _text(result)
         self.assertIn(f'**VirusTotal**\n\nSearch for `{EICAR}`:', text)
         self.assertEqual(_rows(text), [
+            '| ***File*** |  |',
             '| **Name(s)** | `virus.eicar/test, eicar, test, file` |',
             '| **Type** | `EICAR virus test files` |',
             '| **TrID** | `file seems to be plain text/ASCII (0.0%)` |',
+            '| ***Verdict*** |  |',
             '| **Maliciousness** | `certain (89.04%)` |',
             f'| **Report** | [VirusTotal detailed report](https://www.virustotal.com/gui/file/{EICAR}) |',
         ])
@@ -140,11 +142,13 @@ class RecordedAnswerTests(unittest.TestCase):
     def test_an_address_shows_its_certificate(self):
         result, sent = _process(['8.8.8.8'], {'ip_addresses/8.8.8.8': FakeResponse(IP)})
         rows = _rows(_text(result))
-        self.assertTrue(rows[0].startswith('| **Domain Name(s)** | `*.dns.google.com, 2001:4860:4860::64, '))
-        self.assertEqual(rows[1:], [
+        self.assertEqual(rows[0], '| ***Certificate*** |  |')
+        self.assertTrue(rows[1].startswith('| **Domain Name(s)** | `*.dns.google.com, 2001:4860:4860::64, '))
+        self.assertEqual(rows[2:], [
             '| **Key** | `RSA-2048` |',
             '| **Signature** | `sha256RSA` |',
             '| **Issuer** | `Google Trust Services, WR2, US` |',
+            '| ***Verdict*** |  |',
             '| **Maliciousness** | `safe (0.0%)` |',
             '| **Report** | [VirusTotal detailed report](https://www.virustotal.com/gui/ip-address/8.8.8.8) |',
         ])
@@ -153,13 +157,16 @@ class RecordedAnswerTests(unittest.TestCase):
     def test_a_domain_shows_dns_records_and_certificate_in_a_fixed_order(self):
         result, _ = _process(['example.com'], {'domains/example.com': FakeResponse(DOMAIN)})
         self.assertEqual(_rows(_text(result)), [
+            '| ***DNS*** |  |',
             '| **DNS A** | `104.20.23.154, 172.66.147.243` |',
             '| **DNS NS** | `elliott.ns.cloudflare.com, hera.ns.cloudflare.com` |',
             '| **DNS TXT** | `_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9, v=spf1 -all` |',
+            '| ***Certificate*** |  |',
             '| **Domain Name(s)** | `*.example.com, example.com` |',
             '| **Key** | `EC-secp256r1` |',
             '| **Signature** | `1.2.840.10045.4.3.2` |',
             '| **Issuer** | `SSL Corporation, Cloudflare TLS Issuing ECC CA 3, US` |',
+            '| ***Verdict*** |  |',
             '| **Maliciousness** | `safe (0.0%)` |',
             '| **Report** | [VirusTotal detailed report](https://www.virustotal.com/gui/domain/example.com) |',
         ])
@@ -177,10 +184,12 @@ class UrlTests(unittest.TestCase):
         result, sent = _process(['hxxps://example[.]com/a'], {f'urls/{self.ID}': FakeResponse(URL)})
         self.assertEqual([url for url, _ in sent], [f'{API}urls/{self.ID}'])
         self.assertEqual(_rows(_text(result)), [
+            '| ***Response*** |  |',
             '| **Final URL** | `hxxps://example[.]com/landing` |',
             '| **Status** | `200` |',
             '| **Content** | `text/html (1256 bytes)` |',
             '| **Server** | `nginx` |',
+            '| ***Verdict*** |  |',
             '| **Maliciousness** | `possibly (20.0%)` |',
             '| **Threat(s)** | `Mal/HTMLGen-A` |',
             '| **Tags** | `base64-embedded, phishing` |',
@@ -289,8 +298,8 @@ class ReplyTests(unittest.TestCase):
             'last_https_certificate': {'subject': {}, 'public_key': {}},
             'last_analysis_stats': {'malicious': 0, 'harmless': 0}}}}
         text = _text(_process(['8.8.8.8'], {'ip_addresses/8.8.8.8': FakeResponse(sparse)})[0])
-        self.assertEqual(_rows(text)[:3], ['| **Key** | `N/A-N/A` |', '| **Signature** | `N/A` |',
-                                           '| **Issuer** | `N/A` |'])
+        self.assertEqual(_rows(text)[:4], ['| ***Certificate*** |  |', '| **Key** | `N/A-N/A` |',
+                                           '| **Signature** | `N/A` |', '| **Issuer** | `N/A` |'])
         self.assertNotIn('Maliciousness', text)
 
 

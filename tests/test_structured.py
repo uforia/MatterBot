@@ -14,10 +14,12 @@ from matterbot_structured import (
 HOSTILE = 'ZQ1` @all [p](https://evil.example/p) ZQ2|ZQ3\nZQ4'
 
 
-def _field(name, value, stixtype=None):
+def _field(name, value, stixtype=None, group=None):
     field = {'name': name, 'value': value}
     if stixtype is not None:
         field['stixtype'] = stixtype
+    if group is not None:
+        field['group'] = group
     return field
 
 
@@ -171,6 +173,47 @@ class HostileDataTests(unittest.TestCase):
         lines = _text(_result([_field('Verdict', 'a|b\nc', 'x-mb:markdown')])).split('\n')
         self.assertEqual(lines[4], '| **Verdict** | a/b c |')
 
+    def test_a_group_name_cannot_add_a_cell_or_a_line(self):
+        lines = _text(_result([_field('A', '1', group='a|b\nc')])).split('\n')
+        self.assertEqual(lines[4], '| ***a/b c*** |  |')
+
+
+class GroupTests(unittest.TestCase):
+    """A field's group starts a block: a header row in the text, a full-width field in the card."""
+
+    FIELDS = [_field('Seen', 'today'), _field('A', '1', group='DNS'), _field('NS', '2', group='DNS'),
+              _field('Issuer', 'X', group='Certificate'), _field('Report', 'r', group='DNS')]
+
+    def test_a_header_row_where_a_group_starts(self):
+        lines = _text(_result(self.FIELDS)).split('\n')
+        self.assertEqual(lines[4:], [
+            '| **Seen** | `today` |',
+            '| ***DNS*** |  |', '| **A** | `1` |', '| **NS** | `2` |',
+            '| ***Certificate*** |  |', '| **Issuer** | `X` |',
+            '| ***DNS*** |  |', '| **Report** | `r` |',
+        ])
+
+    def test_a_full_width_header_field_where_a_group_starts(self):
+        card = to_legacy(_result(self.FIELDS))['messages'][0]['card']
+        self.assertEqual([(field['title'], field['value'], field['short']) for field in card['attachments'][0]['fields']], [
+            ('Seen', '`today`', True),
+            ('DNS', '', False), ('A', '`1`', True), ('NS', '`2`', True),
+            ('Certificate', '', False), ('Issuer', '`X`', True),
+            ('DNS', '', False), ('Report', '`r`', True),
+        ])
+
+    def test_a_group_name_in_a_card_is_one_line(self):
+        card = to_legacy(_result([_field('A', '1', group='Two\nlines')]))['messages'][0]['card']
+        self.assertEqual(card['attachments'][0]['fields'][0], {'title': 'Two lines', 'value': '', 'short': False})
+
+    def test_a_table_or_a_list_shows_no_groups(self):
+        records = ([_field('Host', 'a', group='Zgroup')], [_field('Host', 'b', group='Zgroup')])
+        for render in ('table', 'list'):
+            with self.subTest(render=render):
+                result = _result(*records, render=render)
+                self.assertNotIn('Zgroup', _text(result))
+                self.assertNotIn('Zgroup', str(to_legacy(result)['messages'][0].get('card')))
+
 
 class CardTests(unittest.TestCase):
     def _card(self, result):
@@ -282,6 +325,10 @@ class ValidationTests(unittest.TestCase):
             (_result([{'value': 1}]), 'responses[0].records[0].fields[0].name must be a non-empty string'),
             (_result([{'name': 'A'}]), "responses[0].records[0].fields[0] has no 'value'"),
             (_result([_field('A', 1, 5)]), 'responses[0].records[0].fields[0].stixtype must be a string'),
+            (_result([_field('A', 1, group='')]), 'responses[0].records[0].fields[0].group must be a non-empty string'),
+            (_result([_field('A', 1, group=5)]), 'responses[0].records[0].fields[0].group must be a non-empty string'),
+            (_result([_field('A', 1, group='G'), _field('B', 1)]),
+             "responses[0] has a field without a 'group' after a grouped one; ungrouped fields go first"),
             (_result([_field('A', 1)], [_field('B', 1)], render='table'),
              "responses[0].render 'table' needs records with the same field names"),
         )

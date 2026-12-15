@@ -11,7 +11,7 @@ A command module may return, instead of ``{'messages': [{'text': ...}]}``:
                 'records': [
                     {'fields': [
                         {'name': 'Matched', 'value': 'example.com', 'stixtype': 'domain-name'},
-                        {'name': 'Reason', 'value': 'phishing'},
+                        {'name': 'Reason', 'value': 'phishing', 'group': 'Verdict'},  # 'group': optional
                     ]},
                 ],
                 'render': 'kv',          # optional: 'table', 'list' or 'kv'
@@ -27,8 +27,8 @@ Who wrote a string decides how it is rendered:
   str() is rendered inside a code span and cannot leave it: no mention, no link, no extra table cell, no
   extra line. ``stixtype`` adds defanging for ipv4-addr, ipv6-addr, domain-name
   and url; any other type, or none, changes nothing.
-- ``source``, ``paragraph``, ``preamble``, ``raw_markdown``, a field's ``name``,
-  and the value of a field typed ``x-mb:markdown`` are MARKDOWN the module
+- ``source``, ``paragraph``, ``preamble``, ``raw_markdown``, a field's ``name``
+  and ``group``, and the value of a field typed ``x-mb:markdown`` are MARKDOWN the module
   wrote. They are rendered as they are. Text from an API must not go there
   unless the module has validated it; tests/test_command_output_safety.py (R1)
   checks that per module.
@@ -112,7 +112,21 @@ def _validate_response(response, prefix):
         errors.extend(_validate_record(record, f'{prefix}.records[{index}]'))
     if render == 'table' and not errors and not _same_shape(records):
         errors.append(f"{prefix}.render 'table' needs records with the same field names")
+    if not errors and _ungrouped_after_group(records):
+        errors.append(f"{prefix} has a field without a 'group' after a grouped one; ungrouped fields go first")
     return errors
+
+
+def _ungrouped_after_group(records):
+    """Whether a field without a group follows one with a group: it would land under that group's header."""
+    grouped = False
+    for record in records:
+        for field in record['fields']:
+            if field.get('group'):
+                grouped = True
+            elif grouped:
+                return True
+    return False
 
 
 def _validate_record(record, prefix):
@@ -130,6 +144,8 @@ def _validate_record(record, prefix):
             errors.append(f"{where} has no 'value'")
         if 'stixtype' in field and not isinstance(field['stixtype'], str):
             errors.append(f'{where}.stixtype must be a string')
+        if 'group' in field and (not isinstance(field['group'], str) or not field['group'].strip()):
+            errors.append(f'{where}.group must be a non-empty string')
     return errors
 
 
@@ -170,7 +186,8 @@ def render_card(result):
     The same data as the text, for a channel that shows cards: the post's
     message is the source and the first section's preamble (attachments are
     not searchable, the message is), and every section is one attachment. A
-    field/value section becomes the attachment's fields; several records
+    field/value section becomes the attachment's fields, with a full-width
+    field named after each group where one starts; several records
     become one line each in the attachment's text. A card never holds a table. A field value is formatted by
     format_field() exactly as in the text: Mattermost renders Markdown and
     mentions in an attachment, so data keeps its code span there too.
@@ -184,10 +201,7 @@ def render_card(result):
         attachment = {'fallback': source}
         records = response.get('records')
         if records and _render_kind(records, response.get('render')) == 'kv':
-            attachment['fields'] = [
-                {'title': _one_line(field['name']), 'value': format_field(field),
-                 'short': len(str(field['value'])) <= SHORT_VALUE}
-                for record in records for field in record['fields']]
+            attachment['fields'] = _card_fields(records)
         elif records:
             text.append(_render_card_lines(records))
         if response.get('raw_markdown'):
@@ -204,6 +218,24 @@ def render_card(result):
     if not attachments:
         return None
     return {'text': '\n\n'.join(head), 'attachments': attachments}
+
+
+def _card_fields(records):
+    """A field/value section as card fields: two side by side when both are short, a header where a group starts.
+
+    Mattermost shows a field's title as plain text and puts a field that is not
+    short on a row of its own, so a group's header is a full-width field with
+    the group as its title and no value.
+    """
+    fields, group = [], None
+    for record in records:
+        for field in record['fields']:
+            if field.get('group') and field['group'] != group:
+                group = field['group']
+                fields.append({'title': _one_line(group), 'value': '', 'short': False})
+            fields.append({'title': _one_line(field['name']), 'value': format_field(field),
+                           'short': len(str(field['value'])) <= SHORT_VALUE})
+    return fields
 
 
 def _render_card_lines(records):
@@ -242,9 +274,12 @@ def _render_table(records):
 
 
 def _render_kv(records):
-    lines = [_row(('Field', 'Value')), _row((':-', ':-'))]
+    lines, group = [_row(('Field', 'Value')), _row((':-', ':-'))], None
     for record in records:
         for field in record['fields']:
+            if field.get('group') and field['group'] != group:
+                group = field['group']
+                lines.append(_row((f'***{_cell_markdown(group)}***', '')))
             lines.append(_row((f"**{_cell_markdown(field['name'])}**", format_field(field))))
     return '\n'.join(lines)
 
