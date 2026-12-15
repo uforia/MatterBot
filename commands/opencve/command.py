@@ -38,6 +38,27 @@ def _cell(value):
     return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 
+def _is_set(value):
+    """A setting that holds a value: not empty, and not the placeholder from defaults.py."""
+    return bool(value) and '<' not in str(value)
+
+
+def _credentials(opencve):
+    """(headers, auth) for a request to OpenCVE, and the names of the settings still to set.
+
+    An organization API token goes in `Authorization: Bearer`. Without one, the user
+    name and password go in basic authentication, for an instance from before tokens.
+    """
+    if _is_set(opencve.get('token')):
+        return {'Authorization': 'Bearer %s' % opencve['token']}, None, []
+    missing = [name for name in ('username', 'password') if not _is_set(opencve.get(name))]
+    if not missing:
+        return {}, (opencve['username'], opencve['password']), []
+    if len(missing) == 2:
+        missing = ['token']
+    return {}, None, missing
+
+
 @cmdutils.ai_accepts(cmdutils.CVE)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -47,15 +68,18 @@ def process(command, channel, username, params, files, conn):
     messages = []
     headers = {
         'Content-Type': settings.CONTENTTYPE,
-        'User-Agent': 'MatterBot integration for ENISA EUVD v1.0',
+        'User-Agent': 'MatterBot integration for OpenCVE v1.0',
     }
     querytypes = ('cve', 'search')
     # The placeholders from defaults.py are not an instance or an account: the
     # request went to the host `<your-OpenCVE-instance>`.
-    unset = [name for name in ('url', 'username', 'password')
-             if not settings.APIURL['opencve'].get(name) or '<' in str(settings.APIURL['opencve'][name])]
+    authheaders, auth, unset = _credentials(settings.APIURL['opencve'])
+    if not _is_set(settings.APIURL['opencve'].get('url')):
+        unset.insert(0, 'url')
     if unset:
         return {'messages': [{'text': 'OpenCVE is not configured. Set `%s` in `settings.py`.' % '`, `'.join(unset)}]}
+    # The credentials go to OpenCVE only, never to FIRST's EPSS API.
+    opencveheaders = {**headers, **authheaders}
     try:
         if len(params) == 0:
             messages.append({'text': 'OpenCVE: you need to specify one of `%s`!' % ('`, `'.join(querytypes),)})
@@ -86,13 +110,12 @@ def process(command, channel, username, params, files, conn):
                             messages.append({'text': 'OpenCVE: you need to specify something to look up!'})
                         else:
                             session = requests.Session()
-                            session.auth = (settings.APIURL['opencve']['username'],settings.APIURL['opencve']['password'])
                             url = settings.APIURL['opencve']['url']+'/cve?search=%s' % (keywords[0],)
                             json_response = None
                             while True:
                                 if len(severities):
                                     url += '&cvss=%s' % ','.join(severities)
-                                with session.get(url, headers=headers, timeout=(10, 30)) as response:
+                                with session.get(url, headers=opencveheaders, auth=auth, timeout=(10, 30)) as response:
                                     if response.status_code == 200:
                                         json_response = response.json()
                                         for cve in json_response['results']:
@@ -102,8 +125,9 @@ def process(command, channel, username, params, files, conn):
                                             desc = regex.sub('',cve['description'])
                                             vector = None
                                             epss = "-"
+                                            percentile = "-"
                                             cveurl = settings.APIURL['opencve']['url']+'/cve/%s' % (id,)
-                                            with session.get(cveurl, headers=headers, timeout=(10, 30)) as response:
+                                            with session.get(cveurl, headers=opencveheaders, auth=auth, timeout=(10, 30)) as response:
                                                 cvedetails = response.json()
                                                 cvss = 0.0
                                                 vector = 'N/A'
@@ -146,8 +170,7 @@ def process(command, channel, username, params, files, conn):
                         cve = cve.upper()
                         url = settings.APIURL['opencve']['url']+'/cve/%s' % (cve,)
                         session = requests.Session()
-                        session.auth = (settings.APIURL['opencve']['username'],settings.APIURL['opencve']['password'])
-                        with session.get(url, headers=headers, timeout=(10, 30)) as response:
+                        with session.get(url, headers=opencveheaders, auth=auth, timeout=(10, 30)) as response:
                             if response.status_code == 200:
                                 cvedetails = response.json()
                                 cvss = 0.0
