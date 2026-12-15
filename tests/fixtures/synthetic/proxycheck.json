@@ -1,0 +1,36 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "8.8.8.8": {
+   "last_updated": "2026-12-01T00:00:00Z",
+   "network": {
+    "type": "Business",
+    "hostname": "dns.google",
+    "range": "8.8.8.0/24",
+    "asn": "AS15169",
+    "organisation": "Google LLC",
+    "provider": "Google LLC"
+   },
+   "location": {
+    "city_name": "Mountain View",
+    "region_name": "California",
+    "postal_code": "94043",
+    "country_code": "US",
+    "latitude": "37.4",
+    "longitude": "-122.1",
+    "timezone": "America/Los_Angeles"
+   },
+   "detections": {
+    "proxy": false,
+    "vpn": false,
+    "hosting": true,
+    "risk": 0
+   }
+  }
+ },
+ "reply": "**ProxyCheck for:** `8.8.8.8`\n**Last updated:** `December 01, 2026 at 00:00:00 UTC`\n\n| Network Information | `8.8.8.8` |\n| :- | -: |\n| **Host Type** | `Business` |\n| **Hostname** | `dns.google` |\n| **CIDR** | `8.8.8.0/24` |\n| **ASN** | `AS15169` |\n| **Organisation** | `Google LLC` |\n| **ISP** | `Google LLC` |\n\n\n| Location Information | `8.8.8.8` |\n| :- | -: |\n| **City** | `Mountain View` |\n| **Region** | `California` |\n| **ZIP code** | `94043` |\n| **Country** | :flag-us: |\n| **GPS** | [OpenStreetMap](https://www.openstreetmap.org/?mlat=37.4&mlon=-122.1&zoom=12) |\n| **Timezone** | `America/Los_Angeles` |\n\n\n| Detection Information | `8.8.8.8` |\n| :- | -: |\n| **Proxy** | :heavy_minus_sign: |\n| **VPN** | :heavy_minus_sign: |\n| **Hosting** | :exclamation: |\n| **Risk Score** | :white_check_mark: |\n\n\n",
+ "unreached": {
+  "8.8.8.8.last_updated": "read as a date: other text fails the lookup"
+ }
+}

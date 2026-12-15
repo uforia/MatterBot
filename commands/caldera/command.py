@@ -111,7 +111,7 @@ def _format_adversary_detail(record):
     if isinstance(atomic, list):
         rows.append(('Ability count', len(atomic)))
 
-    lines = [f"Caldera adversary `{record.get('name') or record.get('adversary_id') or '?'}`:"]
+    lines = [f"Caldera adversary `{_cell(record.get('name') or record.get('adversary_id') or '?')}`:"]
     lines.append('| Field | Value |')
     lines.append('| :- | :- |')
     for k, v in rows:
@@ -145,7 +145,7 @@ def _format_ability_detail(record):
     if isinstance(platforms, list) and platforms:
         rows.append(('Platforms', ', '.join(platforms[:8])))
 
-    lines = [f"Caldera ability `{record.get('name') or record.get('ability_id') or '?'}`:"]
+    lines = [f"Caldera ability `{_cell(record.get('name') or record.get('ability_id') or '?')}`:"]
     lines.append('| Field | Value |')
     lines.append('| :- | :- |')
     for k, v in rows:
@@ -172,7 +172,7 @@ def _format_operation_detail(record):
     if isinstance(chain, list):
         rows.append(('Chain length', len(chain)))
 
-    lines = [f"Caldera operation `{record.get('name') or record.get('id') or '?'}`:"]
+    lines = [f"Caldera operation `{_cell(record.get('name') or record.get('id') or '?')}`:"]
     lines.append('| Field | Value |')
     lines.append('| :- | :- |')
     for k, v in rows:

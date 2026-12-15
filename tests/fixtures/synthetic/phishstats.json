@@ -1,0 +1,14 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": [
+  {
+   "date": "2026-12-01T00:00:00.000Z",
+   "url": "https://login.example.com/verify",
+   "score": "7.5",
+   "countrycode": "US",
+   "title": "Sign in to your account"
+  }
+ ],
+ "reply": "**PhishStats reports for `example.com` (1 most recent):**\n- `2026-12-01T00:00:00.000Z` | `hxxps://login.example.com/verify` | score=`7.5` | cc=`US` | title=`Sign in to your account`"
+}

@@ -1,0 +1,50 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "answer": {
+  "response": [
+   {
+    "Event": {
+     "id": "42",
+     "info": "Phishing campaign",
+     "timestamp": "1764547200",
+     "Attribute": [
+      {
+       "value": "192.0.2.10",
+       "comment": "C2 server",
+       "category": "Network activity",
+       "type": "ip-dst|port"
+      }
+     ],
+     "Object": [],
+     "Tag": [
+      {
+       "name": "tlp:green"
+      },
+      {
+       "name": "phishing"
+      },
+      {
+       "name": "osint"
+      },
+      {
+       "name": "c2"
+      },
+      {
+       "name": "malware"
+      },
+      {
+       "name": "botnet"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "reply": "**MISP search for `192.0.2.10`: `1` results**\n\n| **Date** | **Name** | **TTP(s)** | **IoC type** | **Comment** | **Event Tag(s)** |\n| -: | :- | :- | :- | :- | :- |\n| 2025-12-01T00:00:00Z | [`Phishing campaign`](<your-MISP-instance>/events/view/42) | `Network activity` | `ip-dst` and `port` | `C2 server` | `botnet`, `c2`, `malware`, `osint`, `phishing`, `tlp:green` |\n\n\n",
+ "unreached": {
+  "response.0.Event.Attribute.0.value": "compared with the query, not shown",
+  "response.0.Event.id": "a link to the event only for a numeric ID: anything else leaves the name without one",
+  "response.0.Event.timestamp": "read as a number: other text fails the lookup"
+ }
+}

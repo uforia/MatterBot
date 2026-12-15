@@ -1,0 +1,28 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "ability",
+ "params": [
+  "ability",
+  "c0da588f"
+ ],
+ "settings": {
+  "APIURL": {
+   "caldera": {
+    "url": "https://caldera.probe.example/api/v2/",
+    "key": "probe-key"
+   }
+  }
+ },
+ "answer": {
+  "ability_id": "c0da588f",
+  "name": "Identify active user",
+  "tactic": "discovery",
+  "technique_id": "T1033",
+  "description": "Find the user running the agent",
+  "platforms": [
+   "windows",
+   "linux"
+  ]
+ },
+ "reply": "Caldera ability `Identify active user`:\n| Field | Value |\n| :- | :- |\n| **Ability** | `Identify active user` |\n| **ID** | `c0da588f` |\n| **Tactic** | `discovery` |\n| **MITRE technique** | `T1033` |\n| **Description** | `Find the user running the agent` |\n| **Platforms** | `windows, linux` |"
+}

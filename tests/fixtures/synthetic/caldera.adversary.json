@@ -1,0 +1,29 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "adversary",
+ "params": [
+  "adversary",
+  "ad-hoc"
+ ],
+ "settings": {
+  "APIURL": {
+   "caldera": {
+    "url": "https://caldera.probe.example/api/v2/",
+    "key": "probe-key"
+   }
+  }
+ },
+ "answer": {
+  "adversary_id": "ad-hoc",
+  "name": "Hunter",
+  "description": "Discover host details and exfiltrate",
+  "tags": [
+   "discovery",
+   "exfil"
+  ],
+  "atomic_ordering": [
+   "c0da588f-79f0-4263-8998-7496b1a40596"
+  ]
+ },
+ "reply": "Caldera adversary `Hunter`:\n| Field | Value |\n| :- | :- |\n| **Adversary** | `Hunter` |\n| **ID** | `ad-hoc` |\n| **Description** | `Discover host details and exfiltrate` |\n| **Tags** | `discovery, exfil` |\n| **Ability count** | `1` |\n\n**Atomic ordering (first 1):**\n1. `c0da588f-79f0-4263-8998-7496b1a40596`"
+}

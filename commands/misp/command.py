@@ -3,7 +3,7 @@
 from commands import cmdutils
 import datetime
 import json
-import pytz
+import re
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -33,6 +33,11 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.CIDR, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
 @cmdutils.aitool
@@ -81,7 +86,7 @@ def process(command, channel, username, params, files, conn):
                             tags = set()
                             if count < settings.MAXHITS:
                                 name = event['info'].replace('\n', ' ')
-                                timestamp = datetime.datetime.fromtimestamp(int(event['timestamp']),pytz.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+                                timestamp = datetime.datetime.fromtimestamp(int(event['timestamp']),datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
                                 ttps = set()
                                 comments = set()
                                 ioctypes = set()
@@ -97,30 +102,33 @@ def process(command, channel, username, params, files, conn):
                                     if params in attribute['value']:
                                         comments.add(attribute['comment'])
                                         ttps.add(attribute['category'])
-                                        ioctypes.add(attribute['type'].replace('|','` and `'))
+                                        ioctypes.add('` and `'.join(_cell(part) for part in str(attribute['type']).split('|')))
                                 if len(ttps):
-                                    ttps = '`'+'`, `'.join(ttps)+'`'
+                                    ttps = '`'+'`, `'.join(_cell(ttp) for ttp in sorted(ttps, key=str))+'`'
                                 else:
                                     ttps = '-'
                                 if len(comments):
-                                    comments = '`'+'`, `'.join(comments).replace('\n', ', ').replace('http', 'hxxp')+'`'
+                                    comments = '`'+'`, `'.join(_cell(str(c).replace('\n', ', ')) for c in sorted(comments, key=str)).replace('http', 'hxxp')+'`'
                                     if len(comments)<3:
                                         comments = '-'
                                 else:
                                     comments = '-'
                                 if len(ioctypes):
-                                    ioctypes = '`'+'`, `'.join(ioctypes)+'`'
+                                    ioctypes = '`'+'`, `'.join(sorted(ioctypes))+'`'
                                 else:
                                     ioctypes = '-'
                                 if 'Tag' in event:
                                     for tag in event['Tag']:
                                         tags.add(tag['name'])
                                 if len(tags):
-                                    tags = '`'+'`, `'.join(tags)+'`'
+                                    tags = '`'+'`, `'.join(_cell(tag) for tag in sorted(tags, key=str))+'`'
                                 else:
                                     tags = '-'
-                                url = settings.APIURL + '/events/view/' + event['id']
-                                message += '| %s | [%s](%s) | %s | %s | %s | %s |\n' % (timestamp, name, url, ttps, ioctypes, comments, tags)
+                                # The event's name in a code span, in a link to the event only for a numeric ID.
+                                name = '`%s`' % (_cell(name),)
+                                if re.fullmatch(r'\d+', str(event['id'])):
+                                    name = '[%s](%s)' % (name, settings.APIURL + '/events/view/' + str(event['id']))
+                                message += '| %s | %s | %s | %s | %s | %s |\n' % (timestamp, name, ttps, ioctypes, comments, tags)
                                 count += 1
                         message += '\n\n'
                         if count >= settings.MAXHITS:
@@ -129,7 +137,7 @@ def process(command, channel, username, params, files, conn):
                         messages.append({'text': message})
                 else:
                     if 'message' in answer:
-                        messages.append({'text': f"The MISP API returned an unexpected response {answer['message']}."})
+                        messages.append({'text': f"The MISP API returned an unexpected response `{_cell(answer['message'])}`."})
         else:
             messages.append({'text': 'At least ask me something, %s!' % (username,)})
     except Exception:

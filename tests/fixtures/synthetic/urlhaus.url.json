@@ -1,0 +1,27 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "https://example.com/a",
+ "answer": {
+  "query_status": "ok",
+  "urlhaus_reference": "https://urlhaus.abuse.ch/url/1/",
+  "id": "1",
+  "threat": "malware_download",
+  "url_status": "online",
+  "host": "example.com",
+  "payloads": [
+   {
+    "filename": "a.exe"
+   }
+  ],
+  "tags": [
+   "exe",
+   "Mozi"
+  ]
+ },
+ "reply": "URLhaus search for `https://example.com/a`:\n- Threat: `malware_download` | Tags: `exe`, `Mozi` | Payload(s): `a.exe`  | Status: `online` | Reference: [URLhaus ID 1](https://urlhaus.abuse.ch/url/1/)",
+ "unreached": {
+  "host": "not shown",
+  "query_status": "a status the module checks, not text it shows",
+  "urlhaus_reference": "a link only for a plain web address: anything else leaves the ID alone, in a code span"
+ }
+}

@@ -47,6 +47,11 @@ _DOMAIN_RE = re.compile(
 )
 
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def _format_hits(domain, hits):
     if not hits:
         return f"No PhishStats reports for `{domain}`."
@@ -64,16 +69,16 @@ def _format_hits(domain, hits):
         if isinstance(url, str) and url.startswith(("http://", "https://")):
             url = url.replace("http", "hxxp", 1)
 
-        parts = [f"`{date}`", f"`{url}`"]
+        parts = [f"`{_cell(date)}`", f"`{_cell(url)}`"]
         if score is not None:
-            parts.append(f"score=`{score}`")
+            parts.append(f"score=`{_cell(score)}`")
         if country:
-            parts.append(f"cc=`{country}`")
+            parts.append(f"cc=`{_cell(country)}`")
         if title:
             # Trim ultra-long titles — phishing pages occasionally spam
             # thousands of zero-width chars into <title>.
             t = title[:160] + "…" if len(title) > 160 else title
-            parts.append(f"title=`{t}`")
+            parts.append(f"title=`{_cell(t)}`")
         lines.append("- " + " | ".join(parts))
 
     return "\n".join(lines)

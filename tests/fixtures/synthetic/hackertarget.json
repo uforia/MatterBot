@@ -1,0 +1,7 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "raw": true,
+ "answer": "example.com\nA : 93.184.215.14\nMX : 10 mail.example.com",
+ "reply": "**hackertarget dns** (DNS records) for `example.com`:\n```\nexample.com\nA : 93.184.215.14\nMX : 10 mail.example.com\n```"
+}

@@ -42,6 +42,11 @@ def is_valid_hostname(hostname):
     allowed = re.compile(r"(?!-)[A-Z\d-]{1,63}(?<!-)$", re.IGNORECASE)
     return all(allowed.match(x) for x in hostname.split("."))
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     # Methods to query the current API account info (credits etc.)
     messages = []
@@ -113,7 +118,7 @@ def process(command, channel, username, params, files, conn):
                                     json_response = response.json()
                                     if 'error' in json_response:
                                         error_message = json_response['message'].lower()
-                                        messages.append({'text': 'Tria.ge API error: `%s`.' % (error_message, )})
+                                        messages.append({'text': 'Tria.ge API error: `%s`.' % (_cell(error_message), )})
                                         break
                                 except:
                                     messages.append({'text': 'Unknown Tria.ge API error: perhaps the query was invalid or the API errored out.'})
@@ -133,7 +138,7 @@ def process(command, channel, username, params, files, conn):
                                 else:
                                     if querytype not in ('sample',):
                                         messages.append({'text': 'An error occurred searching Tria.ge. Perhaps the query was invalid or the API errored out.'})
-                                        messages.append({'text': 'Raw API response: `%s`' % (response.content,)})
+                                        messages.append({'text': 'Raw API response: `%s`' % (_cell(response.content),)})
                                         break
                                     else:
                                         id = json_response['sample']
@@ -191,7 +196,7 @@ def process(command, channel, username, params, files, conn):
                                 printcount += 1
                                 for field in fields:
                                     if field in resultstruct:
-                                        message += '| `%s` ' % (results[result][field],)
+                                        message += '| `%s` ' % (_cell(results[result][field]),)
                                 message += '|\n'
                                 if printcount > 10:
                                     break
@@ -245,7 +250,7 @@ def process(command, channel, username, params, files, conn):
                                                 value = scoretext
                                             else:
                                                 value = sampleinfo[field]
-                                        message += '| **%s** | `%s` |\n' % (fields[field], value)
+                                        message += '| **%s** | `%s` |\n' % (fields[field], _cell(value))
                                     message += '\n\n'
                                     messages.append({'text': header + message})
                                 if samplesection in ('signatures',):
@@ -264,11 +269,11 @@ def process(command, channel, username, params, files, conn):
                                     message += '| **MITRE ID** | **Behaviour** |\n'
                                     message += '| -: | :- |\n'
                                     for ttp in sorted(ttpset):
-                                        message += '| %s | %s |\n' % (ttp, ttpset[ttp])
+                                        message += '| `%s` | `%s` |\n' % (_cell(ttp), _cell(ttpset[ttp]))
                                     for behaviour in sorted(behaviourset):
-                                        message += '| - | %s |\n' % (behaviour,)
+                                        message += '| - | `%s` |\n' % (_cell(behaviour),)
                                     message += '|\n'
-                                    message += '\n**Easy TTP list for further pivoting:** `%s`' % (' '.join(sorted(ttpset.keys())),)
+                                    message += '\n**Easy TTP list for further pivoting:** `%s`' % (' '.join(_cell(ttp) for ttp in sorted(ttpset.keys())),)
                                     messages.append({'text': message})
                                 if samplesection in ('targets',):
                                     for target in results[samplesection]:
@@ -289,7 +294,7 @@ def process(command, channel, username, params, files, conn):
                                     message += '| **Type** | **Value** |\n'
                                     message += '| -: | :- |\n'
                                     for ioctype in iocs:
-                                        message += '| %s | `%s` |\n' % (ioctypes[ioctype], '` `'.join(sorted(iocs[ioctype])))
+                                        message += '| %s | `%s` |\n' % (ioctypes[ioctype], '` `'.join(_cell(ioc) for ioc in sorted(iocs[ioctype])))
                                     message += '|\n'
                                     messages.append({'text': message})
                             APIENDPOINT = APIENDPOINT = settings.APIURL['triage']['url'].strip('/')+'/samples/%s/sample' % (query,)
