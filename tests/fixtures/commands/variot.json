@@ -1,0 +1,436 @@
+{
+ "note": "Recorded from the VARIoT API (https://www.variotdbs.pl/api/vuln/VAR-202404-0001/) on 2026-12-15, without a key.",
+ "query": "VAR-202404-0001",
+ "answer": {
+  "id": "VAR-202404-0001",
+  "affected_products": {
+   "_id": null,
+   "data": [
+    {
+     "_id": null,
+     "model": "diaenergie",
+     "vendor": "deltaww",
+     "scope": "lt",
+     "version": "1.10.00.005",
+     "trust": 1.0
+    },
+    {
+     "_id": null,
+     "model": "diaenergie",
+     "vendor": "delta",
+     "scope": null,
+     "version": null,
+     "trust": 0.8
+    },
+    {
+     "_id": null,
+     "model": "diaenergie",
+     "vendor": "delta",
+     "scope": "eq",
+     "version": null,
+     "trust": 0.8
+    },
+    {
+     "_id": null,
+     "model": "diaenergie",
+     "vendor": "delta",
+     "scope": "eq",
+     "version": "1.10.00.005",
+     "trust": 0.8
+    },
+    {
+     "_id": null,
+     "model": "electronics diaenergie",
+     "vendor": "delta",
+     "scope": "lt",
+     "version": "1.10.00.005",
+     "trust": 0.6
+    }
+   ],
+   "sources": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574"
+    }
+   ]
+  },
+  "cvss": {
+   "_id": null,
+   "data": [
+    {
+     "severity": [
+      {
+       "value": "HIGH",
+       "author": "ics-cert@hq.dhs.gov",
+       "id": "CVE-2024-25574",
+       "trust": 1.0
+      },
+      {
+       "value": "CRITICAL",
+       "author": "nvd@nist.gov",
+       "id": "CVE-2024-25574",
+       "trust": 1.0
+      },
+      {
+       "id": "CVE-2024-25574",
+       "author": "NVD",
+       "value": "Critical",
+       "trust": 0.8
+      },
+      {
+       "value": "HIGH",
+       "author": "CNVD",
+       "id": "CNVD-2025-01808",
+       "trust": 0.6
+      }
+     ],
+     "cvssV2": [
+      {
+       "version": "2.0",
+       "vectorString": "AV:N/AC:L/Au:S/C:C/I:C/A:C",
+       "accessVector": "NETWORK",
+       "accessComplexity": "LOW",
+       "authentication": "SINGLE",
+       "confidentialityImpact": "COMPLETE",
+       "integrityImpact": "COMPLETE",
+       "availabilityImpact": "COMPLETE",
+       "baseScore": 9.0,
+       "severity": "HIGH",
+       "exploitabilityScore": 8.0,
+       "impactScore": 10.0,
+       "id": "CNVD-2025-01808",
+       "author": "CNVD",
+       "trust": 0.6
+      }
+     ],
+     "cvssV3": [
+      {
+       "id": "CVE-2024-25574",
+       "author": "ics-cert@hq.dhs.gov",
+       "version": "3.1",
+       "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+       "attackVector": "NETWORK",
+       "attackComplexity": "LOW",
+       "privilegesRequired": "LOW",
+       "userInteraction": "NONE",
+       "scope": "UNCHANGED",
+       "confidentialityImpact": "HIGH",
+       "integrityImpact": "HIGH",
+       "availabilityImpact": "HIGH",
+       "impactScore": 5.9,
+       "exploitabilityScore": 2.8,
+       "baseScore": 8.8,
+       "baseSeverity": "HIGH",
+       "trust": 1.0
+      },
+      {
+       "id": "CVE-2024-25574",
+       "author": "nvd@nist.gov",
+       "version": "3.1",
+       "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "attackVector": "NETWORK",
+       "attackComplexity": "LOW",
+       "privilegesRequired": "NONE",
+       "userInteraction": "NONE",
+       "scope": "UNCHANGED",
+       "confidentialityImpact": "HIGH",
+       "integrityImpact": "HIGH",
+       "availabilityImpact": "HIGH",
+       "impactScore": 5.9,
+       "exploitabilityScore": 3.9,
+       "baseScore": 9.8,
+       "baseSeverity": "CRITICAL",
+       "trust": 1.0
+      },
+      {
+       "id": "CVE-2024-25574",
+       "author": "NVD",
+       "version": "3.0",
+       "vectorString": "CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+       "attackVector": "Network",
+       "attackComplexity": "Low",
+       "privilegesRequired": "None",
+       "userInteraction": "None",
+       "scope": "Unchanged",
+       "confidentialityImpact": "High",
+       "integrityImpact": "High",
+       "availabilityImpact": "High",
+       "baseScore": 9.8,
+       "baseSeverity": "Critical",
+       "exploitabilityScore": null,
+       "impactScore": null,
+       "trust": 0.8
+      }
+     ]
+    }
+   ],
+   "sources": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574"
+    }
+   ]
+  },
+  "description": {
+   "_id": null,
+   "data": "\nSQL injection vulnerability exists in GetDIAE_usListParameters. Delta Electronics, INC. of DIAEnergie for, SQL There is an injection vulnerability.Information is obtained, information is tampered with, and service operation is interrupted. (DoS) It may be in a state. \n\nDelta Electronics DIAEnergie GetDIAE_usList has a SQL injection vulnerability, which can be exploited by attackers to view, add, modify or delete information in the backend database",
+   "sources": [
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574"
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483"
+    },
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    }
+   ],
+   "trust": 2.16
+  },
+  "external_ids": {
+   "_id": null,
+   "data": [
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574",
+     "trust": 3.2
+    },
+    {
+     "db": "ICS CERT",
+     "id": "ICSA-24-074-12",
+     "trust": 2.4
+    },
+    {
+     "db": "JVN",
+     "id": "JVNVU97802107",
+     "trust": 0.8
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483",
+     "trust": 0.8
+    },
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808",
+     "trust": 0.6
+    }
+   ],
+   "sources": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574"
+    }
+   ]
+  },
+  "iot": {
+   "_id": null,
+   "data": true,
+   "sources": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    }
+   ],
+   "trust": 0.06
+  },
+  "iot_taxonomy": {
+   "_id": null,
+   "data": [
+    {
+     "category": [
+      "ICS"
+     ],
+     "sub_category": null,
+     "trust": 0.6
+    }
+   ],
+   "sources": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    }
+   ]
+  },
+  "patch": {
+   "_id": null,
+   "data": [
+    {
+     "url": "https://www.cnvd.org.cn/patchInfo/show/652086",
+     "title": "Patch for Delta Electronics DIAEnergie GetDIAE_usList SQL Injection Vulnerability",
+     "trust": 0.6
+    }
+   ],
+   "sources": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    }
+   ]
+  },
+  "sources": {
+   "_id": null,
+   "data": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808",
+     "ident": null
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483",
+     "ident": null
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574",
+     "ident": null
+    }
+   ]
+  },
+  "problemtype_data": {
+   "_id": null,
+   "data": [
+    {
+     "trust": 1.0,
+     "problemtype": "CWE-89"
+    },
+    {
+     "trust": 0.8,
+     "problemtype": "SQL injection (CWE-89) [ others ]"
+    }
+   ],
+   "sources": [
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574"
+    }
+   ]
+  },
+  "references": {
+   "_id": null,
+   "data": [
+    {
+     "url": "https://www.cisa.gov/news-events/ics-advisories/icsa-24-074-12",
+     "trust": 2.4
+    },
+    {
+     "url": "https://jvn.jp/vu/jvnvu97802107/",
+     "trust": 0.8
+    },
+    {
+     "url": "https://nvd.nist.gov/vuln/detail/cve-2024-25574",
+     "trust": 0.8
+    }
+   ],
+   "sources": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808"
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574"
+    }
+   ]
+  },
+  "sources_update_date": {
+   "_id": null,
+   "data": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808",
+     "ident": null,
+     "date": "2025-01-20T00:00:00"
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483",
+     "ident": null,
+     "date": "2025-02-28T06:47:00"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574",
+     "ident": null,
+     "date": "2025-02-27T14:53:37.577000"
+    }
+   ]
+  },
+  "sources_release_date": {
+   "_id": null,
+   "data": [
+    {
+     "db": "CNVD",
+     "id": "CNVD-2025-01808",
+     "ident": null,
+     "date": "2025-01-21T00:00:00"
+    },
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483",
+     "ident": null,
+     "date": "2025-02-28T00:00:00"
+    },
+    {
+     "db": "NVD",
+     "id": "CVE-2024-25574",
+     "ident": null,
+     "date": "2024-04-01T16:15:07.823000"
+    }
+   ]
+  },
+  "title": {
+   "_id": null,
+   "data": "Delta Electronics, INC.  of  DIAEnergie  In  SQL  Injection vulnerability",
+   "sources": [
+    {
+     "db": "JVNDB",
+     "id": "JVNDB-2024-019483"
+    }
+   ],
+   "trust": 0.8
+  },
+  "cve": "CVE-2024-25574",
+  "last_update_date": "2025-03-01T22:48:52.225000Z"
+ }
+}

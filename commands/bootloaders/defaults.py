@@ -7,6 +7,8 @@ APIURL = {
 }
 CONTENTTYPE = 'application/json'
 CACHE = 'commands/bootloaders/bootloaders.json'
+# A file name can be in hundreds of entries (bootmgfw.efi: 235 of 520); a hash is in one or two.
+MAX_ENTRIES = 5
 HELP = {
     'DEFAULT': {
         'args': None,

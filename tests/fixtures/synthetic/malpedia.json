@@ -39,5 +39,5 @@
    }
   }
  },
- "reply": "Malpedia actor search for `APT28`:\n**Actor names/synonyms**: `APT28`, `Fancy Bear`, `G0007`\n\n**Associated** `Malwares` **TTPs for** `APT28`:\n\n| Name(s) |\n|:- |\n| **S0045**: `ADVSTORESHELL` |\n\n\n\n**Associated** `Techniques` **TTPs for** `APT28`:\n\n| Name(s) |\n|:- |\n| **T1071.001**: `Web Protocols` |\n\n\n\nMalpedia malware search for `APT28`:\n**Malware family**: `CHOPSTICK`, `Sednit`, `win.xagent`"
+ "reply": "**Malpedia**\n\nMalpedia actor search for `APT28`:\n\n| Field | Value |\n| :- | :- |\n| **Actor** | `APT28` |\n| **Synonyms** | `Fancy Bear, G0007` |\n| ***MITRE ATT&CK G0007*** |  |\n| **Malwares** | `S0045: ADVSTORESHELL` |\n| **Techniques** | `T1071.001: Web Protocols` |\n\nMalpedia malware search for `APT28`:\n\n| Family | Also Known As |\n| :- | :- |\n| `win.xagent` | `CHOPSTICK, Sednit` |\n**Malpedia**\n\nMalpedia actor search for `APT28`:\nActor\n`APT28`\nSynonyms\n`Fancy Bear, G0007`\nMITRE ATT&CK G0007\n\nMalwares\n`S0045: ADVSTORESHELL`\nTechniques\n`T1071.001: Web Protocols`\nMalpedia malware search for `APT28`:\n\n- **Family**: `win.xagent` · **Also Known As**: `CHOPSTICK, Sednit`"
 }

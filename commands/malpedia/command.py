@@ -35,153 +35,159 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+_HASHES = {32: ('MD5', 'file:hashes.MD5'), 64: ('SHA256', 'file:hashes.SHA-256')}
+# The subtrees of an AttackMatrix group, in the order they are shown.
+_SUBTREES = ('Malwares', 'Tools', 'Techniques', 'Mitigations', 'Matrices')
+
+
 def _cell(value):
-    """Text from the API, made safe for a code span."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """Text the module writes into its own Markdown: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
+
+
+def _strings(values):
+    return [value for value in values if isinstance(value, str) and value.strip()]
+
+
+def _get(url, headers):
+    """The JSON answer of one request; None when it is not JSON."""
+    with requests.get(url, headers=headers, timeout=(10, 30)) as response:
+        try:
+            return response.status_code, response.json()
+        except ValueError:
+            return response.status_code, None
+
+
+def _sample(value, headers):
+    name, stixtype = _HASHES[len(value)]
+    status, answer = _get(f"{settings.APIURL['malpedia']['url']}get/sample/{value}/zip", headers)
+    answer = answer if isinstance(answer, dict) else {}
+    if isinstance(answer.get('zipped'), str):
+        try:
+            zipped = base64.b64decode(answer['zipped'].encode(), validate=True)
+        except ValueError:
+            return {'messages': [{'text': f"Malpedia sent a sample for `{value}` that could not be read."}]}
+        return {'source': 'Malpedia', 'uploads': [{'filename': f"{value}.zip", 'bytes': zipped}],
+                'responses': [{'preamble': f"Malpedia sample for `{value}`, attached as a zip:",
+                               'records': [{'fields': [{'name': name, 'value': value, 'stixtype': stixtype}]}]}]}
+    detail = answer.get('detail')
+    if isinstance(detail, str) and 'not found' in detail.lower():
+        return {'messages': [{'text': f"Malpedia has no sample `{value}`."}]}
+    if detail is not None:
+        return {'messages': [{'text': f"Malpedia hash search for `{value}`: `{_cell(detail)}`"}]}
+    return {'messages': [{'text': f"Malpedia sent no sample or reason for `{value}` (HTTP {status})."}]}
+
+
+def _groups(actors):
+    """The TTPs AttackMatrix knows for each MITRE group id among the actors' names: {id: {subtree: [text]}}."""
+    ids = sorted({name for actor in actors for name in actor['names'] if re.fullmatch(r'G\d{4}', name)})
+
+    def fetch(group):
+        try:
+            # Not the Malpedia headers: they carry its token, and this is another host.
+            _, answer = _get(settings.APIURL['mitre']['url'] + 'Actors/' + group, {'Content-Type': settings.CONTENTTYPE})
+        except Exception:
+            return group, None
+        return group, answer
+
+    found = {}
+    if not ids:
+        return found
+    pool = ThreadPoolExecutor(max_workers=min(len(ids), 6))
+    try:
+        futures = [pool.submit(fetch, group) for group in ids]
+        done, _ = concurrent.futures.wait(futures, timeout=25)
+        for future in done:
+            group, answer = future.result()
+            if not isinstance(answer, dict):
+                continue
+            found[group] = {}
+            for subtree in _SUBTREES:
+                items = answer.get(subtree) if isinstance(answer.get(subtree), dict) else {}
+                entries = []
+                for code in sorted(items, key=str):
+                    names = items[code].get('name') if isinstance(items[code], dict) else None
+                    names = ' '.join(_strings(names if isinstance(names, list) else [names]))
+                    entries.append(f"{code}: {names}" if names else str(code))
+                if entries:
+                    found[group][subtree] = entries
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return found
+
+
+def _actor_sections(actors, value):
+    groups = _groups(actors)
+    sections = []
+    for actor in actors:
+        common = actor['names'][0]
+        synonyms = sorted({name for name in actor['names'][1:] if name != common}, key=str.lower)
+        ids = [name for name in synonyms if re.fullmatch(r'G\d{4}', name)]
+        fields = [{'name': 'Actor', 'value': common}]
+        if synonyms:
+            fields.append({'name': 'Synonyms', 'value': ', '.join(synonyms)})
+        for group in ids:
+            for subtree, entries in groups.get(group, {}).items():
+                fields.append({'name': subtree, 'value': ', '.join(entries), 'group': f"MITRE ATT&CK {group}"})
+        section = {'records': [{'fields': fields}]}
+        if not sections:
+            section['preamble'] = f"Malpedia actor search for `{value}`:"
+        sections.append(section)
+    return sections
+
+
+def _search(value, headers):
+    def fetch(path):
+        return _get(f"{settings.APIURL['malpedia']['url']}find/{path}/{value}", headers)[1]
+
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
+        futures = [pool.submit(fetch, 'actor'), pool.submit(fetch, 'family')]
+        done, _ = concurrent.futures.wait(futures, timeout=25)
+        actors, families = (future.result() if future in done else None for future in futures)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    # A list is an answer. An object is Malpedia saying why there is none: {"detail": "Invalid token."}.
+    refused = [answer['detail'] for answer in (actors, families) if isinstance(answer, dict) and 'detail' in answer]
+    if refused:
+        return {'messages': [{'text': f"Malpedia name search for `{value}`: `{_cell(refused[0])}`"}]}
+    if not isinstance(actors, list) and not isinstance(families, list):
+        return {'messages': [{'text': f"Malpedia sent no list of actors or families for `{value}`."}]}
+    actors = [{'names': _strings([actor.get('common_name')] + list(actor.get('synonyms') or []))}
+              for actor in actors or [] if isinstance(actor, dict)]
+    actors = [actor for actor in actors if actor['names']]
+    families = [_strings([family.get('name')] + list(family.get('alt_names') or []))
+                for family in families or [] if isinstance(family, dict)]
+    families = [names for names in families if names]
+    sections = _actor_sections(actors, value)
+    if families:
+        sections.append({'preamble': f"Malpedia malware search for `{value}`:", 'render': 'table', 'records': [
+            {'fields': [{'name': 'Family', 'value': names[0]},
+                        {'name': 'Also Known As', 'value': ', '.join(sorted(names[1:], key=str.lower)) or '-'}]}
+            for names in families]})
+    if not sections:
+        return {'messages': [{'text': f"Malpedia has no actor or malware family for `{value}`."}]}
+    return {'source': 'Malpedia', 'responses': sections}
 
 
 @cmdutils.ai_accepts(cmdutils.MD5, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        params = params[0].replace('[.]','.')
-        headers = {
-            'Content-Type': settings.CONTENTTYPE,
-        }
-        # Only a real key is sent: the actor and family searches need none, and
-        # Malpedia refuses every request that carries a token it does not know.
-        key = settings.APIURL['malpedia']['key']
-        if key and not str(key).startswith('<'):
-            headers['Authorization'] = 'apitoken %s' % (key,)
-        try:
-            hash_algo = None
-            bytes = None
-            filename = None
-            text = None
-            messages = []
-            if re.search(r"^[A-Fa-f0-9]{32}$", params):
-                hash_algo = 'md5'
-            elif re.search(r"^[A-Fa-f0-9]{64}$", params):
-                hash_algo = 'sha256'
-            if hash_algo:
-                apipath = 'get/sample/%s/zip' % (params,)
-                uploads = None
-                with requests.get(settings.APIURL['malpedia']['url'] + apipath, headers=headers, timeout=(10, 30)) as response:
-                    json_response = response.json()
-                    if not isinstance(json_response, dict):
-                        json_response = {}
-                    if 'detail' in json_response:
-                        # You don't have a registered account/API key to get samples!
-                        detail = str(json_response['detail'])
-                        if 'not found' not in detail.lower():
-                            text = 'Malpedia hash search for `%s`: `%s`' % (params, _cell(detail))
-                    elif 'zipped' in json_response:
-                        # We found a sample!
-                        filename = params
-                        bytes = base64.b64decode(json_response['zipped'].encode())
-                        text = 'Malpedia hash search for `%s`:\n' % (params,)
-                        if filename and bytes:
-                            uploads = [{'filename': filename, 'bytes': bytes}]
-                if text:
-                    messages.append({'text': text, 'uploads': uploads})
-            if re.search(r"^[A-Za-z0-9]+$", params):
-                def _fetch_malpedia(apipath):
-                    with requests.get(settings.APIURL['malpedia']['url'] + apipath, headers=headers, timeout=(10, 30)) as response:
-                        return response.json()
-
-                pool = ThreadPoolExecutor(max_workers=2)
-                try:
-                    actors_fut = pool.submit(_fetch_malpedia, 'find/actor/%s' % (params,))
-                    families_fut = pool.submit(_fetch_malpedia, 'find/family/%s' % (params,))
-                    done, _ = concurrent.futures.wait(
-                        (actors_fut, families_fut), timeout=25,
-                    )
-                    actors = actors_fut.result() if actors_fut in done else None
-                    families = families_fut.result() if families_fut in done else None
-                finally:
-                    pool.shutdown(wait=False, cancel_futures=True)
-                # A list is an answer. An object is Malpedia saying why there is
-                # none: {"detail": "Invalid token."}.
-                refused = [answer['detail'] for answer in (actors, families)
-                           if isinstance(answer, dict) and 'detail' in answer]
-                if refused:
-                    messages.append({'text': 'Malpedia name search for `%s`: `%s`' % (params, _cell(refused[0]))})
-                actors = [actor for actor in actors if isinstance(actor, dict)] if isinstance(actors, list) else None
-                families = [family for family in families if isinstance(family, dict)] if isinstance(families, list) else None
-                if actors:
-                    items = {}
-                    subtrees = ('Malwares', 'Matrices', 'Mitigations', 'Techniques', 'Tools')
-                    for subtree in subtrees:
-                        items[subtree] = set()
-                    text = 'Malpedia actor search for `%s`:' % (params,)
-                    mitre_lookups = []
-                    for actor in actors:
-                        actornames = [name for name in [actor.get('common_name')] + list(actor.get('synonyms') or [])
-                                      if isinstance(name, str)]
-                        if not actornames:
-                            continue
-                        # Now find the common tools this actor uses
-                        text += '\n**Actor names/synonyms**: `' + '`, `'.join(_cell(name) for name in sorted(actornames, key=str.lower)) + '`'
-                        for actorname in actornames:
-                            if re.search(r"^G[0-9]{4}$", actorname):
-                                mitre_lookups.append(actorname)
-                    if mitre_lookups:
-                        def _fetch_mitre(actorname):
-                            try:
-                                # Not `headers`: that carries the Malpedia token, and this is another host.
-                                with requests.get(settings.APIURL['mitre']['url'] + 'Actors/' + actorname,
-                                                  headers={'Content-Type': settings.CONTENTTYPE}, timeout=(10, 30)) as response:
-                                    return response.json()
-                            except Exception:
-                                return None
-
-                        pool = ThreadPoolExecutor(max_workers=min(len(mitre_lookups), 6))
-                        try:
-                            futures = [pool.submit(_fetch_mitre, name) for name in mitre_lookups]
-                            done, _ = concurrent.futures.wait(futures, timeout=25)
-                            for fut in done:
-                                mitre = fut.result()
-                                if not mitre:
-                                    continue
-                                for subtree in subtrees:
-                                    if subtree in mitre and len(mitre[subtree])>0:
-                                        for mitrecode in sorted(mitre[subtree], key=str.lower):
-                                            name = ' '.join(mitre[subtree][mitrecode]['name'])
-                                            mitreid = mitrecode
-                                            items[subtree].add((mitreid, name))
-                        finally:
-                            pool.shutdown(wait=False, cancel_futures=True)
-                    text += '\n'
-                    if '**Actor names/synonyms**' in text:
-                        messages.append({'text': text})
-                    for subtree in subtrees:
-                        if len(items[subtree])>0:
-                            text = '**Associated** `'+subtree+'` **TTPs for** `%s`:' % (params,)
-                            text += '\n\n'
-                            text += '| Name(s) |\n'
-                            text += '|:- |\n'
-                            text += '| '
-                            for mitreid, name in sorted(items[subtree]):
-                                # A MITRE ID in bold only when it is one; every name in a code span.
-                                shown = '**'+mitreid+'**' if re.fullmatch(r'[A-Z]{1,2}\d{4}(\.\d{3})?', str(mitreid)) else '`'+_cell(mitreid)+'`'
-                                text += shown+': `'+_cell(name)+'`, '
-                            text = text[:-2]
-                            text += ' |\n'
-                            text += '\n\n'
-                            messages.append({'text': text})
-                if families:
-                    text = 'Malpedia malware search for `%s`:' % (params,)
-                    for family in families:
-                        malwarenames = [name for name in [family.get('name')] + list(family.get('alt_names') or [])
-                                        if isinstance(name, str)]
-                        if not malwarenames:
-                            continue
-                        entry = '`, `'.join(_cell(name) for name in sorted(malwarenames, key=str.lower))
-                        text += '\n**Malware family**: `' + entry + '`'
-                    if '**Malware family**' in text:
-                        messages.append({'text': text})
-        except Exception:
-            log.exception("malpedia module error")
-            messages.append({'text': 'The Malpedia lookup for `%s` failed; see the bot log for details.' % (_cell(params),)})
-        finally:
-            return {'messages': messages}
+    if not params:
+        return {'messages': []}
+    value = str(params[0]).replace('[.]', '.')
+    headers = {'Content-Type': settings.CONTENTTYPE}
+    # Only a real key is sent: the actor and family searches need none, and
+    # Malpedia refuses every request that carries a token it does not know.
+    key = settings.APIURL['malpedia']['key']
+    if key and not str(key).startswith('<'):
+        headers['Authorization'] = 'apitoken %s' % (key,)
+    try:
+        if re.fullmatch(r'[A-Fa-f0-9]+', value) and len(value) in _HASHES:
+            return _sample(value, headers)
+        if re.fullmatch(r'[A-Za-z0-9]+', value):
+            return _search(value, headers)
+        return {'messages': []}
+    except Exception:
+        log.exception("malpedia module error")
+        return {'messages': [{'text': 'The Malpedia lookup for `%s` failed; see the bot log for details.' % (_cell(value),)}]}

@@ -50,10 +50,9 @@
    ]
   }
  },
- "reply": "| VARIoT Results | `VAR-202012-0001` |\n| :- | :- |\n| **Description** | `A vulnerability in an example router` |\n| **Release Date** | `December 01, 2026 at 00:00:00 UTC` |\n| **Last Updated** | `December 02, 2026 at 00:00:00 UTC` |\n| **CVSS v2** | `7.5` (`HIGH`) |\n| **CVSS v3** |  `9.8` (`CRITICAL`) |\n| **References** | [Link #1](https://example.com/advisory) |\n\n\n",
+ "reply": "**VARIoT**\n\nVARIoT vulnerability `VAR-202012-0001`:\n\n| Field | Value |\n| :- | :- |\n| **Description** | `A vulnerability in an example router` |\n| **CVSS v3** | `9.8 (CRITICAL)` |\n| **CVSS v2** | `7.5 (HIGH)` |\n| **Released** | `December 01, 2026 at 00:00:00 UTC` |\n| **Last Updated** | `December 02, 2026 at 00:00:00 UTC` |\n| ***Links*** |  |\n| **References** | [example.com](https://example.com/advisory) |\n**VARIoT**\n\nVARIoT vulnerability `VAR-202012-0001`:\nDescription\n`A vulnerability in an example router`\nCVSS v3\n`9.8 (CRITICAL)`\nCVSS v2\n`7.5 (HIGH)`\nReleased\n`December 01, 2026 at 00:00:00 UTC`\nLast Updated\n`December 02, 2026 at 00:00:00 UTC`\nLinks\n\nReferences\n[example.com](https://example.com/advisory)",
  "unreached": {
-  "last_update_date": "read as a date; other text fails the lookup",
-  "sources_release_date.data.0.date": "read as a date; other text fails the lookup",
+  "references.data.0.url": "a link only for a plain web address",
   "sources.data.0.id": "the module does not show it"
  }
 }
