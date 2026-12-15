@@ -24,7 +24,7 @@ A result is structured when it has a `responses` key.
             'records': [                        # optional
                 {'fields': [
                     {'name': 'Matched', 'value': 'example.com', 'stixtype': 'domain-name'},
-                    {'name': 'Reason', 'value': 'phishing'},
+                    {'name': 'Reason', 'value': 'phishing', 'group': 'Verdict'},   # 'group' optional
                 ]},
             ],
             'render': 'kv',                     # optional: 'table', 'list' or 'kv'
@@ -49,12 +49,21 @@ Unknown keys are ignored.
 
 `'render': 'table'` with records of different field names is refused.
 
+### `group`
+
+A field's `group` starts a block within a `kv` section, as on
+TTycho's cards: a header row (`***DNS***`) in the text, a full-width field with
+the group's name in the card. The header comes again wherever the group changes.
+Fields without a group go first; one after a grouped field is refused, because
+it would land under that group's header. A `table` or `list` section shows no
+groups.
+
 ### Who wrote a string decides how it is rendered
 
 | String | Treated as | Rendered |
 | :- | :- | :- |
 | a field's `value` | data, usually an API's answer | `str()` of it inside a code span, with backticks removed, `\|` turned into `/` and line breaks into spaces; empty becomes `-` |
-| `source`, `paragraph`, a field's `name` | Markdown the module wrote | as it is, on one line |
+| `source`, `paragraph`, a field's `name` and `group` | Markdown the module wrote | as it is, on one line |
 | `preamble`, `raw_markdown` | Markdown the module wrote | as it is |
 | the `value` of a field typed `x-mb:markdown` | Markdown the module wrote | as it is, on one line, `\|` turned into `/` |
 
@@ -83,7 +92,7 @@ read the text, which is the same either way.
 | :- | :- |
 | `source` and the first section's `preamble` | the post's message, above the card |
 | each section | one attachment |
-| a section rendered as `kv` | the attachment's fields; two side by side when both values are at most 28 characters |
+| a section rendered as `kv` | the attachment's fields; two side by side when both values are at most 28 characters; a full-width field named after the group where a `group` starts |
 | a section rendered as `table` or `list` | one line per record in the attachment's text, its fields side by side; a card never holds a table |
 | `paragraph` | the attachment's title |
 | `tone` | the colour of the left border: `danger` red, `warning` amber, `good` green; absent is Mattermost's default |
@@ -120,7 +129,7 @@ Ported so far:
 | `netapi` | one record as a field/value table; a verdict and a validated link as `x-mb:markdown` |
 | `urlscan` | several records as a table; one section per hostname; links kept only when they are on the configured API host with the expected path |
 | `alienvault` | several endpoints merged into one record, in a fixed order, without repeated rows; a count of the endpoints that did not answer |
-| `virustotal` | one record per indicator type; a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
+| `virustotal` | one record per indicator type, its fields in groups (DNS, Certificate, Verdict); a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
 | `mwdb` | a module moved from a vendor library to `requests` so the harness can drive it; the kind of record chosen by the `type` in the answer; an id from the answer checked before it goes into the next request's path |
 
 1. Return the structured shape on success. Error and usage replies can stay
@@ -149,8 +158,10 @@ now only in git history), and why:
   it. `CommandRunner.run()` is the one place all callers share.
 - **No `thread` key.** Replies to a command are already posted in the thread of
   the post that asked (`handle_post`), so there is nothing to switch on.
-- **No `category` on a record and no `details` link on a field.** The renderer
-  sketch never used the first, and a link outside a code span has to be
+- **A `group` on a field, not a `category` on a record.** A card shows one
+  record's fields, so the block a field belongs to is the field's own property;
+  TTycho's cards put a header where the category changes, and `group` does the
+  same. **No `details` link on a field:** a link outside a code span has to be
   validated per vendor, which a generic renderer cannot do. A module that needs
   a link validates it and uses `x-mb:markdown`.
 - **One record renders as `kv` by default**, not as a list: a single lookup

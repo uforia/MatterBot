@@ -82,6 +82,11 @@ def _field(name, value, stixtype=None):
     return field
 
 
+def _grouped(group, fields):
+    """The fields that are there, each in a group: one block of the card."""
+    return [dict(field, group=group) for field in fields if field]
+
+
 def _joined(values):
     """Sorted and without repeats: the same answer reads the same on every lookup."""
     return ', '.join(sorted({str(value) for value in values if value not in (None, '')}))
@@ -155,11 +160,11 @@ def _file_fields(attributes):
     trid = attributes.get('trid')
     if isinstance(trid, list) and trid and isinstance(trid[0], dict) and trid[0].get('file_type'):
         fields.append(_field('TrID', f"{trid[0]['file_type']} ({trid[0].get('probability')}%)"))
-    return fields + [_maliciousness(attributes, likely='probably')]
+    return _grouped('File', fields) + _grouped('Verdict', [_maliciousness(attributes, likely='probably')])
 
 
 def _ip_fields(attributes):
-    return _certificate_fields(attributes) + [_maliciousness(attributes)]
+    return _grouped('Certificate', _certificate_fields(attributes)) + _grouped('Verdict', [_maliciousness(attributes)])
 
 
 def _url_fields(attributes):
@@ -179,7 +184,7 @@ def _url_fields(attributes):
             fields.append(_field('Content', content))
         if headers.get('server'):
             fields.append(_field('Server', headers['server']))
-    return fields + [_maliciousness(attributes)] + _threat_fields(attributes)
+    return _grouped('Response', fields) + _grouped('Verdict', [_maliciousness(attributes)] + _threat_fields(attributes))
 
 
 def _domain_fields(attributes):
@@ -191,8 +196,8 @@ def _domain_fields(attributes):
                              if isinstance(record, dict) and record.get('type') == record_type)
             if values:
                 fields.append(_field(f'DNS {record_type}', values))
-    return (fields + _certificate_fields(attributes) + [_maliciousness(attributes)]
-            + _threat_fields(attributes))
+    return (_grouped('DNS', fields) + _grouped('Certificate', _certificate_fields(attributes))
+            + _grouped('Verdict', [_maliciousness(attributes)] + _threat_fields(attributes)))
 
 
 _FIELDS = {'ip_addresses': _ip_fields, 'domains': _domain_fields, 'urls': _url_fields,
@@ -319,7 +324,7 @@ def process(command, channel, username, params, files, conn):
         if status != 200 or not isinstance(attributes, dict):
             return _text(f'Failed VirusTotal lookup for `{shown}`, check the API key or try again later ...')
         fields = [field for field in _FIELDS[collection](attributes) if field]
-        fields.append(_field('Report', f'[VirusTotal detailed report]({_GUI}{page}/{identifier})', _MARKDOWN))
+        fields += _grouped('Verdict', [_field('Report', f'[VirusTotal detailed report]({_GUI}{page}/{identifier})', _MARKDOWN)])
         responses = [{'preamble': f'Search for `{shown}`:', 'records': [{'fields': fields}]}]
         result = {'source': 'VirusTotal', 'responses': responses}
         if collection == 'files':
