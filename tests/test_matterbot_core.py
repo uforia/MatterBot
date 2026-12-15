@@ -470,5 +470,29 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(seen, {'matterbot_core', 'matterbot_structured', 'matterbot_formatting'})
 
 
+
+class UnclassifiedReplyTests(unittest.TestCase):
+    """The dispatcher's reply when classify() cannot type the argument echoes what the user typed."""
+
+    def test_the_reply(self):
+        self.assertEqual(matterbot_core.unclassified_reply('notanindicator', '@ioc', cmdutils.TYPES_HUMAN),
+                         f"`notanindicator` doesn't look like {cmdutils.TYPES_HUMAN}, so I didn't query anything for `@ioc`.")
+
+    def test_the_value_cannot_leave_its_code_span(self):
+        for typed, shown in (('x`@all`', 'x@all'), ('fe80::1%`@all`', 'fe80::1%@all'),
+                             ('a\n# b', 'a # b'), ('``', '-'), ('x\r\n> y', 'x > y')):
+            with self.subTest(typed=typed):
+                reply = matterbot_core.unclassified_reply(typed, '@ioc', cmdutils.TYPES_HUMAN)
+                self.assertTrue(reply.startswith(f'`{shown}` '), reply)
+                self.assertEqual(reply.count('`'), 4)
+                self.assertNotIn('\n', reply)
+
+    def test_a_zoned_address_gets_this_reply_and_reaches_no_module(self):
+        # Before classify() refused a zone, `@ioc fe80::1%`@all`` went to every module that takes IPv6.
+        value, indicator_type = cmdutils.classify('fe80::1%`@all`')
+        self.assertIsNone(indicator_type)
+        self.assertFalse(cmdutils.accepts({'accepts': [cmdutils.IPV6]}, indicator_type))
+
+
 if __name__ == '__main__':
     unittest.main()
