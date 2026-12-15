@@ -133,6 +133,13 @@ Ported so far:
 | `mwdb` | a module moved from a vendor library to `requests` so the harness can drive it; the kind of record chosen by the `type` in the answer; an id from the answer checked before it goes into the next request's path |
 | `ip2locationio` | one record in three groups (Location, Network, Detection); a country flag outside the code span, shown only when the code and the name pass a check, as `x-mb:markdown` |
 | `yaraify` | the file in groups (File, Seen, Detection) and the matched rules as a second section, one line per rule in the card; values collected over all scans and shown once |
+| `ipwhois` | one record in two groups (Location, Network); the ISP left out when it is the organisation again |
+| `ripewhois` | registry keys read in any case, so ARIN's `Country` and RIPE's `country` both count; each value once over all records |
+| `vpndetection` | Detection flags, the Tor or relay details, Network and Location; `tone` warning for a VPN, Tor exit or relay |
+
+A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
+builds it: with the flag only when the code is two letters and the name cannot
+leave its code span, and as a plain data field otherwise.
 
 1. Return the structured shape on success. Error and usage replies can stay
    legacy `messages`.

@@ -1,0 +1,41 @@
+{
+  "query": "8.8.8.8",
+  "answer": {
+    "ip": "8.8.8.8",
+    "success": true,
+    "type": "IPv4",
+    "continent": "North America",
+    "continent_code": "NA",
+    "country": "United States",
+    "country_code": "US",
+    "region": "California",
+    "region_code": "CA",
+    "city": "San Jose",
+    "latitude": 37.3393939,
+    "longitude": -121.8949553,
+    "is_eu": false,
+    "postal": "95025",
+    "calling_code": "1",
+    "capital": "Washington D.C.",
+    "borders": "CA,MX",
+    "flag": {
+      "img": "https://cdn.ipwhois.io/flags/us.svg",
+      "emoji": "🇺🇸",
+      "emoji_unicode": "U+1F1FA U+1F1F8"
+    },
+    "connection": {
+      "asn": 15169,
+      "org": "Google LLC",
+      "isp": "Google LLC",
+      "domain": "google.com"
+    },
+    "timezone": {
+      "id": "America/Los_Angeles",
+      "abbr": "PST",
+      "is_dst": false,
+      "offset": -28800,
+      "utc": "-08:00"
+    },
+    "readme": "https://ipwhois.io/docs"
+  }
+}

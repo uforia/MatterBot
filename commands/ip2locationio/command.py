@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-import re
 import requests
 
 ### Dynamic configuration loader (do not change/edit)
@@ -33,10 +32,6 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 _MARKDOWN = 'x-mb:markdown'
-# The flag is an emoji outside any code span, so it is shown only for a code of two
-# letters, next to a name of letters, digits, spaces and . , ' ( ) - (no backtick).
-_COUNTRY_CODE_RE = re.compile(r'[A-Za-z]{2}')
-_COUNTRY_NAME_RE = re.compile(r"[\w .,'()-]+")
 _EMPTY = (None, '', '-')
 _LOCATION = (('region_name', 'Region'), ('city_name', 'City'), ('zip_code', 'Postal Code'), ('time_zone', 'UTC Offset'))
 _NETWORK = (('as', 'Organisation'), ('isp', 'ISP'), ('domain', 'Domain'), ('usage_type', 'Usage Type'))
@@ -58,18 +53,11 @@ def _flag(name, value):
     return _field('Detection', name, ':exclamation:' if value else ':heavy_minus_sign:', _MARKDOWN)
 
 
-def _country(answer):
-    code, name = str(answer.get('country_code') or ''), str(answer.get('country_name') or '')
-    if _COUNTRY_CODE_RE.fullmatch(code) and _COUNTRY_NAME_RE.fullmatch(name):
-        return _field('Location', 'Country', f':flag-{code.lower()}: `{name}`', _MARKDOWN)
-    return _field('Location', 'Country', name)
-
-
 def _fields(answer):
     """Every field the answer has, grouped as Location, Network and Detection."""
     fields = []
     if answer.get('country_name') not in _EMPTY:
-        fields.append(_country(answer))
+        fields.append(cmdutils.country_field(answer.get('country_code'), answer['country_name'], group='Location'))
     fields += [_field('Location', label, answer[key]) for key, label in _LOCATION if answer.get(key) not in _EMPTY]
     if answer.get('latitude') is not None and answer.get('longitude') is not None:
         fields.append(_field('Location', 'Coordinates', f"{answer['latitude']}, {answer['longitude']}"))
