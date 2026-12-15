@@ -422,7 +422,7 @@ def _read_only(node, parents):
     if isinstance(parent, ast.Attribute):
         return True  # a method of it: the ones that add to it are counted as writes
     if isinstance(parent, ast.Subscript):
-        return node is parent.value and isinstance(parent.ctx, ast.Load)
+        return node is parent.value  # `rows[0] = x` is counted as an assignment
     if isinstance(parent, ast.Call):
         return node is not parent.func and _name(parent.func) in READS and \
             not any(keyword.value is node for keyword in parent.keywords)

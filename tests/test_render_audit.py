@@ -242,6 +242,10 @@ def separator(data):
     items = [f"`{_cell(x)}`" for x in data]
     return 'Sep: ' + '`'.join(items)
 
+def unclosed(data):
+    opened = '`' + _cell(data)
+    return 'Open: ' + opened
+
 def touching(data):
     pair = f"`{_cell(data['d'])}``{_cell(data['e'])}`"
     return 'Touching: ' + pair
@@ -256,6 +260,7 @@ def lone(data):
             ('exposed', "_raw(data['b'])"),          # str() leaves the backticks in
             ('exposed', "_code(data['c'])"),         # a link address: a span is no help there
             ('exposed', "'`'.join(items)"),           # a backtick between the items
+            ('exposed', 'opened'),                     # a span opened and never closed
             ('exposed', 'pair'),                       # two spans touching: an empty one opens a run of three
             ('exposed', 'tick'),                       # a lone backtick opens a span of its own
         ])
