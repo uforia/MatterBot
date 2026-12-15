@@ -55,7 +55,7 @@ class TableTests(unittest.TestCase):
         messages = _run(_files(3))
         text = messages[0]['text']
         self.assertIn('**Showing 3 bucket(s).**', text)
-        rows = [line for line in text.splitlines() if line.startswith('| bucket-')]
+        rows = [line for line in text.splitlines() if line.startswith('| `bucket-')]
         self.assertEqual(len(rows), 3)
         self.assertEqual(len(set(rows)), 3)
         self.assertNotIn('more bucket(s)', text)
@@ -63,7 +63,7 @@ class TableTests(unittest.TestCase):
 
     def test_a_long_list_stops_at_the_limit_and_says_what_is_left(self):
         text = _run(_files(200, path='x' * 150))[0]['text']
-        rows = [line for line in text.splitlines() if line.startswith('| bucket-')]
+        rows = [line for line in text.splitlines() if line.startswith('| `bucket-')]
         self.assertEqual(len(set(rows)), len(rows))
         self.assertLess(len(rows), 200)
         self.assertLess(len(text), 10100)
@@ -71,7 +71,7 @@ class TableTests(unittest.TestCase):
 
     def test_a_file_name_cannot_break_the_table(self):
         text = _run(_files(1, path='a|b\nc'))[0]['text']
-        row = next(line for line in text.splitlines() if line.startswith('| bucket-'))
+        row = next(line for line in text.splitlines() if line.startswith('| `bucket-'))
         self.assertEqual(row.count('|'), 6)
 
 

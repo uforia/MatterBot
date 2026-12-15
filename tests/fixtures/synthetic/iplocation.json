@@ -1,0 +1,10 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "ip": "8.8.8.8",
+  "country_code2": "US",
+  "isp": "Google LLC"
+ },
+ "reply": "**IPLocation lookup for 8.8.8.8**\n\n| IP Address | Country | ISP |\n| -: | -: | :- |\n| `8.8.8.8` | :flag-US: | `Google LLC` |\n\n\n"
+}

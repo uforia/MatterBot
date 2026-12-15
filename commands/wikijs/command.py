@@ -2,6 +2,8 @@
 
 # Note: this module assumes you're using a Microsoft Azure Search index (https://...search.windows.net)
 
+import re
+
 from azure.core.credentials import AzureKeyCredential
 from azure.search.documents import SearchClient
 
@@ -30,6 +32,17 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
  
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _code(value):
+    """A value from the API in a code span; nothing for an empty one, as `` is no code span."""
+    text = _cell(value).strip()
+    return f"`{text}`" if text else ''
+
+
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
         credential = AzureKeyCredential(settings.APIKEY)
@@ -43,9 +56,14 @@ def process(command, channel, username, params, files, conn):
             title = result['title']
             description = result['description']
             content = result['content']
-            url = settings.WIKIURL + '/' + result['path']
+            path = str(result['path'])
             if all(param in content for param in params):
-                answers.append('[' + description + '](' + url + ')')
+                # The index's text: the description in a code span, and a link only to a page path.
+                text = _code(description) or '`-`'
+                if re.fullmatch(r'[\w./-]+', path):
+                    answers.append('[' + text + '](' + settings.WIKIURL + '/' + path + ')')
+                else:
+                    answers.append(text)
         message = 'Search term `' + ' AND '.join(params) + '` was found in:\n'
         message += '\n'.join(answers)
         if len(answers)>0:

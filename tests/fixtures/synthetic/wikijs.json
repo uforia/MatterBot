@@ -1,0 +1,24 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The answer is the pages an Azure AI Search index found (the `azuresearch` fake).",
+ "query": "phishing",
+ "fakes": [
+  "azuresearch"
+ ],
+ "settings": {
+  "WIKIURL": "https://wiki.example.org"
+ },
+ "answer": [
+  {
+   "title": "Phishing",
+   "description": "Phishing playbook",
+   "content": "How we handle a phishing report.",
+   "path": "en/security/playbooks/phishing"
+  }
+ ],
+ "reply": "Search term `phishing` was found in:\n[`Phishing playbook`](https://wiki.example.org/en/security/playbooks/phishing)",
+ "unreached": {
+  "0.content": "used to keep only the pages that hold every search word, not shown",
+  "0.path": "in the link only a page path; else the description is shown without one",
+  "0.title": "not shown: the link shows the description"
+ }
+}

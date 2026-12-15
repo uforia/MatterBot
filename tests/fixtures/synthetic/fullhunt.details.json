@@ -1,0 +1,25 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "metadata": {
+   "exists": true,
+   "host_count": 12,
+   "first_seen": "2020-01-01",
+   "last_seen": "2026-12-01",
+   "tags": [
+    "cdn",
+    "web"
+   ],
+   "tech": [
+    "nginx",
+    "React"
+   ],
+   "country": [
+    "US",
+    "NL"
+   ]
+  }
+ },
+ "reply": "FullHunt details for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Domain** | `example.com` |\n| **Exists** | `yes` |\n| **Host count** | `12` |\n| **First seen** | `2020-01-01` |\n| **Last seen** | `2026-12-01` |\n| **Tags** | `cdn, web` |\n| **Tech** | `nginx, React` |\n| **Countries** | `US, NL` |\n| Reference | [FullHunt domain page](https://fullhunt.io/domain/example.com) |"
+}

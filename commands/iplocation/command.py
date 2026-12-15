@@ -33,6 +33,17 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
+def _code(value):
+    """A value from the API in a code span; nothing for an empty one, as `` is no code span."""
+    text = _cell(value).strip()
+    return f"`{text}`" if text else ''
+
+
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
@@ -63,10 +74,10 @@ def process(command, channel, username, params, files, conn):
                     message += '|\n'
                     for field in fieldmap:
                         value = data[field]
-                        if field == 'country_code2':
+                        if field == 'country_code2' and re.fullmatch(r'[A-Za-z]{2}', str(value)):
                             message += f'| :flag-{value}: '
                         else:
-                            message += f'| {value} '
+                            message += f'| {_code(value)} '
                     message += '|\n'
                     message += '\n\n'
                     messages.append({'text': message})
