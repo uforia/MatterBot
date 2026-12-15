@@ -8,6 +8,8 @@ APIURL = {
     },
 }
 CONTENTTYPE = 'text/html'
+# The page titles shown for an onion: a big site has dozens, one per page and language.
+MAX_TITLES = 10
 HELP = {
     'DEFAULT': {
         'args': '<URL>',

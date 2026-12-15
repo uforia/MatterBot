@@ -89,7 +89,7 @@ class RipewhoisTests(unittest.TestCase):
                 self.assertEqual(_run('8.8.8.8', answer)[0]['text'], 'RIPE WHOIS has no records for `8.8.8.8`.')
 
     def test_anything_but_an_ipv4_address_asks_nothing(self):
-        for value in ('example.com', '2001:db8::1', '999.1.1.1'):
+        for value in ('example.com', '2001:db8::1', '999.1.1.1', '8.8.8.8\n'):
             with self.subTest(value=value):
                 self.assertEqual(_run(value), (None, []))
 

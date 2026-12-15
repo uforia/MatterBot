@@ -1,0 +1,43 @@
+{
+  "query": "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion",
+  "answer": {
+    "id": "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion",
+    "first_seen": "2023-05-05",
+    "tags": [
+      "infoleak:automatic-detection=\"whois-tool\"",
+      "infoleak:automatic-detection=\"onion\"",
+      "infoleak:automatic-detection=\"mail\"",
+      "infoleak:automatic-detection=\"base64\""
+    ],
+    "languages": [
+      "en"
+    ],
+    "last_seen": "2026-11-01",
+    "titles": [
+      "DuckDuckGo Privacy Pro",
+      "DuckDuckGo Settings",
+      "DuckDuckGo - Protection. Privacy. Peace of mind.",
+      "Download the DuckDuckGo browser app",
+      "Download DuckDuckGo for Mac (beta)",
+      "DuckDuckGo Privacy Newsletter",
+      "DuckDuckGo Press Page",
+      "About DuckDuckGo",
+      "400 The plain HTTP request was sent to HTTPS port",
+      "DuckDuckGo Terms of Service",
+      "Download DuckDuckGo for Windows (beta)",
+      "DuckDuckGo Privacy Policy",
+      "AI Chat",
+      "DuckDuckGo — Privacy, simplified.",
+      "DuckDuckGo is Hiring!",
+      "DuckDuckGo !Bangs",
+      "Spread Privacy",
+      "DuckDuckGo - Your protection, our priority.",
+      "Privacy, simplified. — DuckDuckGo Browser Extension & Mobile App",
+      "Help Spread DuckDuckGo",
+      "DuckDuckGo Privacy",
+      "Which browsers and extensions are best for online privacy",
+      "DuckDuckGo",
+      "What’s New in DuckDuckGo"
+    ]
+  }
+}

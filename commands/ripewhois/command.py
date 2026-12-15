@@ -89,7 +89,7 @@ def process(command, channel, username, params, files, conn):
     if not params:
         return None
     query = params[0].replace('[', '').replace(']', '').replace('hxxp', 'http')
-    if not _IPV4_RE.search(query):
+    if not _IPV4_RE.fullmatch(query):
         return None
     ip = query.split(':')[0]
     try:

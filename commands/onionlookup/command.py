@@ -34,83 +34,80 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+# An onion address, v3 (56 characters) or v2 (16), maybe under a subdomain: the lookup is by the address.
+_ONION_RE = re.compile(r'(?:[a-z0-9-]+\.)*([a-z2-7]{56}|[a-z2-7]{16})\.onion')
+# A tag is `type:name="value"`; the type names a field, so it has to be a plain word.
+_TAG_TYPE_RE = re.compile(r'[a-z0-9_-]{1,40}')
+
+
+def _day(value):
+    try:
+        return datetime.datetime.strptime(value, "%Y-%m-%d").strftime("%B %d, %Y")
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _listed(values, limit, separator=', '):
+    shown = separator.join(str(value) for value in values[:limit])
+    return shown + (f" and {len(values) - limit} more" if len(values) > limit else '')
+
+
+def _tags(tags):
+    """{type: [value, ...]} for tags like `infoleak:automatic-detection="whois-tool"`, each value once."""
+    found = collections.OrderedDict()
+    for tag in tags:
+        kind, value = str(tag).split(':')[0], str(tag).split('=', 1)[-1].strip().strip('"').replace('-', ' ').title()
+        if value and value not in found.setdefault(kind, []):
+            found[kind].append(value)
+    return found
+
+
+def _fields(answer):
+    fields = [{'name': label, 'value': _day(answer[key]), 'group': 'Seen'}
+              for key, label in (('first_seen', 'First Seen'), ('last_seen', 'Last Seen')) if answer.get(key)]
+    languages = answer.get('languages')
+    if isinstance(languages, list) and languages:
+        fields.append({'name': 'Languages', 'value': ', '.join(str(language) for language in languages), 'group': 'Content'})
+    tags = answer.get('tags')
+    for kind, values in (_tags(tags) if isinstance(tags, list) else {}).items():
+        name = f'{kind.title()} Tags' if _TAG_TYPE_RE.fullmatch(kind) else 'Tags'
+        fields.append({'name': name, 'value': ', '.join(values), 'group': 'Content'})
+    titles = answer.get('titles')
+    if isinstance(titles, list) and titles:
+        limit = int(getattr(settings, 'MAX_TITLES', 10))
+        # A title may hold a comma itself.
+        fields.append({'name': 'Page Titles', 'value': _listed(titles, limit, ' · '), 'group': 'Content'})
+    return fields
 
 
 @cmdutils.handles(cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.ai_accepts(cmdutils.DOMAIN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        params = params[0].replace('[', '').replace(']', '').replace('hxxp','http').replace('https://','').replace('http://','')
-        stripchars = r'\[\]\n\r\'\"|'
-        regex = re.compile('[%s]' % stripchars)
-        headers = {
-            'Content-Type': settings.CONTENTTYPE,
-            'User-Agent': 'MatterBot integration for Onion-Lookup API v1.0',
-        }
-        try:
-            messages = []
-            if params.endswith('.onion'):
-                with requests.get(settings.APIURL['onionlookup']['url']+f"{params}", headers=headers, timeout=(10, 30)) as response:
-                    if response.status_code in (400,401,402,403,):
-                        messages.append({'text': "Failed Onion-Lookup, check address validity or try again later ..."})
-                    if response.status_code in (200,):
-                        json_response = response.json()
-                        if isinstance(json_response, list):
-                            if 404 in json_response:
-                                messages.append({'text': f"Onion domain `{params}` not found!"})
-                        else:
-                            fields = collections.OrderedDict({
-                                'first_seen': 'First Seen',
-                                'last_seen': 'Last Seen',
-                                'languages': 'Languages',
-                                'tags': 'Metadata',
-                                'titles': 'Page Titles',
-                            })
-                            message = f"| Onion-Lookup Results | `{params}` |\n"
-                            message += "| :- | :- |\n"
-                            for field in fields:
-                                if field in json_response:
-                                    if field in ('tags',):
-                                        tagcollection = collections.OrderedDict()
-                                        for tagentry in json_response[field]:
-                                            tagtype = str(tagentry).split(':')[0]
-                                            # A tag without '=' used to raise, and lose the whole result.
-                                            tag = regex.sub('',str(tagentry).split('=', 1)[-1].replace('"','').replace('-',' ').title())
-                                            if tagtype not in tagcollection:
-                                                tagcollection[tagtype] = []
-                                            if tag not in tagcollection[tagtype]:
-                                                tagcollection[tagtype].append(tag)
-                                        for tagtype in tagcollection:
-                                            message += f"| **Tag**: `{_cell(tagtype.title())}` | "
-                                            message += "`"+"`, `".join(_cell(tag) for tag in tagcollection[tagtype])+"`"
-                                            message += " |\n"
-                                    else:
-                                        if field in ('first_seen', 'last_seen'):
-                                            try:
-                                                datetime_object = datetime.datetime.strptime(json_response[field], "%Y-%m-%d")
-                                                result = datetime_object.strftime("%B %d, %Y")
-                                            except (TypeError, ValueError):
-                                                # Not a date as expected: shown as the API sent it, in a code span.
-                                                result = '`'+_cell(json_response[field])+'`'
-                                        elif field in ('titles',):
-                                            result = '`'+'`, `'.join(_cell(title) for title in json_response[field])+'`'
-                                        elif field in ('languages',):
-                                            # A flag for a two-letter language code; any other text in a code span.
-                                            result = ' '.join([':flag-'+_+':' if re.fullmatch('[a-z]{2}', str(_)) else '`'+_cell(_)+'`'
-                                                               for _ in json_response[field]]).replace('flag-en','flag-england')
-                                        else:
-                                            result = json_response[field]
-                                        if len(result):
-                                            message += f"| **{fields[field]}** "
-                                            message += f"| {regex.sub('',result)} |\n"
-                            message += "\n\n"
-                            messages.append({'text': message.strip()})
-        except Exception:
-            log.exception("onionlookup module error")
-            messages.append({'text': 'The onion lookup failed; see the bot log for details.'})
-        finally:
-            return {'messages': messages}
+    if not params:
+        return None
+    address = params[0].replace('[', '').replace(']', '').replace('hxxp', 'http')
+    address = re.sub(r'^https?://', '', address, flags=re.IGNORECASE).split('/')[0].split(':')[0].lower()
+    match = _ONION_RE.fullmatch(address)
+    if not match:
+        # Not an onion address: `@ioc` asks this module about every domain, and it has nothing to say.
+        return {'messages': []}
+    onion = match.group(1) + '.onion'
+    headers = {
+        'Content-Type': settings.CONTENTTYPE,
+        'User-Agent': 'MatterBot integration for Onion-Lookup API v1.0',
+    }
+    try:
+        with requests.get(settings.APIURL['onionlookup']['url'] + onion, headers=headers, timeout=(10, 30)) as response:
+            if response.status_code != 200:
+                return {'messages': [{'text': "Failed Onion-Lookup, check address validity or try again later ..."}]}
+            answer = response.json()
+        if isinstance(answer, list) and 404 in answer:
+            return {'messages': [{'text': f"Onion domain `{onion}` not found!"}]}
+        fields = _fields(answer) if isinstance(answer, dict) else []
+        if not fields:
+            return {'messages': [{'text': f'Onion-Lookup has no data for `{onion}`.'}]}
+        return {'source': 'Onion-Lookup', 'responses': [{'preamble': f'Lookup of `{onion}`:', 'records': [{'fields': fields}]}]}
+    except Exception:
+        log.exception("onionlookup module error")
+        return {'messages': [{'text': 'The onion lookup failed; see the bot log for details.'}]}
