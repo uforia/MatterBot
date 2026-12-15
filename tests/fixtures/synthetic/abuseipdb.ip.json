@@ -1,0 +1,37 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "data": {
+   "ipAddress": "8.8.8.8",
+   "hostnames": [
+    "dns.google"
+   ],
+   "usageType": "Content Delivery Network",
+   "isp": "Google LLC",
+   "countryCode": "US",
+   "abuseConfidenceScore": "0",
+   "isWhitelisted": true,
+   "isTor": false,
+   "lastReportedAt": "2026-12-01T00:00:00+00:00",
+   "totalReports": "3",
+   "reports": [
+    {
+     "categories": [
+      18,
+      22
+     ]
+    },
+    {
+     "categories": [
+      "Credential stuffing"
+     ]
+    }
+   ]
+  }
+ },
+ "reply": "**AbuseIPDB lookup for 8.8.8.8**\n\n| IP Address | Hostnames | Usage | ISP | Country | Abuse (%) | White-/Blacklisted | TOR | Last reported at | # Reports | Reported for |\n| -: | :- | :- | :- | -: | -: | -: | -: | -: | -: | :- |\n| `8.8.8.8` | `dns.google` | `Content Delivery Network` | `Google LLC` | :flag-us: | `0` | :waving_white_flag: | - | `2026-12-01T00:00:00+00:00` | `3` | `Brute-force`, `Credential stuffing`, `SSH abuse` |\n\n\n",
+ "unreached": {
+  "data.countryCode": "shown only as a flag, for a two-letter code"
+ }
+}

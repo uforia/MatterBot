@@ -1,0 +1,14 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": [
+  {
+   "issuer_name": "C=US, O=Let's Encrypt, CN=R11",
+   "common_name": "www.example.com",
+   "entry_timestamp": "2026-12-01T00:00:00",
+   "not_before": "2026-12-01T00:00:00",
+   "not_after": "2027-03-01T00:00:00"
+  }
+ ],
+ "reply": "Here are the last `10` crt.sh results for: `example.com`\n\n| Issuer Name     | Common Name     | Entry Time      | Validity        |\n|-----------------|-----------------|-----------------|-----------------|\n|||| |\n| `C=US, O=Let's Encrypt, CN=R11`     | `www.example.com`    | `2026-12-01T00:00:00` | `2026-12-01T00:00:00` to `2027-03-01T00:00:00` |"
+}

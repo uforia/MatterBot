@@ -36,6 +36,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
 def checkIP(value):
     return True if re.search(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-65535]*)?$", value) or \
         re.search(r"^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$", value) else False
@@ -115,9 +120,9 @@ def process(command, channel, username, params, files, conn):
                                         'threat_name': 'Name',
                                     }
                                     first_analysis = analysis['first_analysis'] if 'first_analysis' in analysis else None
-                                    message = f"**ReversingLabs URL Analysis**: `{query}`"
+                                    message = f"**ReversingLabs URL Analysis**: `{_cell(query)}`"
                                     if first_analysis:
-                                        message += f"**First Seen**: `{first_analysis}`"
+                                        message += f"**First Seen**: `{_cell(first_analysis)}`"
                                     message += "\n\n"
                                     for threat_field in threat_fields:
                                         message += f"| {threat_fields[threat_field]} "
@@ -127,35 +132,35 @@ def process(command, channel, username, params, files, conn):
                                     message += "|\n"
                                     for top_threat in top_threats:
                                         for threat_field in threat_fields:
-                                            message += f"| `{top_threat[threat_field]}` "
+                                            message += f"| `{_cell(top_threat[threat_field])}` "
                                         message += "|\n"
                                     message += "\n\n"
                                     messages.append({'text': message})
                         if 'third_party_reputations' in results:
                             if 'statistics' in results['third_party_reputations']:
-                                message = f"| **ReversingLabs Third Party Results** | **Query**: `{query}` |\n"
+                                message = f"| **ReversingLabs Third Party Results** | **Query**: `{_cell(query)}` |\n"
                                 message += '| :- | :- |\n'
                                 malicious = results['third_party_reputations']['statistics']['malicious']
                                 suspicious = results['third_party_reputations']['statistics']['suspicious']
                                 clean = results['third_party_reputations']['statistics']['clean']
                                 undetected = results['third_party_reputations']['statistics']['undetected']
                                 total = results['third_party_reputations']['statistics']['total']
-                                message += f"| **Statistics** | Total: `{total}` |\n"
-                                message += f"| **Undetected** | `{undetected}` |\n"
-                                message += f"| **Clean** | `{clean}` |\n"
-                                message += f"| **Suspicious** | `{suspicious}` |\n"
-                                message += f"| **Malicious** | `{malicious}` |\n"
+                                message += f"| **Statistics** | Total: `{_cell(total)}` |\n"
+                                message += f"| **Undetected** | `{_cell(undetected)}` |\n"
+                                message += f"| **Clean** | `{_cell(clean)}` |\n"
+                                message += f"| **Suspicious** | `{_cell(suspicious)}` |\n"
+                                message += f"| **Malicious** | `{_cell(malicious)}` |\n"
                                 message += "\n\n"
                                 messages.append({'text': message})
                         if 'classification' in results:
                             classification = results['classification']
-                            message = f"**ReversingLabs Classification:** `{classification}`"
+                            message = f"**ReversingLabs Classification:** `{_cell(classification)}`"
                             if 'threat_level' in results:
                                 threat_level = results['threat_level']
-                                message += f" **Threat Level**: `{threat_level}`"
+                                message += f" **Threat Level**: `{_cell(threat_level)}`"
                             if 'reason' in results:
                                 reason = results['reason'].replace('_', ' ').title()
-                                message += f" **Reason**: `{reason}`"
+                                message += f" **Reason**: `{_cell(reason)}`"
                             messages.append({'text': message})
             if querytype == 'host':
                 a1kendpoint += f"{query}/"
@@ -170,7 +175,7 @@ def process(command, channel, username, params, files, conn):
                                     'files_count': 'Count',
                                     'threat_name': 'Name',
                                 }
-                                message = f"**ReversingLabs Top Threats**: `{query}`\n\n"
+                                message = f"**ReversingLabs Top Threats**: `{_cell(query)}`\n\n"
                                 for threat_field in threat_fields:
                                     message += f"| {threat_fields[threat_field]} "
                                 message += "|\n"
@@ -179,37 +184,38 @@ def process(command, channel, username, params, files, conn):
                                 message += "|\n"
                                 for top_threat in top_threats:
                                     for threat_field in threat_fields:
-                                        message += f"| `{top_threat[threat_field]}` "
+                                        message += f"| `{_cell(top_threat[threat_field])}` "
                                     message += "|\n"
                                 message += "\n\n"
                                 messages.append({'text': message})
                         if 'third_party_reputations' in results:
                             if 'statistics' in results['third_party_reputations']:
-                                message = f"| **ReversingLabs Third Party Results** | **Query**: `{query}` |\n"
+                                message = f"| **ReversingLabs Third Party Results** | **Query**: `{_cell(query)}` |\n"
                                 message += '| :- | :- |\n'
                                 malicious = results['third_party_reputations']['statistics']['malicious']
                                 suspicious = results['third_party_reputations']['statistics']['suspicious']
                                 clean = results['third_party_reputations']['statistics']['clean']
                                 undetected = results['third_party_reputations']['statistics']['undetected']
                                 total = results['third_party_reputations']['statistics']['total']
-                                message += f"| **Statistics** | Total: `{total}` |\n"
-                                message += f"| **Undetected** | `{undetected}` |\n"
-                                message += f"| **Clean** | `{clean}` |\n"
-                                message += f"| **Suspicious** | `{suspicious}` |\n"
-                                message += f"| **Malicious** | `{malicious}` |\n"
+                                message += f"| **Statistics** | Total: `{_cell(total)}` |\n"
+                                message += f"| **Undetected** | `{_cell(undetected)}` |\n"
+                                message += f"| **Clean** | `{_cell(clean)}` |\n"
+                                message += f"| **Suspicious** | `{_cell(suspicious)}` |\n"
+                                message += f"| **Malicious** | `{_cell(malicious)}` |\n"
                                 message += "\n\n"
                                 messages.append({'text': message})
                         if 'last_dns_records' in results:
                             last_dns_records = results['last_dns_records']
-                            message = f"**ReversingLabs DNS Results**: `{query}`\n\n"
+                            message = f"**ReversingLabs DNS Results**: `{_cell(query)}`\n\n"
                             message += "| **Type** | **Value** | **Resolver** |\n"
                             message += '| :- | :- | :- |\n'
                             for last_dns_record in last_dns_records:
-                                message += f"| {last_dns_record['type']} | {last_dns_record['value']} | {last_dns_record['provider']} |\n"
+                                message += (f"| `{_cell(last_dns_record['type'])}` | `{_cell(last_dns_record['value'])}` "
+                                            f"| `{_cell(last_dns_record['provider'])}` |\n")
                             message += '\n\n'
                             messages.append({'text': message})
                         if 'last_dns_records_time' in results:
-                            messages.append({'text': f"**Last ReversingLabs DNS record resolution:** `{results['last_dns_records_time']}`\n"})
+                            messages.append({'text': f"**Last ReversingLabs DNS record resolution:** `{_cell(results['last_dns_records_time'])}`\n"})
             if querytype == 'ip':
                 a1kendpoint += f"{query}/report/"
                 with requests.get(url=a1kendpoint, headers=a1kheaders, timeout=(10, 30)) as response:
@@ -223,7 +229,7 @@ def process(command, channel, username, params, files, conn):
                                     'files_count': 'Count',
                                     'threat_name': 'Name',
                                 }
-                                message = f"**ReversingLabs Top Threats**: `{query}`\n\n"
+                                message = f"**ReversingLabs Top Threats**: `{_cell(query)}`\n\n"
                                 for threat_field in threat_fields:
                                     message += f"| {threat_fields[threat_field]} "
                                 message += "|\n"
@@ -232,28 +238,28 @@ def process(command, channel, username, params, files, conn):
                                 message += "|\n"
                                 for top_threat in top_threats:
                                     for threat_field in threat_fields:
-                                        message += f"| `{top_threat[threat_field]}` "
+                                        message += f"| `{_cell(top_threat[threat_field])}` "
                                     message += "|\n"
                                 message += "\n\n"
                                 messages.append({'text': message})
                         if 'third_party_reputations' in results:
                             if 'statistics' in results['third_party_reputations']:
-                                message = f"| **ReversingLabs Third Party Results** | **Query**: `{query}` |\n"
+                                message = f"| **ReversingLabs Third Party Results** | **Query**: `{_cell(query)}` |\n"
                                 message += '| :- | :- |\n'
                                 malicious = results['third_party_reputations']['statistics']['malicious']
                                 suspicious = results['third_party_reputations']['statistics']['suspicious']
                                 clean = results['third_party_reputations']['statistics']['clean']
                                 undetected = results['third_party_reputations']['statistics']['undetected']
                                 total = results['third_party_reputations']['statistics']['total']
-                                message += f"| **Statistics** | Total: `{total}` |\n"
-                                message += f"| Undetected | `{undetected}` |\n"
-                                message += f"| Clean | `{clean}` |\n"
-                                message += f"| Suspicious | `{suspicious}` |\n"
-                                message += f"| Malicious | `{malicious}` |\n"
+                                message += f"| **Statistics** | Total: `{_cell(total)}` |\n"
+                                message += f"| Undetected | `{_cell(undetected)}` |\n"
+                                message += f"| Clean | `{_cell(clean)}` |\n"
+                                message += f"| Suspicious | `{_cell(suspicious)}` |\n"
+                                message += f"| Malicious | `{_cell(malicious)}` |\n"
                                 message += "\n\n"
                                 messages.append({'text': message})
                         if 'modified_time' in results:
-                            messages.append({'text': f"**Last updated:** `{results['modified_time']}`\n"})
+                            messages.append({'text': f"**Last updated:** `{_cell(results['modified_time'])}`\n"})
             if querytype == 'hash':
                 ticloudfields = collections.OrderedDict({
                     'classification': 'Classification',
@@ -282,7 +288,7 @@ def process(command, channel, username, params, files, conn):
                             uploads = []
                             results = results['results']
                             for result in results:
-                                message = f"| **ReversingLabs A1000 Spectra Analyze** | **Query**: `{query}` |\n"
+                                message = f"| **ReversingLabs A1000 Spectra Analyze** | **Query**: `{_cell(query)}` |\n"
                                 message += '| :- | :- |\n'
                                 if 'ticloud' in result:
                                     for ticloudfield in ticloudfields:
@@ -290,12 +296,12 @@ def process(command, channel, username, params, files, conn):
                                             value = result['ticloud'][ticloudfield]
                                             if ticloudfield == 'classification':
                                                 value += f" ({result['ticloud']['riskscore']})"
-                                        message += f"| {ticloudfields[ticloudfield]} | `{value}` |\n"
+                                        message += f"| {ticloudfields[ticloudfield]} | `{_cell(value)}` |\n"
                                 if 'ticore' in result:
                                     if 'info' in result['ticore']:
                                         if 'file' in result['ticore']['info']:
                                             if 'size' in result['ticore']['info']['file']:
-                                                message += f"| **Filesize** | `{result['ticore']['info']['file']['size']}` |\n"
+                                                message += f"| **Filesize** | `{_cell(result['ticore']['info']['file']['size'])}` |\n"
                                                 if 'hashes' in result['ticore']['info']['file']:
                                                     for hashset in result['ticore']['info']['file']['hashes']:
                                                         if 'name' in hashset:
@@ -304,7 +310,7 @@ def process(command, channel, username, params, files, conn):
                                                                 value = hashset['value']
                                                                 if name.lower() in ('sha256',):
                                                                     samplehashes.append(value)
-                                                                message += f"| {name} | `{value}` |\n"
+                                                                message += f"| {name} | `{_cell(value)}` |\n"
                                 message += '\n\n'
                                 messages.append({'text': message})
                                 if samplehashes:
@@ -367,7 +373,7 @@ def process(command, channel, username, params, files, conn):
                                     '4': 'Reserved',
                                     '5': 'Cannot be judged',
                                 }
-                                message = f"| **ReversingLabs TitaniumCloud** | **Query**: `{query}` |\n"
+                                message = f"| **ReversingLabs TitaniumCloud** | **Query**: `{_cell(query)}` |\n"
                                 message += "| :- | :- |\n"
                                 for ticfield in ticfields:
                                     if ticfield in results:
@@ -384,7 +390,7 @@ def process(command, channel, username, params, files, conn):
                                                 value = 'Unknown'
                                         if ticfield == 'scanner_percent':
                                             value = str(round(value,2))+'%'
-                                        message += f"| {ticfields[ticfield]} | `{value}` |\n"
+                                        message += f"| {ticfields[ticfield]} | `{_cell(value)}` |\n"
                                 message += "\n\n"
                                 messages.append({'text': message})
         else:

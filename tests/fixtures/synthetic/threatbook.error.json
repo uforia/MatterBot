@@ -1,0 +1,9 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "response_code": -4,
+  "verbose_msg": "Beyond daily limitation"
+ },
+ "reply": "ThreatBook error (code `-4`): `Beyond daily limitation`"
+}

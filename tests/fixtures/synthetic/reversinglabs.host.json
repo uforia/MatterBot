@@ -1,0 +1,31 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "top_threats": [
+   {
+    "risk_score": "5",
+    "files_count": "3",
+    "threat_name": "Win32.Trojan.Generic"
+   }
+  ],
+  "third_party_reputations": {
+   "statistics": {
+    "malicious": "1",
+    "suspicious": "0",
+    "clean": "10",
+    "undetected": "50",
+    "total": "61"
+   }
+  },
+  "last_dns_records": [
+   {
+    "type": "A",
+    "value": "93.184.215.14",
+    "provider": "ReversingLabs"
+   }
+  ],
+  "last_dns_records_time": "2026-12-01T00:00:00"
+ },
+ "reply": "**ReversingLabs Top Threats**: `example.com`\n\n| Risk | Count | Name |\n| :- | :- | :- |\n| `5` | `3` | `Win32.Trojan.Generic` |\n\n\n\n| **ReversingLabs Third Party Results** | **Query**: `example.com` |\n| :- | :- |\n| **Statistics** | Total: `61` |\n| **Undetected** | `50` |\n| **Clean** | `10` |\n| **Suspicious** | `0` |\n| **Malicious** | `1` |\n\n\n\n**ReversingLabs DNS Results**: `example.com`\n\n| **Type** | **Value** | **Resolver** |\n| :- | :- | :- |\n| `A` | `93.184.215.14` | `ReversingLabs` |\n\n\n\n**Last ReversingLabs DNS record resolution:** `2026-12-01T00:00:00`\n"
+}

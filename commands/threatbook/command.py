@@ -72,7 +72,7 @@ def _classify(raw):
 
 
 def _cell(value):
-    return str(value).replace('`', '').replace('|', '/')
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
 
 def _join_capped(values, cap):
@@ -222,7 +222,7 @@ def process(command, channel, username, params, files, conn):
         # rc=-3 = invalid input, rc=-4 = quota exceeded, rc=-1 = no record, etc.
         if rc == -1:
             return {'messages': [{'text': f"ThreatBook: no record for `{resource}`."}]}
-        return {'messages': [{'text': f"ThreatBook error (code `{rc}`): {_cell(verbose)}"}]}
+        return {'messages': [{'text': f"ThreatBook error (code `{_cell(rc)}`): `{_cell(verbose)}`"}]}
 
     text = _format_response(resource, endpoint, payload.get('data'), max_tags, max_judgments)
     if not text:

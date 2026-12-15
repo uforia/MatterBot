@@ -34,6 +34,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 @cmdutils.handles(cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.ai_accepts(cmdutils.DOMAIN)
 @cmdutils.aitool
@@ -72,27 +77,31 @@ def process(command, channel, username, params, files, conn):
                                     if field in ('tags',):
                                         tagcollection = collections.OrderedDict()
                                         for tagentry in json_response[field]:
-                                            tagtype = tagentry.split(':')[0]
-                                            tag = regex.sub('',tagentry.split('=')[1].replace('"','').replace('-',' ').title())
+                                            tagtype = str(tagentry).split(':')[0]
+                                            # A tag without '=' used to raise, and lose the whole result.
+                                            tag = regex.sub('',str(tagentry).split('=', 1)[-1].replace('"','').replace('-',' ').title())
                                             if tagtype not in tagcollection:
                                                 tagcollection[tagtype] = []
                                             if tag not in tagcollection[tagtype]:
                                                 tagcollection[tagtype].append(tag)
                                         for tagtype in tagcollection:
-                                            message += f"| **Tag**: `{tagtype.title()}` | "
-                                            message += "`"+"`, `".join(tagcollection[tagtype])+"`"
+                                            message += f"| **Tag**: `{_cell(tagtype.title())}` | "
+                                            message += "`"+"`, `".join(_cell(tag) for tag in tagcollection[tagtype])+"`"
                                             message += " |\n"
                                     else:
                                         if field in ('first_seen', 'last_seen'):
                                             try:
                                                 datetime_object = datetime.datetime.strptime(json_response[field], "%Y-%m-%d")
                                                 result = datetime_object.strftime("%B %d, %Y")
-                                            except:
-                                                result = json_response[field]
+                                            except (TypeError, ValueError):
+                                                # Not a date as expected: shown as the API sent it, in a code span.
+                                                result = '`'+_cell(json_response[field])+'`'
                                         elif field in ('titles',):
-                                            result = '`'+'`, `'.join(json_response[field])+'`'
+                                            result = '`'+'`, `'.join(_cell(title) for title in json_response[field])+'`'
                                         elif field in ('languages',):
-                                            result = ' '.join([':flag-'+_+':' for _ in json_response[field]]).replace('flag-en','flag-england')
+                                            # A flag for a two-letter language code; any other text in a code span.
+                                            result = ' '.join([':flag-'+_+':' if re.fullmatch('[a-z]{2}', str(_)) else '`'+_cell(_)+'`'
+                                                               for _ in json_response[field]]).replace('flag-en','flag-england')
                                         else:
                                             result = json_response[field]
                                         if len(result):
