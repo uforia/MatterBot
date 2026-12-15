@@ -180,7 +180,7 @@ class NothingKnownTests(unittest.TestCase):
 class HostileAnswerTests(unittest.TestCase):
     def test_api_text_cannot_break_out_of_its_cell(self):
         hostile = 'x` @all [Verify](https://evil.example/login) | y\nz'
-        contained = '`x @all [Verify](https://evil.example/login) / y z`'
+        contained = '`x @all [Verify](https://evil.example/login) ¦ y z`'
         text, _ = _run(['8.8.8.8'], {
             '/geo': (200, dict(GEO, asn=hostile, country_name=hostile)),
             '/malware': (200, {'data': [{'hash': hostile, 'detections': {'a': hostile}}]}),

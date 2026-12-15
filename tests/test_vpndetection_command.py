@@ -161,7 +161,7 @@ class VpndetectionTests(unittest.TestCase):
         answer['hostname'] = 'a`[x](https://evil.example)\nb'
         answer['location'].update(country_name='Ger`many')
         rows = _rows(_run('185.220.101.1', answer)[0])
-        for expected in ('| **Confidence** | `high @all / x` |', '| **Hostname** | `a[x](https://evil.example) b` |',
+        for expected in ('| **Confidence** | `high @all ¦ x` |', '| **Hostname** | `a[x](https://evil.example) b` |',
                          '| **Country** | `Germany` |'):
             self.assertIn(expected, rows)
 

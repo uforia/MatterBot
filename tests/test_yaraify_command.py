@@ -109,8 +109,8 @@ class AnswerTests(unittest.TestCase):
         answer['data']['tasks'][0]['static_results'] = [{'rule_name': 'x` @all | [y](https://evil.example)\nz'}]
         answer['data']['tasks'][0]['file_name'] = 'a`@here|b'
         text = _text(answer)
-        self.assertIn('| `x @all / [y](https://evil.example) z` |', text)
-        self.assertIn('`a@here/b, ', text)
+        self.assertIn('| `x @all ¦ [y](https://evil.example) z` |', text)
+        self.assertIn('`a@here¦b, ', text)
 
     def test_an_unknown_hash_and_an_answer_with_nothing_in_it(self):
         self.assertEqual(_text({'query_status': 'no_results'}), f'Yaraify has no record for `{SHA256}` (sha256).')

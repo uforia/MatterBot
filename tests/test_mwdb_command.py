@@ -176,7 +176,7 @@ class HashTests(unittest.TestCase):
         row = next(line for line in text.split('\n') if line.startswith('| **Filename**'))
         self.assertEqual(row.count('|'), 3)
         self.assertEqual(row.count('`'), 2)
-        self.assertIn('| **Tags** | `@channel/` |', text)
+        self.assertIn('| **Tags** | `@channel¦` |', text)
 
 
 class SearchTests(unittest.TestCase):

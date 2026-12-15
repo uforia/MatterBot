@@ -86,7 +86,7 @@ class CertificateTests(unittest.TestCase):
 
     def test_api_text_stays_in_its_code_span(self):
         text, _ = _run([_issuance(1, '2026-01-01T00:00:00Z', names=('a` @all | [x](https://evil.example)\nb',))])
-        self.assertIn('| `a @all / [x](https://evil.example) b` | `Sectigo` |', text)
+        self.assertIn('| `a @all ¦ [x](https://evil.example) b` | `Sectigo` |', text)
 
     def test_no_certificates(self):
         self.assertEqual(_run([])[0], 'SSLMate: no certificates found for `example.com`.')

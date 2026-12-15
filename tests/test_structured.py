@@ -1,5 +1,6 @@
 """A structured module result renders to the legacy shape, and data stays data."""
 
+import re
 import unittest
 
 from matterbot_structured import (
@@ -137,7 +138,7 @@ class HostileDataTests(unittest.TestCase):
     def _assert_contained(self, text, lines_expected):
         lines = text.split('\n')
         self.assertEqual(len(lines), lines_expected, text)
-        cell = '`ZQ1 @all [p](https://evil.example/p) ZQ2/ZQ3 ZQ4`'
+        cell = '`ZQ1 @all [p](https://evil.example/p) ZQ2¦ZQ3 ZQ4`'
         hits = [line for line in lines if 'ZQ1' in line]
         self.assertEqual(len(hits), 1)
         self.assertIn(cell, hits[0])
@@ -163,7 +164,7 @@ class HostileDataTests(unittest.TestCase):
     def test_a_value_that_is_not_text_is_rendered_as_its_str(self):
         # The API decides the type of a value; a surprise must not fail the lookup.
         lines = _text(_result([_field('A', {'k': 'a|b`'}), _field('B', ['x', 1]), _field('C', False)])).split('\n')
-        self.assertEqual(lines[4:], ["| **A** | `{'k': 'a/b'}` |", "| **B** | `['x', 1]` |", '| **C** | `False` |'])
+        self.assertEqual(lines[4:], ["| **A** | `{'k': 'a¦b'}` |", "| **B** | `['x', 1]` |", '| **C** | `False` |'])
 
     def test_a_field_name_cannot_add_a_cell_or_a_line(self):
         lines = _text(_result([_field('a|b\nc', 'v')])).split('\n')
@@ -254,7 +255,7 @@ class CardTests(unittest.TestCase):
     def test_hostile_data_in_a_record_line_stays_in_its_code_span(self):
         text = self._card(_result([_field('Host', HOSTILE)], [_field('Host', 'b.example')]))['attachments'][0]['text']
         self.assertEqual(text.count('\n'), 1)
-        self.assertNotIn('@all', ''.join(part for index, part in enumerate(text.split('`')) if index % 2 == 0))
+        self.assertNotIn('@all', re.sub(r'(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)', '', text))
 
     def test_every_section_is_an_attachment_with_its_heading_and_tone(self):
         result = {'source': 'Example source', 'responses': [
@@ -285,11 +286,32 @@ class CardTests(unittest.TestCase):
 
     def test_hostile_data_stays_in_its_code_span_in_a_card(self):
         card = self._card(_result([_field('Owner', HOSTILE), _field('Site', HOSTILE, 'url')]))
-        for field in card['attachments'][0]['fields']:
-            value = field['value']
-            self.assertTrue(value.startswith('`') and value.endswith('`'), value)
-            self.assertEqual(value.count('`'), 2)
+        owner, site = card['attachments'][0]['fields']
+        self.assertEqual(owner['value'], '``ZQ1` @all [p](https://evil.example/p) ZQ2|ZQ3 ZQ4``')
+        for value in (owner['value'], site['value']):
+            # One code span: it ends at the first run of exactly as many backticks as opened it.
+            fence = re.match('`+', value).group()
+            inner = value[len(fence):-len(fence)]
+            self.assertTrue(value.endswith(fence) and not inner.endswith('`') and not inner.startswith('`'), value)
+            self.assertLess(max(map(len, re.findall('`+', inner)), default=0), len(fence), value)
             self.assertNotIn('\n', value)
+
+    def test_a_card_shows_a_value_as_sent(self):
+        # A card holds no table, so a pipe stays a pipe. The text shows it as a broken bar, and no backtick.
+        for value, card, text in (('a | b', '`a | b`', '`a ¦ b`'),
+                                  ('x`y', '``x`y``', '`xy`'),
+                                  ('`lead', '`` `lead ``', '`lead`'),
+                                  ('trail`', '`` trail` ``', '`trail`'),
+                                  ('``two`` and `one`', '``` ``two`` and `one` ```', '`two and one`'),
+                                  ('a\r\nb', '`a b`', '`a b`')):
+            with self.subTest(value=value):
+                result = _result([_field('Owner', value)])
+                self.assertEqual(self._card(result)['attachments'][0]['fields'][0]['value'], card)
+                self.assertIn(f'| **Owner** | {text} |', _text(result))
+
+    def test_a_record_line_shows_a_value_as_sent(self):
+        text = self._card(_result([_field('Host', 'a|b`c')], [_field('Host', 'b.example')]))['attachments'][0]['text']
+        self.assertEqual(text, '- **Host**: ``a|b`c``\n- **Host**: `b.example`')
 
     def test_uploads_and_card_travel_together(self):
         result = _result([_field('A', '1')])

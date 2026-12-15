@@ -62,7 +62,7 @@ groups.
 
 | String | Treated as | Rendered |
 | :- | :- | :- |
-| a field's `value` | data, usually an API's answer | `str()` of it inside a code span, with backticks removed, `\|` turned into `/` and line breaks into spaces; empty becomes `-` |
+| a field's `value` | data, usually an API's answer | `str()` of it inside a code span, line breaks turned into spaces; empty becomes `-`. In the text, backticks are removed and `\|` becomes `¦`, as a table cell needs. In a card, it is shown as sent: the code span opens with one backtick more than the longest run in the value |
 | `source`, `paragraph`, a field's `name` and `group` | Markdown the module wrote | as it is, on one line |
 | `preamble`, `raw_markdown` | Markdown the module wrote | as it is |
 | the `value` of a field typed `x-mb:markdown` | Markdown the module wrote | as it is, on one line, `\|` turned into `/` |
@@ -101,8 +101,9 @@ read the text, which is the same either way.
 - The message keeps the source and the first preamble because Mattermost does
   not search attachments. A lookup stays findable by its indicator when the
   module names it in that preamble.
-- Mattermost renders Markdown and mentions in an attachment, so a field value
-  is formatted exactly as in the text: data stays inside a code span.
+- Mattermost renders Markdown and mentions in an attachment, so data stays
+  inside a code span there too. A card holds no table, so a value keeps its
+  pipes and backticks: a command reads as it was sent.
   `tests/test_command_output_safety.py` judges every string of the card with
   the same rules as the text.
 - `tone` says how the result reads, and only the module knows that. `netapi`

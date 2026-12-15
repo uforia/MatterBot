@@ -138,7 +138,7 @@ class HostileAnswerTests(unittest.TestCase):
         answer = dict(LISTED_IP, block_reason='x` @all [Verify](https://evil.example/login) | y\nz',
                       first_seen='2026-11-03`', registrar={'name': 'r` @here `'})
         lines = _text(_run(['1.0.166.69'], payload=answer)[0]).splitlines()
-        self.assertIn('| **Reason** | `x @all [Verify](https://evil.example/login) / y z` |', lines)
+        self.assertIn('| **Reason** | `x @all [Verify](https://evil.example/login) ¦ y z` |', lines)
         self.assertIn('| **First Seen** | `2026-11-03` |', lines)
         self.assertIn('| **Registrar** | `r @here ` |', lines)
 

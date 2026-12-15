@@ -101,8 +101,8 @@ class RipewhoisTests(unittest.TestCase):
     def test_registry_text_stays_in_its_code_span(self):
         answer = _answer([('descr', 'Evil` @all | [x](https://evil.example)\nrow'), ('country', 'N`L'), ('netname', 'a|b')])
         rows = _rows(_run('8.8.8.8', answer)[0])
-        for expected in ('| **Organisation** | `Evil @all / [x](https://evil.example) row` |',
-                         '| **Country** | `NL` |', '| **Network Name** | `a/b` |'):
+        for expected in ('| **Organisation** | `Evil @all ¦ [x](https://evil.example) row` |',
+                         '| **Country** | `NL` |', '| **Network Name** | `a¦b` |'):
             self.assertIn(expected, rows)
 
 

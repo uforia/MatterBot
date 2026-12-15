@@ -39,6 +39,8 @@ legacy shape and need no knowledge of this one. Stdlib and matterbot_formatting
 only, so the safety harness can load it from a trusted checkout.
 """
 
+import re
+
 from matterbot_formatting import defang_ioc
 
 RENDERS = ('table', 'list', 'kv')
@@ -189,8 +191,9 @@ def render_card(result):
     field/value section becomes the attachment's fields, with a full-width
     field named after each group where one starts; several records
     become one line each in the attachment's text. A card never holds a table. A field value is formatted by
-    format_field() exactly as in the text: Mattermost renders Markdown and
-    mentions in an attachment, so data keeps its code span there too.
+    format_field(card=True): Mattermost renders Markdown and mentions in an
+    attachment, so data keeps its code span there too, but as sent, its pipes
+    and backticks included.
     """
     source = _one_line(result['source'])
     head, attachments = [f'**{source}**'], []
@@ -233,7 +236,7 @@ def _card_fields(records):
             if field.get('group') and field['group'] != group:
                 group = field['group']
                 fields.append({'title': _one_line(group), 'value': '', 'short': False})
-            fields.append({'title': _one_line(field['name']), 'value': format_field(field),
+            fields.append({'title': _one_line(field['name']), 'value': format_field(field, card=True),
                            'short': len(str(field['value'])) <= SHORT_VALUE})
     return fields
 
@@ -241,7 +244,8 @@ def _card_fields(records):
 def _render_card_lines(records):
     """Several records in a card: one bullet a record, its fields side by side."""
     return '\n'.join(
-        '- ' + ' · '.join(f"**{_cell_markdown(field['name'])}**: {format_field(field)}" for field in record['fields'])
+        '- ' + ' · '.join(f"**{_cell_markdown(field['name'])}**: {format_field(field, card=True)}"
+                          for field in record['fields'])
         for record in records)
 
 
@@ -292,12 +296,13 @@ def _render_list(records):
     return '\n\n'.join(blocks)
 
 
-def format_field(field):
-    """One field's value, ready for a table cell or a list item."""
+def format_field(field, card=False):
+    """One field's value, ready for a table cell or a list item, or with card=True for a card."""
     stixtype = field.get('stixtype') or ''
     if stixtype == MARKDOWN:
         return _cell_markdown(field['value']) or '-'
-    return _code(defang_ioc(field['value'], stixtype))
+    value = defang_ioc(field['value'], stixtype)
+    return _card_code(value) if card else _code(value)
 
 
 def _one_line(text):
@@ -312,8 +317,29 @@ def _cell_markdown(text):
 
 
 def _code(text):
-    """Data inside a code span it cannot leave (the house _cell() rule)."""
-    text = str(text).replace('`', '').replace('|', '/').replace('\r', '').replace('\n', ' ')
+    """Data inside a code span it cannot leave (the house _cell() rule).
+
+    In a table a pipe would end the cell, code span or not: it becomes a broken
+    bar, which still reads as one.
+    """
+    text = str(text).replace('`', '').replace('|', '\u00a6').replace('\r', '').replace('\n', ' ')
     if not text.strip():
         return '-'
     return f'`{text}`'
+
+
+def _card_code(text):
+    """Data in a card: as sent, on one line, inside a code span it cannot leave.
+
+    A card holds no table, so a pipe stays a pipe. A code span ends at the
+    first run of exactly as many backticks as opened it, so it is opened with
+    one more than the longest run in the value; a space keeps a backtick at
+    either end from joining the fence, and Markdown drops that space again.
+    """
+    text = ' '.join(str(text).splitlines())
+    if not text.strip():
+        return '-'
+    fence = '`' * (max(map(len, re.findall('`+', text)), default=0) + 1)
+    if text.startswith('`') or text.endswith('`'):
+        text = f' {text} '
+    return f'{fence}{text}{fence}'

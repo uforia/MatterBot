@@ -61,7 +61,7 @@ class OnionlookupTests(unittest.TestCase):
         rows = _rows(message)
         self.assertIn('| **Languages** | `cs, hu, tr, sw, ko, is, ga, it, pt, ru, zh, fa, en, ca, uk, fr, sq, ka, km, '
                       'el, pl, vi, ja, ar, de, es, be, nl` |', rows)
-        self.assertTrue(rows[-1].startswith('| **Page Titles** | `Tor Project / Çevrimiçi anonimlik · '))
+        self.assertTrue(rows[-1].startswith('| **Page Titles** | `Tor Project ¦ Çevrimiçi anonimlik · '))
         self.assertTrue(rows[-1].endswith(' and 32 more` |'))
 
     def test_language_codes_are_shown_as_codes_not_as_flags(self):
@@ -104,7 +104,7 @@ class OnionlookupTests(unittest.TestCase):
         answer['titles'] = ['Shop` @all | [x](https://evil.example)\nrow']
         answer['tags'] = ['bad` @here|type:x="y"', 'infoleak:z="a`b"']
         rows = _rows(_run(ONION, answer)[0])
-        self.assertIn('| **Page Titles** | `Shop @all / [x](https://evil.example) row` |', rows)
+        self.assertIn('| **Page Titles** | `Shop @all ¦ [x](https://evil.example) row` |', rows)
         self.assertIn('| **Tags** | `Y` |', rows)
         self.assertIn('| **Infoleak Tags** | `AB` |', rows)
 

@@ -147,7 +147,7 @@ class Ip2locationioTests(unittest.TestCase):
         answer['as'] = 'Org` @all `'
         rows = _rows(_text(_run(['8.8.8.8'], payload=answer)[0]))
         for expected in ('| **Country** | `United States` |',
-                         '| **City** | `a @here / b c` |',
+                         '| **City** | `a @here ¦ b c` |',
                          '| **ASN** | `AS15169` |',
                          '| **Organisation** | `Org @all ` |',
                          '| **Proxy Type** | `VPN [x](https://evil.example)` |'):

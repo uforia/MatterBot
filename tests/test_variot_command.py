@@ -173,7 +173,7 @@ class SearchTests(unittest.TestCase):
         _, text, asked = _run(['search', 'a&b', 'router'], _page(ROWS))
         self.assertEqual(asked, [('https://www.variotdbs.pl/vulns/', {'free_text': 'a&b router'})])
         self.assertIn('VARIoT search for `a&b router` in titles and descriptions, 2 results:', text)
-        self.assertIn('| `CVE-2024-0001, CVE-2024-0002` | `Example cross-site / scripting` |', text)
+        self.assertIn('| `CVE-2024-0001, CVE-2024-0002` | `Example cross-site ¦ scripting` |', text)
         self.assertNotIn('Not a cell', text)
 
     def test_more_results_than_shown(self):

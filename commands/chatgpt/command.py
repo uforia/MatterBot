@@ -53,8 +53,11 @@ def process(command, channel, username, params, files, conn):
             if 'error' in answer:
                 reply = "An error occurred querying OpenAI: `"+_cell(answer['error']['message'])+'`'
             if 'choices' in answer:
-                # In the code block: no run of backticks in the answer may close it.
-                reply = '\n```%s\n```' % (sanitize_block(answer['choices'][0]['message']['content'][1:]),)
+                # In the code block: no run of backticks in the answer may close it. The answer
+                # starts on a line of its own: on the fence's line it is the block's language,
+                # and a backtick there means no block at all.
+                content = str(answer['choices'][0]['message']['content']).lstrip('\r\n')
+                reply = '\n```\n%s\n```' % (sanitize_block(content),)
             if reply:
                 return {'messages': [
                     {'text': reply},
