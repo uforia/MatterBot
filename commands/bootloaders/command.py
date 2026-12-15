@@ -32,6 +32,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     messages = []
     try:
@@ -84,9 +89,9 @@ def process(command, channel, username, params, files, conn):
                             found = True
                         elif 'KnownVulnerableSamples' in loldriver:
                             for KnownVulnerableSample in loldriver['KnownVulnerableSamples']:
-                                if filename == KnownVulnerableSample['Filename'] or \
-                                   filename == KnownVulnerableSample['InternalName'] or \
-                                   filename == KnownVulnerableSample['OriginalFilename']:
+                                if filename == KnownVulnerableSample.get('Filename','').lower() or \
+                                   filename == KnownVulnerableSample.get('InternalName','').lower() or \
+                                   filename == KnownVulnerableSample.get('OriginalFilename','').lower():
                                     found = True
                     if found:
                         uploads = []
@@ -110,12 +115,13 @@ def process(command, channel, username, params, files, conn):
                             'Imports',
                             'ImportedFunctions',
                         ]
+                        verified = ''
                         if 'Verified' in loldriver:
-                            if loldriver['Verified'].lower() == 'true':
+                            if str(loldriver['Verified']).lower() == 'true':
                                 verified = ':white_check_mark:'
                             else:
                                 verified = ':x:'
-                        message =  '\n| Bootloaders | **%s**: `%s` %s |' % (type,query,verified)
+                        message =  '\n| Bootloaders | **%s**: `%s` %s |' % (type,_cell(query),verified)
                         message += '\n| :- | :- |'
                         uploads = []
                         importFiles = set()
@@ -123,14 +129,18 @@ def process(command, channel, username, params, files, conn):
                         authentihashes = set()
                         richpeheaderhashes = set()
                         for field in fields:
+                            # An entry does not have every field.
+                            if field not in loldriver:
+                                continue
                             if field == 'Commands':
                                 value = loldriver[field]['Command'].replace('|','¦').replace('\n','; ').strip('; ') if len(loldriver[field]['Command']) else 'N/A'
                                 value += ' (%s)' % loldriver[field]['Usecase'].replace('|','¦').replace('\n','; ').strip('; ')
-                                message += '\n| **%s** | `%s` |' % (field,value)
+                                message += '\n| **%s** | `%s` |' % (field,_cell(value))
                             elif field == 'Resources':
                                 urls = []
                                 for resource in loldriver[field]:
-                                    urls.append('[%s](%s)' % (resource,resource))
+                                    # A link only for a plain web address; any other text in a code span.
+                                    urls.append('[%s](%s)' % (resource,resource) if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(resource)) else '`%s`' % _cell(resource))
                                     value = ', '.join(urls)
                                 message += '\n| **%s** | %s |' % (field,value)
                             elif field == 'KnownVulnerableSamples':
@@ -167,20 +177,20 @@ def process(command, channel, username, params, files, conn):
                                         except:
                                             pass
                                     if len(uploads):
-                                        value = '`, `'.join(filenames)
+                                        value = '`, `'.join(_cell(name) for name in filenames)
                                         message += '\n| **%s** | `%s`' % (field,value)
                             else:
                                 value = loldriver[field]
                                 if len(value):
-                                    message += '\n| **%s** | `%s` |' % (field,value)
-                        if len(authentihash):
-                            message += '\n| **Authentihash** | `%s` |' % ('`, `'.join(authentihashes))
+                                    message += '\n| **%s** | `%s` |' % (field,_cell(value))
+                        if len(authentihashes):
+                            message += '\n| **Authentihash** | `%s` |' % ('`, `'.join(_cell(v) for v in sorted(authentihashes, key=str)))
                         if len(richpeheaderhashes):
-                            message += '\n| **RichPEHeaderHash** | `%s` |' % ('`, `'.join(richpeheaderhashes))
+                            message += '\n| **RichPEHeaderHash** | `%s` |' % ('`, `'.join(_cell(v) for v in sorted(richpeheaderhashes, key=str)))
                         if len(importFiles):
-                            message += '\n| **Imports** | `%s` |' % ('`, `'.join(importFiles))
+                            message += '\n| **Imports** | `%s` |' % ('`, `'.join(_cell(v) for v in sorted(importFiles, key=str)))
                         if len(importFunctions):
-                            message += '\n| **Imported Functions** | `%s` |' % ('`, `'.join(importFunctions))
+                            message += '\n| **Imported Functions** | `%s` |' % ('`, `'.join(_cell(v) for v in sorted(importFunctions, key=str)))
                         message += '\n\n'
                         if len(uploads):
                             messages.append({'text': message, 'uploads': uploads})

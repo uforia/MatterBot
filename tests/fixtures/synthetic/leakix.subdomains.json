@@ -1,0 +1,12 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": [
+  {
+   "subdomain": "www.example.com",
+   "distinct_ips": "2",
+   "last_seen": "2026-12-01T00:00:00Z"
+  }
+ ],
+ "reply": "| **LeakIX `example.com` lookup** | **Subdomain** | **Unique IPs** | **Last Seen** |\n| -: |:- |:- |:- |\n| **Result** `1` | `www.example.com` |`2` |`2026-12-01T00:00:00Z` |\n\n"
+}

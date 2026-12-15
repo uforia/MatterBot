@@ -1,0 +1,21 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "d41d8cd98f00b204e9800998ecf8427e",
+ "settings": {
+  "CACHE": "{tmp}/loldrivers.json"
+ },
+ "answer": [
+  {
+   "Category": "vulnerable driver",
+   "KnownVulnerableSamples": [
+    {
+     "MD5": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+   ]
+  }
+ ],
+ "reply": "LOLDrivers cache rebuilt.\n\n| LOLDrivers | **MD5**: `d41d8cd98f00b204e9800998ecf8427e`  |\n| :- | :- |\n| **Category** | `vulnerable driver` |\n\n",
+ "unreached": {
+  "0.KnownVulnerableSamples.0.MD5": "the hash the query matches; any other text matches nothing"
+ }
+}

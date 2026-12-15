@@ -1,0 +1,43 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "8.8.8.8",
+ "answer": {
+  "Services": [
+   {
+    "host": "dns.google",
+    "ip": "8.8.8.8",
+    "reverse": "dns.google",
+    "protocol": "https",
+    "port": "443",
+    "leak": {
+     "severity": "low"
+    },
+    "summary": "HTTP/1.1 200 OK Server: gws",
+    "ssl": {
+     "enabled": true
+    }
+   }
+  ],
+  "Leaks": [
+   {
+    "events": [
+     {
+      "host": "dns.google",
+      "ip": "8.8.8.8",
+      "reverse": "dns.google",
+      "protocol": "https",
+      "port": "443",
+      "leak": {
+       "severity": "low"
+      },
+      "summary": "Exposed .git directory",
+      "ssl": {
+       "enabled": true
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "reply": "| **LeakIX `8.8.8.8` lookup** | **Hostname** | **IP** | **Reverse** | **Protocol** | **Port** | **Vulnerable** | **Content** |\n| -: |:- |:- |:- |:- |:- |:- |:- |\n| **Result** `1` | `dns.google` |`8.8.8.8` |`dns.google` |`HTTPS (SSL/TLS)` |`443` |`Low` |`HTTP/1.1 200 OK Server: gws` |\n\n\n\n| **LeakIX `8.8.8.8` lookup** | **Hostname** | **IP** | **Reverse** | **Protocol** | **Port** | **Vulnerable** | **Content** |\n| -: |:- |:- |:- |:- |:- |:- |:- |\n| **Result** `1` | `dns.google` |`8.8.8.8` |`dns.google` |`HTTPS (SSL/TLS)` |`443` |`Low` |`Exposed .git directory` |\n\n"
+}

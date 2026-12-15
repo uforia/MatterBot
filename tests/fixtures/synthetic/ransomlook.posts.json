@@ -1,0 +1,17 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "posts",
+ "params": [
+  "posts"
+ ],
+ "answer": [
+  {
+   "discovered": "2026-12-01 00:00:00.000000",
+   "group_name": "examplegang",
+   "post_title": "Example Corp",
+   "description": "Data published",
+   "screen": "/screenshots/examplegang/example.png"
+  }
+ ],
+ "reply": "**Ransomlook Posts** - Last `10` entries\n\n| Timestamp | Group | Title | Description | Screenshot |\n| :- | :- | :- | :- | :- |\n| `2026-12-01 00:00:00.000000` | `examplegang` | `Example Corp` | `Data published` | [`example.png`](https://www.ransomlook.io//screenshots/examplegang/example.png) |\n\n\n"
+}

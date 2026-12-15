@@ -1,0 +1,26 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "AS15169",
+ "answer": {
+  "data": {
+   "asn": {
+    "asnName": "GOOGLE",
+    "source": "ARIN",
+    "country": {
+     "iso": "US"
+    },
+    "asnDegree": {
+     "peer": "120",
+     "provider": "3"
+    },
+    "latitude": "37.4",
+    "longitude": "-122.1"
+   }
+  },
+  "display_name": "Mountain View, Santa Clara County, California, United States"
+ },
+ "reply": "ASN WHOIS lookup for `15169`: Name: `GOOGLE`, Address: `Mountain View, Santa Clara County, California, United States`, Latitude/Longitude: `37.4`/`-122.1` :flag-us:, Peers/Providers: `120`/`3`, Source: `ARIN`",
+ "unreached": {
+  "data.asn.country.iso": "shown only as a flag, for a two-letter code"
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "e",
+ "params": [
+  "sw",
+  "e"
+ ],
+ "answer": {
+  "responseCode": "SUCCESS",
+  "hasMore": "0",
+  "assetListData": {
+   "asset": [
+    {
+     "address": "192.0.2.10",
+     "dnsName": "srv01.example.com",
+     "assetName": "SRV01",
+     "tagList": {
+      "tag": [
+       {
+        "tagName": "Production"
+       }
+      ]
+     },
+     "softwareListData": {
+      "software": [
+       {
+        "discoveredName": "OpenSSL",
+        "version": "3.0.13"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "reply": "\n**Qualys Cyber Security Asset Management query results**\n*Querytype*: `software` | *Query*: `e` | *Assets*: `1` \n\n\n| Product | Version | Count |\n| :- | -: | -: |\n| `Openssl` | `3.0.13` | 1 |\n\n\nCSV of Qualys results:",
+ "unreached": {
+  "assetListData.asset.0.address": "only in the CSV file",
+  "assetListData.asset.0.assetName": "only in the CSV file",
+  "assetListData.asset.0.dnsName": "only in the CSV file",
+  "assetListData.asset.0.tagList.tag.0.tagName": "only in the CSV file",
+  "hasMore": "a count of pages; other text fails the lookup",
+  "responseCode": "checked, not shown"
+ }
+}
