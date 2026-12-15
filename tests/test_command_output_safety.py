@@ -77,7 +77,12 @@ SAMPLES = {
 }
 FREE_TEXT = 'hello there'
 KEY_NAME = re.compile(r'^(key|apikey|api_key|token|secret|password|apitoken)$', re.I)
-CODE_SPAN = re.compile(r'(`+)(.+?)\1')
+# A code span ends at the first run of exactly as many backticks as opened it,
+# so a run is matched whole: a card opens one with more backticks than the value holds.
+CODE_SPAN = re.compile(r'(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)')
+# A line that opens or closes a fenced code block. A backtick fence holds no other
+# backtick on its line: ````a``` b```` is a code span, not a fence.
+FENCE = re.compile(r'```+[^`]*$')
 REQUESTS_MODULES = ('requests', 'requests.exceptions', 'requests.utils', 'requests.auth', 'requests.adapters')
 # Packages a module imports that load `requests` themselves when they are imported, which the
 # fake cannot stand in for (tldextract needs requests.adapters.BaseAdapter). See _preloaded().
@@ -316,7 +321,7 @@ def _escapes(text):
     problems, fenced = set(), False
     for raw in text.split('\n'):
         line = raw.lower()
-        if line.lstrip().startswith('```'):
+        if FENCE.match(line.lstrip()):
             fenced = not fenced
             continue
         if fenced:
@@ -550,6 +555,17 @@ class HarnessTests(unittest.TestCase):
         card['attachments'][0]['fields'][0]['value'] = '`' + HOSTILE.replace('`', '').replace('\n', ' ') + '`'
         self.assertEqual(_escapes('\n'.join(_card_lines(card))), ([], True))
         self.assertEqual(_card_lines(None), [])
+
+    def test_a_code_span_ends_at_a_run_as_long_as_the_one_that_opened_it(self):
+        # A card opens a span with more backticks than the value holds, so its backticks stay shown.
+        self.assertEqual(_escapes('``ZQ1` @all [p](https://evil.example/p) ZQ2|ZQ3 ZQ4``'), ([], True))
+        self.assertEqual(_escapes('``ZQ1` @all``` x'), (['posts a mention outside a code span'], True))
+
+    def test_a_line_with_a_backtick_after_its_fence_opens_no_code_block(self):
+        # Markdown reads it as text, so the lines after it are still checked.
+        self.assertEqual(_escapes('```ZQ1` x\n@all'), (['posts a mention outside a code span'], True))
+        self.assertEqual(_escapes('````ZQ1 ``` x````\n@all'), (['posts a mention outside a code span'], True))
+        self.assertEqual(_escapes('```\n@all\n```'), ([], False))
 
     def test_a_structured_result_that_cannot_be_rendered_is_a_crash(self):
         rules = {rule for rule, _ in self._check(STRUCTURED_MALFORMED)}

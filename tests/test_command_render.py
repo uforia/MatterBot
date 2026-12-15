@@ -281,7 +281,7 @@ def _replies(name, fixture, answers):
 
 
 def fences(text):
-    return sum(1 for line in text.split('\n') if line.lstrip().startswith('```'))
+    return sum(1 for line in text.split('\n') if safety.FENCE.match(line.lstrip()))
 
 
 def breakouts(text, ordinary=None):
@@ -291,14 +291,14 @@ def breakouts(text, ordinary=None):
         problems.append('opens or closes a code block')
     fenced = False
     for line in text.split('\n'):
-        if line.lstrip().startswith('```'):
+        if safety.FENCE.match(line.lstrip()):
             fenced = not fenced
             continue
         if fenced:
             continue
         problems.extend(f'starts a line with {start!r}' for start in LINE_STARTS
                         if line.lstrip().lower().startswith(start))
-        if line.count('`') % 2:
+        if safety.CODE_SPAN.sub('', line).count('`') % 2:
             problems.append('ends a code span (an odd number of backticks on a line)')
     return sorted(set(problems))
 
@@ -408,6 +408,9 @@ class BreakoutTests(unittest.TestCase):
         self.assertIn("starts a line with '` zq6'", breakouts('| `ZQ5 ``` >forged #h1\n` ZQ6` |'))
         self.assertIn('ends a code span (an odd number of backticks on a line)', breakouts('| `a`b` |'))
         self.assertIn('posts a mention outside a code span', breakouts('| `a` @all |'))
+        # A card's code span opens with more backticks than the value holds; a fence holds no other backtick.
+        self.assertEqual([], breakouts('- **Owner**: ``ZQ1` x`` · **B**: `c`'))
+        self.assertEqual([], breakouts('````ZQ5 ``` >forged #h1 ` ZQ6````', ordinary='a'))
 
 
 if __name__ == '__main__':

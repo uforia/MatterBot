@@ -194,7 +194,7 @@ class RequestTests(unittest.TestCase):
         answer = {'results': [_hit(fqdn='x` @all | [y](https://evil.example)\nz.example.com', actor='a` @here')]}
         rows = _rows(_run('example.com', answer)[1])
         self.assertIn('| **Actor** | `a @here` |', rows)
-        self.assertIn('| **Subdomains** | `x @all / [y](https://evil.example) z.example.com` |', rows)
+        self.assertIn('| **Subdomains** | `x @all ¦ [y](https://evil.example) z.example.com` |', rows)
 
 
 if __name__ == '__main__':

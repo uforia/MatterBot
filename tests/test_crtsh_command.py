@@ -95,7 +95,7 @@ class CrtshTests(unittest.TestCase):
     def test_certificate_text_stays_in_its_code_span(self):
         hostile = dict(FULL, common_name='x` @all | [y](https://evil.example)\nz', issuer_name='O=Evil` CA|x, CN=e')
         _, message, _ = _run([hostile])
-        self.assertEqual(_rows(message), ['| `x @all / [y](https://evil.example) z` | `Evil CA/x` | `2026-01-01 to 2026-04-01` |'])
+        self.assertEqual(_rows(message), ['| `x @all ¦ [y](https://evil.example) z` | `Evil CA¦x` | `2026-01-01 to 2026-04-01` |'])
 
 
 if __name__ == '__main__':

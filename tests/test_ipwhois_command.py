@@ -100,7 +100,7 @@ class IpwhoisTests(unittest.TestCase):
         answer.update(city='a` @here | b\nc', country='United` States')
         answer['connection']['org'] = 'Org [x](https://evil.example)`'
         rows = _rows(_run('8.8.8.8', answer)[0])
-        for expected in ('| **City** | `a @here / b c` |', '| **Country** | `United States` |',
+        for expected in ('| **City** | `a @here ¦ b c` |', '| **Country** | `United States` |',
                          '| **Organisation** | `Org [x](https://evil.example)` |'):
             self.assertIn(expected, rows)
 

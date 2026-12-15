@@ -171,7 +171,7 @@ class HostileAnswerTests(unittest.TestCase):
         text, _, _ = _run(['example.org'], search=_one_scan(page__title=hostile, task__time=hostile))
         rows = _rows(text)
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0].count('`x @all [Verify](https://evil.example/login) / y z`'), 2)
+        self.assertEqual(rows[0].count('`x @all [Verify](https://evil.example/login) ¦ y z`'), 2)
         self.assertEqual(len(text.split('\n')), 7)
 
     def test_a_scan_with_missing_fields_still_renders(self):
