@@ -14,21 +14,15 @@ APIURL = {
     },
 }
 CONTENTTYPE = 'application/json'
+# A hash lookup attaches the sample as the A1000 sends it. A sample that has not arrived this many
+# seconds after the command started is left out, with a note. MatterBot gives up on a command after
+# Matterbot.command_timeout (30 seconds by default), so keep this below it.
+SAMPLE_SECONDS = 20
 HELP = {
     'DEFAULT': {
-        'args': '<blob|hash|multi>',
-        'desc': 'Query MWDB for a blob, hash or multi-lookup (logical AND on e.g. multiple hashes, configs, texts) and display the results.',
-    },
-    'blob': {
-        'args': '<text>',
-        'desc': 'Query MWDB for text blobs containing <text> (same as \'text\' mode).',
-    },
-    'hash': {
-        'args': '<MD5|SHA1|SHA256|SSDEEP|...>',
-        'desc': 'Query MWDB for objects matching the given hash. If available/relevant, a ZIP of the malware and config analysis will also be returned.',
-    },
-    'multi': {
-        'args': '[<MD5>] [<SHA1>] [tag:<..>] [string] ...',
-        'desc': 'Query MWDB for objects matching the given combination of parameters (\'multi-search\' mode).',
+        'args': '[ip|host|url|hash] <value>',
+        'desc': 'Query ReversingLabs for an IP address, a domain, a URL or a file hash. A1000 (Spectra Analyze) answers all four; '
+                'for a hash TitaniumCloud (Spectra Intelligence) adds its malware presence, and the A1000 sample is attached '
+                'as the A1000 sends it.',
     },
 }

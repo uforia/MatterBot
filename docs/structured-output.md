@@ -154,6 +154,7 @@ Ported so far:
 | `botscout` | one record: the verdict, and how often BotScout saw the value as each kind in a group; `tone` danger for a listed one |
 | `sslmate` | several records as a table, one line each in the card; a note on the older certificates not shown |
 | `onionlookup` | one record in two groups (Seen, Content); its recorded answers in `tests/fixtures/onionlookup/`, see below |
+| `reversinglabs` | an A1000 sample as a card row, the A1000 answer attached as JSON and the sample as the A1000 sends it (downloaded last, within `SAMPLE_SECONDS`), and TitaniumCloud's malware presence as a card; an address, domain or URL as a card with its top threats and DNS records as tables |
 | `cyberthreat` | a record per hit on an address, one per domain with its subdomains, one for an actor; `tone` warning for a hit; recorded answers without indicators, see below |
 | `honeydb` | one record for the threat info, `tone` warning when the honeypots saw the address; the per-day history as a table with a link under it |
 | `euvd` | a record for an EUVD or CVE ID, `tone` danger for an exploited or critical one and warning for a high one, its references as a list; a search as a table of the 10 most recently updated, at most `MAX_PAGES` pages read, all of them in an attached CSV |

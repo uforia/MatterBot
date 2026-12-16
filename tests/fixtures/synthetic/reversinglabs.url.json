@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its statistics have no `suspicious` count: A1000 sends none (https://docs.reversinglabs.com/SpectraAnalyze/api-documentation/network-threat-intelligence/).",
  "query": "https://example.com/a",
  "answer": {
   "analysis": {
@@ -15,7 +15,6 @@
   "third_party_reputations": {
    "statistics": {
     "malicious": "1",
-    "suspicious": "0",
     "clean": "10",
     "undetected": "50",
     "total": "61"
@@ -25,5 +24,5 @@
   "threat_level": "5",
   "reason": "third_party"
  },
- "reply": "**ReversingLabs URL Analysis**: `https://example.com/a`**First Seen**: `2026-01-01T00:00:00`\n\n| Risk | Count | Name |\n| :- | :- | :- |\n| `5` | `3` | `Win32.Trojan.Generic` |\n\n\n\n| **ReversingLabs Third Party Results** | **Query**: `https://example.com/a` |\n| :- | :- |\n| **Statistics** | Total: `61` |\n| **Undetected** | `50` |\n| **Clean** | `10` |\n| **Suspicious** | `0` |\n| **Malicious** | `1` |\n\n\n\n**ReversingLabs Classification:** `malicious` **Threat Level**: `5` **Reason**: `Third Party`"
+ "reply": "**ReversingLabs**\n\nReversingLabs A1000 network threat intelligence for `https://example.com/a`:\n\n| Field | Value |\n| :- | :- |\n| **Classification** | `malicious` |\n| **Threat Level** | `5` |\n| **Reason** | `third_party` |\n| **First Seen** | `2026-01-01T00:00:00` |\n| **Third-party verdicts** | `1 malicious, 10 clean, 50 undetected of 61` |\n\n#### Top threats\n\n| Name | Risk | Files |\n| :- | :- | :- |\n| `Win32.Trojan.Generic` | `5` | `3` |\n**ReversingLabs**\n\nReversingLabs A1000 network threat intelligence for `https://example.com/a`:\nClassification\n`malicious`\nThreat Level\n`5`\nReason\n`third_party`\nFirst Seen\n`2026-01-01T00:00:00`\nThird-party verdicts\n`1 malicious, 10 clean, 50 undetected of 61`\nTop threats\n- **Name**: `Win32.Trojan.Generic` · **Risk**: `5` · **Files**: `3`"
 }
