@@ -32,189 +32,141 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
-# 32-bit ASN range is 0..4294967295. PeeringDB rejects out-of-range queries
-# server-side too, but rejecting locally avoids the round-trip.
+_SOURCE = 'PeeringDB'
+_MARKDOWN = 'x-mb:markdown'
+_LINK_RE = re.compile(r'https?://[^\s()\[\]<>`|]+')
+# A 32-bit AS number: 0 to 4294967295.
 ASN_RE = re.compile(r'^(?:AS)?([0-9]{1,10})$', re.IGNORECASE)
 
 
 def _normalize_asn(raw):
-    if not raw:
+    match = ASN_RE.match(str(raw or '').strip())
+    if not match or int(match.group(1)) > 4294967295:
         return None
-    m = ASN_RE.match(raw.strip())
-    if not m:
-        return None
-    n = int(m.group(1))
-    if n < 0 or n > 4294967295:
-        return None
-    return n
+    return int(match.group(1))
 
 
 def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
 
 
-def _fetch(session, url, params, headers, timeout):
-    try:
-        resp = session.get(url, params=params, headers=headers, allow_redirects=False, timeout=timeout)
-    except requests.RequestException:
-        log.exception("peeringdb request failed (%s)", url)
-        return None, 'The PeeringDB lookup failed; see the bot log for details.'
-    if resp.status_code == 401 or resp.status_code == 403:
-        return None, 'PeeringDB: authentication failed — clear the `key` setting or supply a valid one.'
-    if resp.status_code == 404:
-        return None, None  # treated as "no record"
-    if resp.status_code == 429:
-        return None, 'PeeringDB: rate-limited (HTTP 429). Try again later or configure an API key.'
-    if resp.status_code != 200:
-        return None, f"PeeringDB returned HTTP {resp.status_code} for `{url.rsplit('/', 1)[-1]}`."
-    try:
-        return resp.json(), None
-    except ValueError:
-        log.exception("peeringdb returned non-JSON")
-        return None, 'PeeringDB returned a non-JSON response.'
+def _reply(text):
+    return {'messages': [{'text': text}]}
 
 
-def _format(asn, net_record, ix_records, fac_records, max_ix, max_fac):
-    rows = [
-        ('ASN', f"AS{asn}"),
-    ]
-    name = net_record.get('name')
-    if name:
-        rows.append(('Network', name))
-    aka = net_record.get('aka')
-    if aka and aka != name:
-        rows.append(('Also known as', aka))
-    org = (net_record.get('org') or {}).get('name') if isinstance(net_record.get('org'), dict) else None
-    org = org or net_record.get('org_name')
-    if org:
-        rows.append(('Organisation', org))
-    net_type = net_record.get('info_type')
-    if net_type:
-        rows.append(('Network type', net_type))
-    traffic = net_record.get('info_traffic')
-    if traffic:
-        rows.append(('Traffic estimate', traffic))
-    scope = net_record.get('info_scope')
-    if scope:
-        rows.append(('Scope', scope))
-    ratio = net_record.get('info_ratio')
-    if ratio:
-        rows.append(('Traffic ratio', ratio))
-    irr = net_record.get('irr_as_set')
-    if irr:
-        rows.append(('IRR AS-set', irr))
-    policy = net_record.get('policy_general')
-    if policy:
-        rows.append(('Peering policy', policy))
-    website = net_record.get('website')
-    if website:
-        rows.append(('Website', website))
+def _speed(mbps):
+    if not isinstance(mbps, (int, float)) or isinstance(mbps, bool) or mbps <= 0:
+        return '-'
+    return f"{mbps / 1000:g} Gbps" if mbps >= 1000 else f"{mbps:g} Mbps"
 
-    lines = [f"PeeringDB record for `AS{asn}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
 
-    # IXPs the network is present at.
-    if ix_records:
-        lines.append('')
-        total = len(ix_records)
-        truncated = total > max_ix
-        shown = ix_records[:max_ix]
-        lines.append(f"**Internet exchanges ({len(shown)} of {total}):**")
-        for r in shown:
-            if not isinstance(r, dict):
-                continue
-            ix_name = r.get('name') or r.get('ix_name') or '?'
-            speed = r.get('speed')
-            ipv4 = r.get('ipaddr4')
-            ipv6 = r.get('ipaddr6')
-            ips = ' / '.join(filter(None, [ipv4, ipv6]))
-            speed_label = f"{speed/1000:g} Gbps" if isinstance(speed, (int, float)) and speed else '?'
-            extra = ips or '—'
-            lines.append(f"- `{_cell(ix_name)}` · {speed_label} · `{_cell(extra)}`")
-        if truncated:
-            lines.append(f"_…{total - max_ix} more not shown._")
+def _records(value):
+    return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
 
-    # Facilities (data centres / carrier hotels).
-    if fac_records:
-        lines.append('')
-        total = len(fac_records)
-        truncated = total > max_fac
-        shown = fac_records[:max_fac]
-        lines.append(f"**Facilities ({len(shown)} of {total}):**")
-        for r in shown:
-            if not isinstance(r, dict):
-                continue
-            fac_name = r.get('name') or '?'
-            city = r.get('city')
-            country = r.get('country')
-            loc_bits = ', '.join(filter(None, [city, country]))
-            lines.append(f"- `{_cell(fac_name)}`" + (f" — `{_cell(loc_bits)}`" if loc_bits else ''))
-        if truncated:
-            lines.append(f"_…{total - max_fac} more not shown._")
 
-    lines.append('')
-    lines.append(f"Reference: [PeeringDB AS{asn}](https://www.peeringdb.com/asn/{asn})")
-    return '\n'.join(lines)
+def _network(asn, record):
+    fields = [{'name': 'ASN', 'value': f"AS{asn}"}]
+    name = record.get('name')
+    org = record.get('org').get('name') if isinstance(record.get('org'), dict) else record.get('org_name')
+    for label, value in (('Name', name), ('Also Known As', record.get('aka') if record.get('aka') != name else None),
+                         ('Organisation', org), ('Network Type', record.get('info_type')),
+                         ('Traffic', record.get('info_traffic')), ('Scope', record.get('info_scope')),
+                         ('Ratio', record.get('info_ratio')), ('IRR AS-set', record.get('irr_as_set')),
+                         ('Peering Policy', record.get('policy_general')),
+                         ('IPv4 Prefixes', record.get('info_prefixes4')), ('IPv6 Prefixes', record.get('info_prefixes6'))):
+        if value not in (None, '', [], {}):
+            fields.append({'name': label, 'value': str(value)})
+    website = str(record.get('website') or '')
+    if _LINK_RE.fullmatch(website):
+        fields.append({'name': 'Website', 'value': f"[{website}]({website})", 'stixtype': _MARKDOWN})
+    elif website:
+        fields.append({'name': 'Website', 'value': website})
+    fields.append({'name': 'Reference', 'value': f"[PeeringDB AS{asn}](https://www.peeringdb.com/asn/{asn})", 'stixtype': _MARKDOWN})
+    return {'preamble': f"PeeringDB record for `{_cell(f'AS{asn}')}`:", 'records': [{'fields': fields}]}
+
+
+def _table(paragraph, rows, limit, what):
+    section = {'paragraph': paragraph, 'render': 'table', 'records': rows[:limit]}
+    if len(rows) > limit:
+        section['raw_markdown'] = f"_{limit} of {len(rows)} {what} are shown._"
+    return section
+
+
+def _mbps(port):
+    speed = port.get('speed')
+    return speed if isinstance(speed, (int, float)) and not isinstance(speed, bool) and speed > 0 else 0
+
+
+def _exchanges(ports, limit):
+    """One row per internet exchange the network has ports at, the most capacity first."""
+    exchanges = {}
+    for port in ports:
+        exchanges.setdefault(port.get('ix_id') or port.get('name'), []).append(port)
+    rows = []
+    for group in sorted(exchanges.values(), key=lambda group: (-sum(_mbps(port) for port in group), str(group[0].get('name') or ''))):
+        rows.append({'fields': [
+            {'name': 'Exchange', 'value': str(group[0].get('name') or '-')},
+            {'name': 'Ports', 'value': str(len(group))},
+            {'name': 'Speed', 'value': _speed(sum(_mbps(port) for port in group))},
+            {'name': 'IPv4', 'value': ', '.join(str(port['ipaddr4']) for port in group if port.get('ipaddr4')) or '-'},
+            {'name': 'IPv6', 'value': ', '.join(str(port['ipaddr6']) for port in group if port.get('ipaddr6')) or '-'}]})
+    return _table('Internet exchanges, the most capacity first', rows, limit, 'exchanges')
+
+
+def _facilities(facilities, limit):
+    facilities = sorted(facilities, key=lambda fac: tuple(str(fac.get(key) or '') for key in ('country', 'city', 'name')))
+    rows = [{'fields': [{'name': 'Facility', 'value': str(fac.get('name') or '-')},
+                        {'name': 'City', 'value': str(fac.get('city') or '-')},
+                        {'name': 'Country', 'value': str(fac.get('country') or '-')}]} for fac in facilities]
+    return _table('Facilities', rows, limit, 'facilities')
 
 
 @cmdutils.ai_accepts(cmdutils.ASN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    messages = []
     if not params:
-        return {'messages': messages}
-
+        return _reply('Give `@peeringdb` an AS number, such as `AS15169`.')
     asn = _normalize_asn(params[0])
     if asn is None:
-        # Silent no-op on shape mismatch (matches the rest of the TI modules).
-        return {'messages': messages}
-
-    cfg = getattr(settings, 'APIURL', {}).get('peeringdb', {})
-    base = (cfg.get('url') or '').rstrip('/') + '/'
-    key = cfg.get('key') or ''
-    max_ix = int(getattr(settings, 'MAX_IX', 10))
-    max_fac = int(getattr(settings, 'MAX_FAC', 10))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
-
-    headers = {
-        'Accept': settings.CONTENTTYPE,
-        'User-Agent': 'MatterBot PeeringDB module',
-    }
+        return _reply(f"PeeringDB: `{_cell(params[0])}` is not an AS number.")
+    shown = f"`{_cell(f'AS{asn}')}`"
+    cfg = settings.APIURL['peeringdb']
+    key = str(cfg.get('key') or '')
+    headers = {'Accept': 'application/json', 'User-Agent': 'MatterBot PeeringDB module'}
     if key and not key.startswith('<'):
         headers['Authorization'] = f'Api-Key {key}'
-
-    session = requests.Session()
-    timeout = (10, 30)
-
-    # 1. Network record by ASN.
-    net_payload, err = _fetch(session, base + 'net', {'asn': asn}, headers, timeout)
-    if err:
-        return {'messages': [{'text': err}]}
-    if not net_payload or not isinstance(net_payload.get('data'), list) or not net_payload['data']:
-        return {'messages': [{'text': f"PeeringDB: no network record for `AS{asn}`."}]}
-    net_record = net_payload['data'][0]
-    net_id = net_record.get('id')
-
-    # 2. IXP presence (netixlan) — links the network to internet exchanges.
-    ix_records = []
-    if net_id:
-        ixlan_payload, err = _fetch(session, base + 'netixlan', {'net_id': net_id}, headers, timeout)
-        if ixlan_payload and isinstance(ixlan_payload.get('data'), list):
-            ix_records = ixlan_payload['data']
-
-    # 3. Facilities (netfac).
-    fac_records = []
-    if net_id:
-        netfac_payload, err = _fetch(session, base + 'netfac', {'net_id': net_id}, headers, timeout)
-        if netfac_payload and isinstance(netfac_payload.get('data'), list):
-            fac_records = netfac_payload['data']
-
-    text = _format(asn, net_record, ix_records, fac_records, max_ix, max_fac)
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    try:
+        # depth=2 puts the network's exchange ports and facilities in the same answer.
+        with requests.get(str(cfg['url']).rstrip('/') + '/net', params={'asn': asn, 'depth': 2}, headers=headers,
+                          allow_redirects=False, timeout=(10, 30)) as response:
+            status = response.status_code
+            try:
+                answer = response.json()
+            except ValueError:
+                answer = None
+        if status in (401, 403):
+            return _reply(f"PeeringDB refused the key (HTTP {status}): clear `key` in `settings.py`, or set a valid one.")
+        if status == 429:
+            return _reply('PeeringDB: rate-limited (HTTP 429). Try again later, or set an API key.')
+        # PeeringDB answers 404, `{"data": [], "meta": {"error": "Entity not found"}}`, for an ASN it has no record of.
+        if status == 404:
+            return _reply(f"PeeringDB has no network record for {shown}.")
+        if status != 200:
+            return _reply(f"PeeringDB answered HTTP {status} to the lookup of {shown}.")
+        if not isinstance(answer, dict) or not isinstance(answer.get('data'), list):
+            return _reply(f"PeeringDB sent no network record for {shown}.")
+        records = _records(answer['data'])
+        if not records:
+            return _reply(f"PeeringDB has no network record for {shown}.")
+        record = records[0]
+        responses = [_network(asn, record)]
+        ports, facilities = _records(record.get('netixlan_set')), _records(record.get('netfac_set'))
+        if ports:
+            responses.append(_exchanges(ports, max(1, int(settings.MAX_IX))))
+        if facilities:
+            responses.append(_facilities(facilities, max(1, int(settings.MAX_FAC))))
+        return {'source': _SOURCE, 'responses': responses}
+    except Exception:
+        log.exception("peeringdb module error")
+        return _reply('The PeeringDB lookup failed; see the bot log for details.')

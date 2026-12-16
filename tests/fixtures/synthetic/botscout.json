@@ -3,5 +3,6 @@
  "query": "192.0.2.10",
  "raw": true,
  "answer": "Y|MULTI|IP|1|MAIL|948|NAME|0",
- "reply": "| BotScout results | `192.0.2.10` |\n| :- | -: |\n| **Verdict** | `Bot / Malicious` :red_circle: |\n| **Seen As** | `IP Address` |\n| **Detected** | `1` times |\n| **Seen As** | `E-mail Address` |\n| **Detected** | `948` times |\n| **Seen As** | `Name / Text` |\n| **Detected** | `0` times |\n\n\n"
+ "reply": "**BotScout**\n\nBotScout for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **Verdict** | `Listed as a bot` |\n| ***Times Seen*** |  |\n| **IP Address** | `1` |\n| **E-mail Address** | `948` |\n| **Name / Text** | `0` |\n**BotScout**\n\nBotScout for `192.0.2.10`:\nVerdict\n`Listed as a bot`\nTimes Seen\n\nIP Address\n`1`\nE-mail Address\n`948`\nName / Text\n`0`",
+ "unreached": {}
 }

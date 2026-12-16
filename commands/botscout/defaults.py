@@ -9,11 +9,10 @@ APIURL = {
             'key': None, # Add your Botscout API key here, if you have one
         },
 }
-CONTENTTYPE = 'application/json'
 HELP = {
     'DEFAULT': {
         'args': 'An <IP address>, <email address> or <name>',
-        'desc': 'Query the Botscout API for IP addresses, names and email addresses. '
-                'This module will display all information returned from the API. ',
+        'desc': 'Ask BotScout whether an IP address, e-mail address or name is listed as a bot, '
+                'and how often it was seen as each kind of value.',
     },
 }
