@@ -43,7 +43,7 @@ _HEX_RE = re.compile(r'^[0-9a-f]+$')
 _LOOKALIKE_RE = re.compile(
     r'^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$')
 _HEADERS = {
-    'Accept': settings.CONTENTTYPE,
+    'Accept': 'application/json',
     'User-Agent': 'MatterBot integration for dnstwister.report v1.0',
 }
 _NOT_RUN = None
@@ -152,22 +152,24 @@ def _check_all(run, domains):
         pool.shutdown(wait=False, cancel_futures=True)
     return results
 
-def _shown(value):
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+def _field(name, value):
+    """A field for the answer to one check: words when there is no address, an address typed by its version."""
     if value is _FAILED:
-        return 'failed'
+        return {'name': name, 'value': 'failed'}
     if value is _NOT_RUN:
-        return 'not checked'
-    if value is True:
-        return 'yes'
-    if value is False:
-        return 'no'
-    return f"`{_cell(value)}`"
+        return {'name': name, 'value': 'not checked'}
+    if isinstance(value, bool):
+        return {'name': name, 'value': 'yes' if value else 'no'}
+    return {'name': name, 'value': value, 'stixtype': f'ipv{ipaddress.ip_address(value).version}-addr'}
 
 def _plural(count, one, many):
     return f'{count} {one if count == 1 else many}'
 
 def _report(query, lookalikes, unusable, results, tried, limited):
-    rows, clean, failed, unfinished = [], 0, 0, 0
+    records, clean, failed, unfinished = [], 0, 0, 0
     failed_address = failed_mail = 0
     for domain, fuzzer in lookalikes:
         if domain not in tried:
@@ -176,20 +178,24 @@ def _report(query, lookalikes, unusable, results, tried, limited):
         failed_address += address is _FAILED
         failed_mail += mail is _FAILED
         if isinstance(address, str) or mail is True:
-            kind = f"`{_cell(fuzzer)}`" if fuzzer else '-'
-            rows.append(f"| `{_cell(domain)}` | {kind} | {_shown(address)} | {_shown(mail)} |\n")
+            records.append({'fields': [
+                # Typed, so the renderer defangs it: a lookalike that resolves may be a phishing domain.
+                {'name': 'Lookalike', 'value': domain, 'stixtype': 'domain-name'},
+                {'name': 'Fuzzer', 'value': fuzzer or '-'},
+                _field('Address', address),
+                _field('Mail server', mail)]})
         elif address is False and mail is False:
             clean += 1
         elif address is _FAILED or mail is _FAILED:
             failed += 1
         else:
             unfinished += 1
-    checked, total, over_cap = len(rows) + clean, len(lookalikes), len(lookalikes) - len(tried)
-    message = f"**dnstwister.report lookalikes of:** `{query}`\n\n"
+    checked, total, over_cap = len(records) + clean, len(lookalikes), len(lookalikes) - len(tried)
+    notes = []
     if checked == 0 and (failed or unfinished):
-        message += "Failed dnstwister.report lookup: no lookalike could be checked, try again later ...\n"
-    message += (f"Checked **{checked}** of {_plural(total, 'lookalike', 'lookalikes')}: "
-                f"{len(rows)} with an address or a mail server, {clean} with neither.\n")
+        notes.append("Failed dnstwister.report lookup: no lookalike could be checked, try again later ...")
+    notes.append(f"Checked **{checked}** of {_plural(total, 'lookalike', 'lookalikes')}: "
+                 f"{len(records)} with an address or a mail server, {clean} with neither.")
     missing = []
     if failed:
         missing.append(f'{failed} whose lookups failed')
@@ -200,49 +206,46 @@ def _report(query, lookalikes, unusable, results, tried, limited):
     if over_cap:
         missing.append(f'{over_cap} over the limit of {settings.MAX_REQUESTS} requests per command')
     if missing:
-        message += f"Not checked: {', '.join(missing)}.\n"
+        notes.append(f"Not checked: {', '.join(missing)}.")
     if failed_address or failed_mail:
-        message += f"Lookups that failed: {failed_address} for an address, {failed_mail} for a mail server.\n"
+        notes.append(f"Lookups that failed: {failed_address} for an address, {failed_mail} for a mail server.")
     if unusable:
-        message += f"Skipped {_plural(unusable, 'entry', 'entries')} of the answer that were not a domain name.\n"
-    if rows:
-        message += "\n| Lookalike | Fuzzer | Address | Mail server |\n"
-        message += "| :- | :- | :- | :- |\n"
-        message += ''.join(rows[:settings.MAX_ROWS])
-        if len(rows) > settings.MAX_ROWS:
-            message += f"\n_{len(rows) - settings.MAX_ROWS} more not shown._\n"
-    return message
+        notes.append(f"Skipped {_plural(unusable, 'entry', 'entries')} of the answer that were not a domain name.")
+    if len(records) > settings.MAX_ROWS:
+        notes.append(f"_{len(records) - settings.MAX_ROWS} more not shown._")
+    response = {'preamble': f"Lookalikes of `{_cell(query)}`:", 'raw_markdown': '\n'.join(notes)}
+    if records:
+        response.update(render='table', records=records[:settings.MAX_ROWS])
+    return {'source': 'dnstwister.report', 'responses': [response]}
 
 @cmdutils.handles(cmdutils.DOMAIN)
 def process(command, channel, username, params, files, conn):
-    messages = []
     if not params:
-        return {'messages': [{'text': 'You must specify a domain!'}]}
+        return _text('You must specify a domain!')
     query, querytype = cmdutils.classify(params[0])
     if querytype != cmdutils.DOMAIN:
-        return {'messages': [{'text': 'You must specify a domain!'}]}
+        return _text('You must specify a domain!')
     run = _Run(time.monotonic() + settings.DEADLINE)
     try:
         with _get('fuzz', query) as response:
             if response.status_code == 429:
-                return {'messages': [{'text': 'dnstwister.report lookup limit reached, try again later ...'}]}
+                return _text('dnstwister.report lookup limit reached, try again later ...')
             if response.status_code != 200:
-                return {'messages': [{'text': FAILED}]}
+                return _text(FAILED)
             json_response = response.json()
         entries = json_response.get('fuzzy_domains') if isinstance(json_response, dict) else None
         if not isinstance(entries, list):
-            return {'messages': [{'text': FAILED}]}
+            return _text(FAILED)
         lookalikes, unusable = _lookalikes(query, entries)
         if not lookalikes:
             if unusable:
-                return {'messages': [{'text': FAILED}]}
-            return {'messages': [{'text': f'dnstwister.report generates no lookalikes of `{query}`.'}]}
+                return _text(FAILED)
+            return _text(f'dnstwister.report generates no lookalikes of `{_cell(query)}`.')
         tried = [domain for domain, _ in _by_turns(lookalikes)[:max(0, (settings.MAX_REQUESTS - 1) // 2)]]
         results = _check_all(run, tried)
         if run.limited.is_set():
             log.warning('dnstwister.report answered HTTP 429; stopped checking lookalikes')
-        messages.append({'text': _report(query, lookalikes, unusable, results, set(tried), run.limited.is_set())})
+        return _report(query, lookalikes, unusable, results, set(tried), run.limited.is_set())
     except Exception:
         log.exception("dnstwister module error")
-        messages.append({'text': 'The dnstwister.report lookup failed; see the bot log for details.'})
-    return {'messages': messages}
+        return _text('The dnstwister.report lookup failed; see the bot log for details.')

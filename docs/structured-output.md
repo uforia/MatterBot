@@ -173,6 +173,7 @@ Ported so far:
 | `malshare` | the sample's record as a card, its sources defanged in a list |
 | `bootloaders` | one section per matching entry (at most `MAX_ENTRIES`), its Samples and Links in groups; detection rules and resources as links, not downloads |
 | `variot` | a vulnerability or an exploit as one record (an exploit's code attached), `tone` from the CVSS v3 rating; a search as a table, a CVE looked up as a CVE |
+| `dnstwister` | a table of the lookalikes that resolve or have a mail server: lookalike typed `domain-name` and address typed by its version, so both are defanged; the counts (checked, with neither, failed, over the request limit) as notes |
 | `malpedia` | a section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group; malware families as a table; a sample attached as a zip |
 | `docspell` | search results as a table, newest first, the highlights as `x-mb:markdown` with the document's text in code spans; each result's document attached; uploads as a table |
 | `grayhat` | the newest file of each bucket as a table, newest first (at most `MAX_BUCKETS`); every file attached as CSV |
