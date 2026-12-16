@@ -41,10 +41,14 @@
    }
   ]
  },
- "reply": "**MISP search for `192.0.2.10`: `1` results**\n\n| **Date** | **Name** | **TTP(s)** | **IoC type** | **Comment** | **Event Tag(s)** |\n| -: | :- | :- | :- | :- | :- |\n| 2025-12-01T00:00:00Z | [`Phishing campaign`](<your-MISP-instance>/events/view/42) | `Network activity` | `ip-dst` and `port` | `C2 server` | `botnet`, `c2`, `malware`, `osint`, `phishing`, `tlp:green` |\n\n\n",
+ "reply": "**MISP**\n\nMISP search for `192.0.2.10`: 1 event(s):\n\n| Date | Event | Name | Category | IoC Type | Comment | Tags |\n| :- | :- | :- | :- | :- | :- | :- |\n| `2025-12-01T00:00:00Z` | [42](https://misp.probe.example/events/view/42) | `Phishing campaign` | `Network activity` | `ip-dst and port` | `C2 server` | `botnet, c2, malware, osint, phishing, tlp:green` |\n**MISP**\n\nMISP search for `192.0.2.10`: 1 event(s):\n- **Date**: `2025-12-01T00:00:00Z` · **Event**: [42](https://misp.probe.example/events/view/42) · **Name**: `Phishing campaign` · **Category**: `Network activity` · **IoC Type**: `ip-dst and port` · **Comment**: `C2 server` · **Tags**: `botnet, c2, malware, osint, phishing, tlp:green`",
  "unreached": {
   "response.0.Event.Attribute.0.value": "compared with the query, not shown",
   "response.0.Event.id": "a link to the event only for a numeric ID: anything else leaves the name without one",
-  "response.0.Event.timestamp": "read as a number: other text fails the lookup"
+  "response.0.Event.timestamp": "read as a number: other text leaves the date empty"
+ },
+ "settings": {
+  "APIURL": "https://misp.probe.example",
+  "APIENDPOINT": "https://misp.probe.example/events/restSearch"
  }
 }

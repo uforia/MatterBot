@@ -151,6 +151,9 @@ Ported so far:
 | `bootloaders` | one section per matching entry (at most `MAX_ENTRIES`), its Samples and Links in groups; detection rules and resources as links, not downloads |
 | `variot` | a vulnerability or an exploit as one record (an exploit's code attached), `tone` from the CVSS v3 rating; a search as a table, a CVE looked up as a CVE |
 | `malpedia` | a section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group; malware families as a table; a sample attached as a zip |
+| `docspell` | search results as a table, newest first, the highlights as `x-mb:markdown` with the document's text in code spans; each result's document attached; uploads as a table |
+| `grayhat` | the newest file of each bucket as a table, newest first (at most `MAX_BUCKETS`); every file attached as CSV |
+| `misp` | the events as a table, the event's ID as a link to it on the instance (`x-mb:markdown`) |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot
