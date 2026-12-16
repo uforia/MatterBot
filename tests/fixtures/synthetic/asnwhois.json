@@ -1,26 +1,36 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded as a whole: the shape of CAIDA ASRank's answer for AS15169, and Nominatim's for the coordinates it gives, recorded on 2026-12-16, trimmed to the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "AS15169",
+ "routes": true,
  "answer": {
-  "data": {
-   "asn": {
-    "asnName": "GOOGLE",
-    "source": "ARIN",
-    "country": {
-     "iso": "US"
-    },
-    "asnDegree": {
-     "peer": "120",
-     "provider": "3"
-    },
-    "latitude": "37.4",
-    "longitude": "-122.1"
+  "asrank.caida.org": {
+   "data": {
+    "asn": {
+     "asnName": "GOOGLE",
+     "rank": 1629,
+     "source": "ARIN",
+     "country": {
+      "iso": "US"
+     },
+     "latitude": 41.1690929585713,
+     "longitude": -112.850699298129,
+     "cone": {
+      "numberAsns": 20,
+      "numberPrefixes": 5006,
+      "numberAddresses": 23746608
+     },
+     "asnDegree": {
+      "peer": 300,
+      "provider": 8,
+      "customer": 19
+     }
+    }
    }
   },
-  "display_name": "Mountain View, Santa Clara County, California, United States"
+  "nominatim.openstreetmap.org": {
+   "display_name": "Box Elder County, Utah, United States"
+  }
  },
- "reply": "ASN WHOIS lookup for `15169`: Name: `GOOGLE`, Address: `Mountain View, Santa Clara County, California, United States`, Latitude/Longitude: `37.4`/`-122.1` :flag-us:, Peers/Providers: `120`/`3`, Source: `ARIN`",
- "unreached": {
-  "data.asn.country.iso": "shown only as a flag, for a two-letter code"
- }
+ "reply": "**ASN WHOIS**\n\nCAIDA ASRank for `AS15169`:\n\n| Field | Value |\n| :- | :- |\n| **Name** | `GOOGLE` |\n| **Country** | :flag-us: `US` |\n| **Rank** | `1629` |\n| **Registry** | `ARIN` |\n| **Peers** | `300` |\n| **Providers** | `8` |\n| **Customers** | `19` |\n| **Customer Cone** | `20 ASNs, 5006 prefixes, 23746608 addresses` |\n| **Coordinates** | `41.1690929585713, -112.850699298129` |\n| **Location** | `Box Elder County, Utah, United States` |\n\n_The location is OpenStreetMap's address for the coordinates; data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)._\n**ASN WHOIS**\n\nCAIDA ASRank for `AS15169`:\n_The location is OpenStreetMap's address for the coordinates; data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)._\nName\n`GOOGLE`\nCountry\n:flag-us: `US`\nRank\n`1629`\nRegistry\n`ARIN`\nPeers\n`300`\nProviders\n`8`\nCustomers\n`19`\nCustomer Cone\n`20 ASNs, 5006 prefixes, 23746608 addresses`\nCoordinates\n`41.1690929585713, -112.850699298129`\nLocation\n`Box Elder County, Utah, United States`",
+ "unreached": {}
 }

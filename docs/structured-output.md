@@ -133,6 +133,9 @@ Ported so far:
 | `virustotal` | one record per indicator type, its fields in groups (DNS, Certificate, Verdict); a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
 | `mwdb` | a module moved from a vendor library to `requests` so the harness can drive it; the kind of record chosen by the `type` in the answer; an id from the answer checked before it goes into the next request's path |
 | `ip2locationio` | one record in three groups (Location, Network, Detection); a country flag outside the code span, shown only when the code and the name pass a check, as `x-mb:markdown` |
+| `asnwhois` | one record from CAIDA ASRank (name, country with its flag, registry, rank, peers, providers, customers, customer cone, coordinates) and the address OpenStreetMap has for its coordinates, with OpenStreetMap's attribution |
+| `geolookup` | one record: the address, the country with its flag, and a link to the place on the map, with OpenStreetMap's attribution |
+| `macvendors` | one record with the vendor; the address shown as `00:11:22:33:44:55`, however it was typed |
 | `yaraify` | the file in groups (File, Seen, Detection) and the matched rules as a second section, one line per rule in the card; values collected over all scans and shown once |
 | `ipwhois` | one record in two groups (Location, Network); the ISP left out when it is the organisation again |
 | `ripewhois` | registry keys read in any case, so ARIN's `Country` and RIPE's `country` both count; each value once over all records |

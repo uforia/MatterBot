@@ -1,7 +1,8 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "00:11:22:33:44:55",
+ "note": "Not recorded as a whole: the shape of macvendors.com's answer (plain text) for 00:00:5E:00:53:01, from the range RFC 7042 sets aside for documentation, recorded on 2026-12-16, trimmed to the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "00:00:5E:00:53:01",
  "raw": true,
- "answer": "Cisco Systems, Inc",
- "reply": "Vendor: `Cisco Systems, Inc`"
+ "answer": "ICANN, IANA Department",
+ "reply": "**MACVendors**\n\nmacvendors.com for `00:00:5E:00:53:01`:\n\n| Field | Value |\n| :- | :- |\n| **Vendor** | `ICANN, IANA Department` |\n**MACVendors**\n\nmacvendors.com for `00:00:5E:00:53:01`:\nVendor\n`ICANN, IANA Department`",
+ "unreached": {}
 }

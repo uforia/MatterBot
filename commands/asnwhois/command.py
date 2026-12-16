@@ -31,63 +31,93 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
- 
+
+_SOURCE = 'ASN WHOIS'
+_ASN = re.compile(r'(?i)(?:AS)?([0-9]{1,10})')
+_HEADERS = {'Accept': 'application/json', 'User-Agent': 'MatterBot integration for ASNWHOIS v0.1'}
+_ATTRIBUTION = "_The location is OpenStreetMap's address for the coordinates; data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)._"
+
+
 def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value from the API, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
+
+
+def _reply(text):
+    return {'messages': [{'text': text}]}
+
+
+def _json(response):
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _coordinate(value, limit):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and -limit <= value <= limit
+
+
+def _location(latitude, longitude):
+    """The address OpenStreetMap gives for the coordinates, or None."""
+    with requests.get(settings.APIURL['osmdata']['url'], params={'lat': latitude, 'lon': longitude, 'format': 'json'},
+                      headers=_HEADERS, timeout=(10, 30)) as response:
+        answer = _json(response) if response.status_code == 200 else None
+    name = answer.get('display_name') if isinstance(answer, dict) else None
+    return name if isinstance(name, str) and name.strip() else None
+
+
+def _fields(asn):
+    country = asn.get('country') if isinstance(asn.get('country'), dict) else {}
+    degree = asn.get('asnDegree') if isinstance(asn.get('asnDegree'), dict) else {}
+    cone = asn.get('cone') if isinstance(asn.get('cone'), dict) else {}
+    fields = [{'name': name, 'value': str(value)} for name, value in (
+        ('Name', asn.get('asnName')), ('Rank', asn.get('rank')), ('Registry', asn.get('source')),
+        ('Peers', degree.get('peer')), ('Providers', degree.get('provider')), ('Customers', degree.get('customer')))
+        if value not in (None, '')]
+    if country.get('iso'):
+        fields.insert(1, cmdutils.country_field(country['iso'], country.get('name') or None))
+    parts = [f"{cone[key]} {label}" for key, label in (('numberAsns', 'ASNs'), ('numberPrefixes', 'prefixes'),
+                                                      ('numberAddresses', 'addresses')) if cone.get(key) not in (None, '')]
+    if parts:
+        fields.append({'name': 'Customer Cone', 'value': ', '.join(parts)})
+    return fields
 
 
 @cmdutils.ai_accepts(cmdutils.ASN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        params = params[0]
-        try:
-            data = None
-            # `AS15169` as well as `15169`: the first is how an AS number is
-            # written, and what the AI analyst sends.
-            number = re.sub(r"(?i)^AS", "", params)
-            if re.search(r"^[0-9]+$", number):
-                data = number
-            if data:
-                headers = {
-                    'Content-Type': settings.CONTENTTYPE,
-                    'User-Agent': 'MatterBot integration for ASNWHOIS v0.1'
-                }
-                url = settings.APIURL['asnwhois']['url']+f"{data}"
-                with requests.get(settings.APIURL['asnwhois']['url']+f"{data}", headers=headers, timeout=(10, 30)) as response:
-                    json_response = response.json()
-                    message = 'ASN WHOIS lookup for `%s`: ' % (data,)
-                    if 'data' in json_response:
-                        if json_response['data']['asn'] is None:
-                            return {'messages': [
-                                {'text': 'ASN `%s` does not exist.' % (data,)}
-                            ]}
-                        else:
-                            jsondata = json_response['data']['asn']
-                            name = jsondata['asnName']
-                            source = jsondata['source']
-                            country = jsondata['country']['iso']
-                            peers = str(jsondata['asnDegree']['peer'])
-                            providers = str(jsondata['asnDegree']['provider'])
-                            lat = str(jsondata['latitude'])
-                            long = str(jsondata['longitude'])
-                            gpsurl = settings.APIURL['osmdata']['url']+f"lat={lat}&lon={long}&format=json"
-                            with requests.get(gpsurl, headers=headers, timeout=(10, 30)) as response:
-                                json_response = response.json()
-                                if 'display_name' in json_response:
-                                    address = json_response['display_name']
-                                else:
-                                    address = 'unknown'
-                            # A flag only for a two-letter country code.
-                            flag = ' :flag-'+country.lower()+':' if re.fullmatch('[A-Za-z]{2}', str(country)) else ''
-                            message += ('Name: `'+_cell(name)+'`, Address: `'+_cell(address)+'`, Latitude/Longitude: `'+_cell(lat)+'`/`'+_cell(long)+'`'
-                                        + flag+', Peers/Providers: `'+_cell(peers)+'`/`'+_cell(providers)+'`, Source: `'+_cell(source)+'`')
-                            return {'messages': [
-                                {'text': message.strip()},
-                            ]}
-        except Exception:
-            log.exception("asnwhois module error")
-            return {'messages': [
-                {'text': 'The ASN WHOIS lookup failed; see the bot log for details.'}
-            ]}
+    value = str(params[0]).strip() if params else ''
+    if not value:
+        return _reply('Give `@asn` an AS number, such as `AS15169`.')
+    match = _ASN.fullmatch(value)
+    if not match or int(match.group(1)) > 4294967295:
+        return _reply(f"ASN WHOIS: `{_cell(value)}` is not an AS number.")
+    number = str(int(match.group(1)))
+    shown = f"`AS{_cell(number)}`"
+    try:
+        with requests.get(settings.APIURL['asnwhois']['url'] + number, headers=_HEADERS, timeout=(10, 30)) as response:
+            status, answer = response.status_code, _json(response)
+        if status != 200:
+            return _reply(f"CAIDA ASRank answered HTTP {status} to the lookup of {shown}.")
+        data = answer.get('data') if isinstance(answer, dict) else None
+        if not isinstance(data, dict) or 'asn' not in data:
+            return _reply(f"CAIDA ASRank sent no ASN record for {shown}.")
+        asn = data['asn']
+        if not isinstance(asn, dict):
+            return _reply(f"CAIDA ASRank has no record of {shown}.")
+        fields = _fields(asn)
+        latitude, longitude = asn.get('latitude'), asn.get('longitude')
+        section = {'preamble': f"CAIDA ASRank for {shown}:", 'records': [{'fields': fields}]}
+        if _coordinate(latitude, 90) and _coordinate(longitude, 180):
+            fields.append({'name': 'Coordinates', 'value': f"{latitude}, {longitude}"})
+            location = _location(latitude, longitude)
+            if location:
+                fields.append({'name': 'Location', 'value': location})
+                section['raw_markdown'] = _ATTRIBUTION
+        if not fields:
+            return _reply(f"CAIDA ASRank has no record of {shown}.")
+        return {'source': _SOURCE, 'responses': [section]}
+    except Exception:
+        log.exception("asnwhois module error")
+        return _reply('The ASN WHOIS lookup failed; see the bot log for details.')
