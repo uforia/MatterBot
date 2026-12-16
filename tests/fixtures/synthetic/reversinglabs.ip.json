@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its statistics have no `suspicious` count: A1000 sends none (https://docs.reversinglabs.com/SpectraAnalyze/api-documentation/network-threat-intelligence/).",
  "query": "8.8.8.8",
  "answer": {
   "top_threats": [
@@ -12,7 +12,6 @@
   "third_party_reputations": {
    "statistics": {
     "malicious": "1",
-    "suspicious": "0",
     "clean": "10",
     "undetected": "50",
     "total": "61"
@@ -20,5 +19,5 @@
   },
   "modified_time": "2026-12-01T00:00:00"
  },
- "reply": "**ReversingLabs Top Threats**: `8.8.8.8`\n\n| Risk | Count | Name |\n| :- | :- | :- |\n| `5` | `3` | `Win32.Trojan.Generic` |\n\n\n\n| **ReversingLabs Third Party Results** | **Query**: `8.8.8.8` |\n| :- | :- |\n| **Statistics** | Total: `61` |\n| Undetected | `50` |\n| Clean | `10` |\n| Suspicious | `0` |\n| Malicious | `1` |\n\n\n\n**Last updated:** `2026-12-01T00:00:00`\n"
+ "reply": "**ReversingLabs**\n\nReversingLabs A1000 network threat intelligence for `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| **Last Updated** | `2026-12-01T00:00:00` |\n| **Third-party verdicts** | `1 malicious, 10 clean, 50 undetected of 61` |\n| **Reference** | [Spectra Analyze report](https://a1000.reversinglabs.com/ip/8.8.8.8/analysis/ip/) |\n\n#### Top threats\n\n| Name | Risk | Files |\n| :- | :- | :- |\n| `Win32.Trojan.Generic` | `5` | `3` |\n**ReversingLabs**\n\nReversingLabs A1000 network threat intelligence for `8.8.8.8`:\nLast Updated\n`2026-12-01T00:00:00`\nThird-party verdicts\n`1 malicious, 10 clean, 50 undetected of 61`\nReference\n[Spectra Analyze report](https://a1000.reversinglabs.com/ip/8.8.8.8/analysis/ip/)\nTop threats\n- **Name**: `Win32.Trojan.Generic` · **Risk**: `5` · **Files**: `3`"
 }

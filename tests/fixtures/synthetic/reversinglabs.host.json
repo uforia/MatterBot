@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its statistics have no `suspicious` count: A1000 sends none (https://docs.reversinglabs.com/SpectraAnalyze/api-documentation/network-threat-intelligence/).",
  "query": "example.com",
  "answer": {
   "top_threats": [
@@ -12,7 +12,6 @@
   "third_party_reputations": {
    "statistics": {
     "malicious": "1",
-    "suspicious": "0",
     "clean": "10",
     "undetected": "50",
     "total": "61"
@@ -27,5 +26,5 @@
   ],
   "last_dns_records_time": "2026-12-01T00:00:00"
  },
- "reply": "**ReversingLabs Top Threats**: `example.com`\n\n| Risk | Count | Name |\n| :- | :- | :- |\n| `5` | `3` | `Win32.Trojan.Generic` |\n\n\n\n| **ReversingLabs Third Party Results** | **Query**: `example.com` |\n| :- | :- |\n| **Statistics** | Total: `61` |\n| **Undetected** | `50` |\n| **Clean** | `10` |\n| **Suspicious** | `0` |\n| **Malicious** | `1` |\n\n\n\n**ReversingLabs DNS Results**: `example.com`\n\n| **Type** | **Value** | **Resolver** |\n| :- | :- | :- |\n| `A` | `93.184.215.14` | `ReversingLabs` |\n\n\n\n**Last ReversingLabs DNS record resolution:** `2026-12-01T00:00:00`\n"
+ "reply": "**ReversingLabs**\n\nReversingLabs A1000 network threat intelligence for `example.com`:\n\n| Field | Value |\n| :- | :- |\n| **Third-party verdicts** | `1 malicious, 10 clean, 50 undetected of 61` |\n| **Reference** | [Spectra Analyze report](https://a1000.reversinglabs.com/domain/example.com/analysis/domain/) |\n\n#### Top threats\n\n| Name | Risk | Files |\n| :- | :- | :- |\n| `Win32.Trojan.Generic` | `5` | `3` |\n\n#### Last DNS records\n\n| Type | Value | Resolver |\n| :- | :- | :- |\n| `A` | `93.184.215.14` | `ReversingLabs` |\n\nResolved `2026-12-01T00:00:00`.\n**ReversingLabs**\n\nReversingLabs A1000 network threat intelligence for `example.com`:\nThird-party verdicts\n`1 malicious, 10 clean, 50 undetected of 61`\nReference\n[Spectra Analyze report](https://a1000.reversinglabs.com/domain/example.com/analysis/domain/)\nTop threats\n- **Name**: `Win32.Trojan.Generic` · **Risk**: `5` · **Files**: `3`\nLast DNS records\n- **Type**: `A` · **Value**: `93.184.215.14` · **Resolver**: `ReversingLabs`\n\nResolved `2026-12-01T00:00:00`."
 }
