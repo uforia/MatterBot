@@ -9,6 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_command_output_safety as harness  # noqa: E402
+from matterbot_structured import to_legacy  # noqa: E402
 
 SHA256 = '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f'
 # The two refusals quoted in the issue.
@@ -23,6 +24,7 @@ def _run(module, query, status, payload, keys=True):
             harness._set_keys(command.settings)
         wire.calls, wire.status, wire.payload, wire.raise_exc = [], status, payload, None
         result = command.process('@' + module, 'soc', 'alice', [query], [], None)
+        result = to_legacy(result) if 'responses' in result else result
         return '\n'.join(m['text'] for m in result['messages']), list(wire.calls)
 
 
@@ -35,17 +37,18 @@ class HybridAnalysisTests(unittest.TestCase):
 
     def test_an_error_object_with_status_200_is_not_a_result(self):
         text, _ = _run('hybridanalysis', SHA256, 200, HA_REFUSED)
-        self.assertNotIn('Result 1', text)
+        self.assertEqual(text, 'Hybrid-Analysis did not answer the hash search with a result.')
 
     def test_a_rate_limit_and_a_server_error(self):
         self.assertIn('rate-limiting this key (HTTP 429)', _run('hybridanalysis', SHA256, 429, {})[0])
         self.assertEqual(_run('hybridanalysis', SHA256, 500, ValueError('html'))[0],
                          'Hybrid-Analysis did not answer the lookup (HTTP 500).')
 
-    def test_a_hash_that_is_known_reads_as_before(self):
-        text, _ = _run('hybridanalysis', SHA256, 200, [{'submit_name': 'eicar.com', 'verdict': 'malicious', 'sha256': SHA256}])
-        self.assertIn('| Hybrid-Analysis `hash` Result 1 | `%s` |' % SHA256, text)
-        self.assertIn('| Filename | `eicar.com` |', text)
+    def test_a_hash_that_is_known_shows_its_reports(self):
+        report = {'id': 'abc123', 'environment_description': 'Windows 10 64 bit', 'state': 'SUCCESS', 'verdict': 'malicious'}
+        text, _ = _run('hybridanalysis', SHA256, 200, {'sha256s': [SHA256], 'reports': [report]})
+        self.assertIn('Hybrid-Analysis on the SHA256 `%s`:' % SHA256, text)
+        self.assertIn('| `Windows 10 64 bit` | `SUCCESS` | `malicious` | `abc123` |', text)
 
     def test_without_a_key_it_says_it_is_not_configured(self):
         text, calls = _run('hybridanalysis', SHA256, 200, [], keys=False)

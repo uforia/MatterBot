@@ -1,26 +1,229 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "d41d8cd98f00b204e9800998ecf8427e",
- "answer": [
-  {
-   "submit_name": "invoice.exe",
+ "note": "Not recorded from the API: built in the shapes of the Hybrid Analysis API v2 specification (https://hybrid-analysis.com/docs/api/v2, spec version 2.38.0), with values reserved for documentation and made-up names and hashes. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+ "routes": true,
+ "answer": {
+  "search/hash": {
+   "sha256s": [
+    "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   ],
+   "reports": [
+    {
+     "id": "6578a1b2c3d4e5f6a7b8c9d0",
+     "environment_id": 160,
+     "environment_description": "Windows 10 64 bit",
+     "state": "SUCCESS",
+     "error_type": null,
+     "error_origin": null,
+     "verdict": "malicious"
+    },
+    {
+     "id": "6578a1b2c3d4e5f6a7b8c9d1",
+     "environment_id": 310,
+     "environment_description": "Linux (Ubuntu 20.04, 64 bit)",
+     "state": "ERROR",
+     "error_type": "FILE_TYPE_BAD_ERROR",
+     "error_origin": "CLIENT",
+     "verdict": null
+    }
+   ]
+  },
+  "overview/": {
+   "sha256": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "last_file_name": "invoice.exe",
+   "other_file_name": [
+    "invoice_copy.exe"
+   ],
+   "threat_score": 100,
    "verdict": "malicious",
-   "analysis_start_time": "2026-12-01T00:00:00+00:00",
-   "type": "PE32 executable",
-   "size": "102400",
-   "md5": "d41d8cd98f00b204e9800998ecf8427e",
-   "vx_family": "Trojan.Generic",
+   "url_analysis": false,
+   "size": 102400,
+   "type": "PE32 executable (GUI) Intel 80386, for MS Windows",
+   "type_short": [
+    "peexe",
+    "executable"
+   ],
+   "submitted_at": "2026-12-01T09:00:00+00:00",
+   "analysis_start_time": "2026-12-01T09:01:00+00:00",
+   "last_multi_scan": "2026-12-01T09:02:00+00:00",
    "tags": [
-    "trojan",
     "stealer"
    ],
+   "architecture": "WINDOWS",
+   "vx_family": "Trojan.Generic",
+   "multiscan_result": 87,
+   "reports": [
+    "6578a1b2c3d4e5f6a7b8c9d0",
+    "6578a1b2c3d4e5f6a7b8c9d1"
+   ],
+   "whitelisted": false,
+   "children_in_queue": 0,
+   "children_in_progress": 0,
+   "community_score_votes_down": 0,
+   "community_score_votes_up": 1
+  },
+  "report/": {
+   "job_id": "6578a1b2c3d4e5f6a7b8c9d0",
+   "environment_id": 160,
+   "environment_description": "Windows 10 64 bit",
+   "size": 102400,
+   "type": "PE32 executable (GUI) Intel 80386, for MS Windows",
+   "type_short": [
+    "peexe"
+   ],
+   "state": "SUCCESS",
+   "submit_name": "invoice.exe",
+   "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+   "sha1": "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",
+   "sha256": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "sha512": "0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071",
+   "ssdeep": "3072:Ab12Cd34:Ef56Gh78",
+   "imphash": "f34d5f2d4577ed6d9ceec516c1f5a744",
+   "av_detect": 87,
+   "vx_family": "Trojan.Generic",
+   "url_analysis": false,
+   "analysis_start_time": "2026-12-01T09:01:00+00:00",
+   "threat_score": 100,
+   "interesting": false,
+   "threat_level": 2,
+   "verdict": "malicious",
    "domains": [
-    "evil-c2.example.net"
+    "c2.example.net"
+   ],
+   "compromised_hosts": [
+    "198.51.100.20"
    ],
    "hosts": [
     "192.0.2.10"
+   ],
+   "total_network_connections": 3,
+   "total_processes": 2,
+   "total_signatures": 2,
+   "tags": [
+    "stealer"
+   ],
+   "mitre_attcks": [
+    {
+     "tactic": "Credential Access",
+     "technique": "Credentials from Password Stores",
+     "attck_id": "T1555",
+     "attck_id_wiki": "https://attack.mitre.org/techniques/T1555"
+    }
+   ],
+   "signatures": [
+    {
+     "threat_level": 1,
+     "threat_level_human": "suspicious",
+     "category": "General",
+     "identifier": "api-10",
+     "type": 6,
+     "relevance": 3,
+     "name": "Reads system information",
+     "description": "Reads the computer name",
+     "origin": "API Call",
+     "attck_id": "T1082"
+    },
+    {
+     "threat_level": 2,
+     "threat_level_human": "malicious",
+     "category": "Spyware/Information Retrieval",
+     "identifier": "api-77",
+     "type": 6,
+     "relevance": 10,
+     "name": "Reads browser credentials",
+     "description": "Opens the browser's password store",
+     "origin": "API Call",
+     "attck_id": "T1555"
+    }
+   ],
+   "extracted_files": [
+    {
+     "name": "dropped.dll",
+     "file_path": "%TEMP%\\dropped.dll",
+     "file_size": 4096,
+     "sha256": "b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1",
+     "type_tags": [
+      "pedll"
+     ],
+     "threat_level": 2,
+     "threat_level_readable": "malicious",
+     "av_matched": 40,
+     "av_total": 70
+    }
+   ]
+  },
+  "search/terms": {
+   "search_terms": [
+    {
+     "id": "similar_to",
+     "value": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+    }
+   ],
+   "count": 1,
+   "result": [
+    {
+     "verdict": "malicious",
+     "av_detect": "70",
+     "threat_score": 95,
+     "vx_family": "Trojan.Generic",
+     "job_id": "6578a1b2c3d4e5f6a7b8c9d2",
+     "sha256": "b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1",
+     "environment_id": 160,
+     "analysis_start_time": "2026-11-30T10:00:00+00:00",
+     "submit_name": "update.exe",
+     "environment_description": "Windows 10 64 bit",
+     "size": 2048,
+     "type": "PE32 executable",
+     "type_short": "peexe"
+    }
    ]
   }
- ],
- "reply": "| Hybrid-Analysis `hash` Result 1 | `d41d8cd98f00b204e9800998ecf8427e` |\n| -: | :- |\n| Filename | `invoice.exe` |\n| Verdict | `malicious` |\n| Submitted at | `2026-12-01T00:00:00+00:00` |\n| Filetype | `PE32 executable` |\n| Filesize | `102400` |\n| MD5 hash | `d41d8cd98f00b204e9800998ecf8427e` |\n| Malware family | `Trojan.Generic` |\n| tags | `stealer`, `trojan` |\n| domains | `evil-c2.example.net` |\n| hosts | `192.0.2.10` |\n\n"
+ },
+ "reply": "**Hybrid-Analysis**\n\nHybrid-Analysis on the SHA256 `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`:\n\n| Field | Value |\n| :- | :- |\n| **SHA256** | `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0` |\n| **MD5** | `0a1b2c3d4e5f60718293a4b5c6d7e8f9` |\n| **SHA1** | `0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d` |\n| **Name** | `invoice.exe` |\n| **Type** | `PE32 executable (GUI) Intel 80386, for MS Windows` |\n| **Verdict** | `malicious` |\n| **Family** | `Trojan.Generic` |\n| **Other Names** | `invoice_copy.exe` |\n| **Size** | `102,400 bytes` |\n| **Threat Score** | `100/100` |\n| **AV Detection** | `87%` |\n| **Tags** | `stealer` |\n| **First Seen** | `2026-12-01T09:00:00+00:00` |\n| **Last Analysed** | `2026-12-01T09:01:00+00:00` |\n\n#### Reports (2 of 2)\n\n| Environment | State | Verdict | Report |\n| :- | :- | :- | :- |\n| `Windows 10 64 bit` | `SUCCESS` | `malicious` | `6578a1b2c3d4e5f6a7b8c9d0` |\n| `Linux (Ubuntu 20.04, 64 bit)` | `ERROR` | `-` | `6578a1b2c3d4e5f6a7b8c9d1` |\n\n#### Network\n\n| Field | Value |\n| :- | :- |\n| **Environment** | `Windows 10 64 bit` |\n| **Domain** | `c2[.]example.net` |\n| **Host** | `192[.]0.2.10` |\n| **Compromised Host** | `198[.]51.100.20` |\n\n#### ATT&CK techniques (1 of 1)\n\n| ID | Technique | Tactic |\n| :- | :- | :- |\n| `T1555` | `Credentials from Password Stores` | `Credential Access` |\n\n#### Signatures (2 of 2, worst first)\n\n| Level | Signature | Category | ATT&CK |\n| :- | :- | :- | :- |\n| `malicious` | `Reads browser credentials` | `Spyware/Information Retrieval` | `T1555` |\n| `suspicious` | `Reads system information` | `General` | `T1082` |\n\n#### Extracted files (1 of 1)\n\n| Name | SHA256 | Verdict | AV |\n| :- | :- | :- | :- |\n| `dropped.dll` | `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` | `malicious` | `40/70` |\n\n#### Related samples (2)\n\n| Relation | SHA256 | Name | Verdict | Threat Score | AV Detection | Family | Analysed | Environment |\n| :- | :- | :- | :- | :- | :- | :- | :- | :- |\n| `similar` | `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` | `update.exe` | `malicious` | `95/100` | `70%` | `Trojan.Generic` | `2026-11-30T10:00:00+00:00` | `Windows 10 64 bit` |\n| `context` | `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` | `update.exe` | `malicious` | `95/100` | `70%` | `Trojan.Generic` | `2026-11-30T10:00:00+00:00` | `Windows 10 64 bit` |\n\n_The JSON file has every answer._\n**Hybrid-Analysis**\n\nHybrid-Analysis on the SHA256 `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`:\nSHA256\n`a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`\nMD5\n`0a1b2c3d4e5f60718293a4b5c6d7e8f9`\nSHA1\n`0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d`\nName\n`invoice.exe`\nType\n`PE32 executable (GUI) Intel 80386, for MS Windows`\nVerdict\n`malicious`\nFamily\n`Trojan.Generic`\nOther Names\n`invoice_copy.exe`\nSize\n`102,400 bytes`\nThreat Score\n`100/100`\nAV Detection\n`87%`\nTags\n`stealer`\nFirst Seen\n`2026-12-01T09:00:00+00:00`\nLast Analysed\n`2026-12-01T09:01:00+00:00`\nReports (2 of 2)\n- **Environment**: `Windows 10 64 bit` · **State**: `SUCCESS` · **Verdict**: `malicious` · **Report**: `6578a1b2c3d4e5f6a7b8c9d0`\n- **Environment**: `Linux (Ubuntu 20.04, 64 bit)` · **State**: `ERROR` · **Verdict**: `-` · **Report**: `6578a1b2c3d4e5f6a7b8c9d1`\nNetwork\nEnvironment\n`Windows 10 64 bit`\nDomain\n`c2[.]example.net`\nHost\n`192[.]0.2.10`\nCompromised Host\n`198[.]51.100.20`\nATT&CK techniques (1 of 1)\n- **ID**: `T1555` · **Technique**: `Credentials from Password Stores` · **Tactic**: `Credential Access`\nSignatures (2 of 2, worst first)\n- **Level**: `malicious` · **Signature**: `Reads browser credentials` · **Category**: `Spyware/Information Retrieval` · **ATT&CK**: `T1555`\n- **Level**: `suspicious` · **Signature**: `Reads system information` · **Category**: `General` · **ATT&CK**: `T1082`\nExtracted files (1 of 1)\n- **Name**: `dropped.dll` · **SHA256**: `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` · **Verdict**: `malicious` · **AV**: `40/70`\nRelated samples (2)\n- **Relation**: `similar` · **SHA256**: `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` · **Name**: `update.exe` · **Verdict**: `malicious` · **Threat Score**: `95/100` · **AV Detection**: `70%` · **Family**: `Trojan.Generic` · **Analysed**: `2026-11-30T10:00:00+00:00` · **Environment**: `Windows 10 64 bit`\n- **Relation**: `context` · **SHA256**: `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` · **Name**: `update.exe` · **Verdict**: `malicious` · **Threat Score**: `95/100` · **AV Detection**: `70%` · **Family**: `Trojan.Generic` · **Analysed**: `2026-11-30T10:00:00+00:00` · **Environment**: `Windows 10 64 bit`\n\n_The JSON file has every answer._",
+ "unreached": {
+  "overview/.architecture": "not shown; in the JSON file",
+  "overview/.last_multi_scan": "not shown; in the JSON file",
+  "overview/.reports.0": "the reports are listed from the hash search, which names each one",
+  "overview/.reports.1": "the reports are listed from the hash search, which names each one",
+  "overview/.sha256": "shown only when it is a SHA256 hash, so the hostile text never reaches the reply",
+  "overview/.type_short.0": "the overview's type is shown; the short types are in the JSON file",
+  "overview/.type_short.1": "the overview's type is shown; the short types are in the JSON file",
+  "report/.analysis_start_time": "the overview's time is shown",
+  "report/.extracted_files.0.file_path": "the name of an extracted file is shown; its path is in the JSON file",
+  "report/.extracted_files.0.sha256": "shown only when it is a SHA256 hash, so the hostile text never reaches the reply",
+  "report/.extracted_files.0.type_tags.0": "not shown; in the JSON file",
+  "report/.imphash": "not shown; in the JSON file",
+  "report/.job_id": "the report is named by the hash search",
+  "report/.md5": "shown only when it is a MD5 hash, so the hostile text never reaches the reply",
+  "report/.mitre_attcks.0.attck_id": "shown only when it is a technique ID (T1234 or T1234.567), so the hostile text never reaches the reply",
+  "report/.mitre_attcks.0.attck_id_wiki": "the technique ID is shown; its link is in the JSON file",
+  "report/.sha1": "shown only when it is a SHA1 hash, so the hostile text never reaches the reply",
+  "report/.sha256": "shown only when it is a SHA256 hash, so the hostile text never reaches the reply",
+  "report/.sha512": "not shown; in the JSON file",
+  "report/.signatures.0.description": "the name of a signature is shown; its description is in the JSON file",
+  "report/.signatures.0.identifier": "not shown; in the JSON file",
+  "report/.signatures.0.origin": "not shown; in the JSON file",
+  "report/.signatures.1.description": "the name of a signature is shown; its description is in the JSON file",
+  "report/.signatures.1.identifier": "not shown; in the JSON file",
+  "report/.signatures.1.origin": "not shown; in the JSON file",
+  "report/.ssdeep": "not shown; in the JSON file",
+  "report/.state": "the reports table shows the state from the hash search",
+  "report/.submit_name": "the overview's name is shown",
+  "report/.tags.0": "the overview's tags are shown",
+  "report/.type": "the overview's type is shown",
+  "report/.type_short.0": "not shown; in the JSON file",
+  "report/.verdict": "the overview's verdict is shown",
+  "report/.vx_family": "the overview's family is shown",
+  "search/hash.reports.0.id": "shown only when it is a report ID of letters, digits, _ and -, so the hostile text never reaches the reply",
+  "search/hash.reports.1.error_origin": "not shown; in the JSON file",
+  "search/hash.reports.1.error_type": "not shown; in the JSON file",
+  "search/hash.reports.1.id": "shown only when it is a report ID of letters, digits, _ and -, so the hostile text never reaches the reply",
+  "search/hash.sha256s.0": "shown only when it is a SHA256 hash, so the hostile text never reaches the reply",
+  "search/terms.result.0.job_id": "not shown; in the JSON file",
+  "search/terms.result.0.sha256": "shown only when it is a SHA256 hash, so the hostile text never reaches the reply",
+  "search/terms.result.0.type": "not shown; in the JSON file",
+  "search/terms.result.0.type_short": "not shown; in the JSON file",
+  "search/terms.search_terms.0.id": "the search the module made; not shown",
+  "search/terms.search_terms.0.value": "the search the module made; not shown"
+ }
 }

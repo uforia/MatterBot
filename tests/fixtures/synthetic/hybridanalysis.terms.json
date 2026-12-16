@@ -1,16 +1,58 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes of the Hybrid Analysis API v2 specification (https://hybrid-analysis.com/docs/api/v2, spec version 2.38.0), with values reserved for documentation and made-up names and hashes. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "example.com",
  "answer": {
+  "search_terms": [
+   {
+    "id": "domain",
+    "value": "example.com"
+   }
+  ],
+  "count": 2,
   "result": [
    {
-    "submit_name": "invoice.exe",
     "verdict": "malicious",
-    "analysis_start_time": "2026-12-01T00:00:00+00:00",
-    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "vx_family": "Trojan.Generic"
+    "av_detect": "70",
+    "threat_score": 95,
+    "vx_family": "Trojan.Generic",
+    "job_id": "6578a1b2c3d4e5f6a7b8c9d2",
+    "sha256": "b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1",
+    "environment_id": 160,
+    "analysis_start_time": "2026-11-30T10:00:00+00:00",
+    "submit_name": "update.exe",
+    "environment_description": "Windows 10 64 bit",
+    "size": 2048,
+    "type": "PE32 executable",
+    "type_short": "peexe"
+   },
+   {
+    "verdict": "no specific threat",
+    "av_detect": "0",
+    "threat_score": 0,
+    "vx_family": null,
+    "job_id": "6578a1b2c3d4e5f6a7b8c9d3",
+    "sha256": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+    "environment_id": 160,
+    "analysis_start_time": "2026-11-29T10:00:00+00:00",
+    "submit_name": "readme.txt",
+    "environment_description": "Windows 10 64 bit",
+    "size": 100,
+    "type": "ASCII text",
+    "type_short": "text"
    }
   ]
  },
- "reply": "| Hybrid-Analysis `domain` Result 1 | `example.com` |\n| -: | :- |\n| Submitted Name | `invoice.exe` |\n| Verdict | `malicious` |\n| Submitted at | `2026-12-01T00:00:00+00:00` |\n| SHA256 hash | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n| Malware family | `Trojan.Generic` |\n\n"
+ "reply": "**Hybrid-Analysis**\n\nHybrid-Analysis finds 2 sample(s) for the domain `example.com`:\n\n| SHA256 | Name | Verdict | Threat Score | AV Detection | Family | Analysed | Environment |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` | `update.exe` | `malicious` | `95/100` | `70%` | `Trojan.Generic` | `2026-11-30T10:00:00+00:00` | `Windows 10 64 bit` |\n| `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0` | `readme.txt` | `no specific threat` | `0/100` | `0%` | `-` | `2026-11-29T10:00:00+00:00` | `Windows 10 64 bit` |\n**Hybrid-Analysis**\n\nHybrid-Analysis finds 2 sample(s) for the domain `example.com`:\n- **SHA256**: `b4e2d1cf8a6f3e1b9d7c6a5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1` · **Name**: `update.exe` · **Verdict**: `malicious` · **Threat Score**: `95/100` · **AV Detection**: `70%` · **Family**: `Trojan.Generic` · **Analysed**: `2026-11-30T10:00:00+00:00` · **Environment**: `Windows 10 64 bit`\n- **SHA256**: `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0` · **Name**: `readme.txt` · **Verdict**: `no specific threat` · **Threat Score**: `0/100` · **AV Detection**: `0%` · **Family**: `-` · **Analysed**: `2026-11-29T10:00:00+00:00` · **Environment**: `Windows 10 64 bit`",
+ "unreached": {
+  "result.0.job_id": "not shown; in the JSON file when there are more samples than the table shows",
+  "result.0.sha256": "shown only when it is a SHA256 hash, so the hostile text never reaches the reply",
+  "result.0.type": "not shown; in the JSON file when there are more samples than the table shows",
+  "result.0.type_short": "not shown; in the JSON file when there are more samples than the table shows",
+  "result.1.job_id": "not shown; in the JSON file when there are more samples than the table shows",
+  "result.1.sha256": "shown only when it is a SHA256 hash, so the hostile text never reaches the reply",
+  "result.1.type": "not shown; in the JSON file when there are more samples than the table shows",
+  "result.1.type_short": "not shown; in the JSON file when there are more samples than the table shows",
+  "search_terms.0.id": "the search the module made; not shown",
+  "search_terms.0.value": "the search the module made; not shown"
+ }
 }
