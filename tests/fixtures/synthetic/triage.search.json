@@ -1,20 +1,52 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "query:8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of Hatching's own Triage clients (github.com/hatching/triage: types/types.go OverviewReport, go/sample.go Sample and SampleResp), with values reserved for documentation and made-up names and hashes. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "query:192.0.2.10",
  "answer": {
   "data": [
    {
     "id": "261201-abcd123456",
+    "private": false,
+    "status": "reported",
     "kind": "file",
     "filename": "invoice.exe",
-    "submitted": "2026-12-01T00:00:00Z",
-    "tags": [
-     "family:agenttesla"
+    "tasks": [
+     {
+      "id": "static1",
+      "status": "reported"
+     },
+     {
+      "id": "behavioral1",
+      "status": "reported"
+     }
     ],
-    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    "submitted": "2026-12-01T09:00:00Z",
+    "completed": "2026-12-01T09:05:00Z"
+   },
+   {
+    "id": "261130-efgh789012",
+    "private": false,
+    "status": "reported",
+    "kind": "url",
+    "url": "http://www.example.com/invoice",
+    "tasks": [
+     {
+      "id": "behavioral1",
+      "status": "reported"
+     }
+    ],
+    "submitted": "2026-11-30T09:00:00Z",
+    "completed": "2026-11-30T09:05:00Z"
    }
   ],
   "next": null
  },
- "reply": "** Tria.ge API search for type: `ip`, value: `8.8.8.8`**\n\n| **#** | **Triage ID** | **Timestamp** | **Type** | **Filename** | **TTPs** | **SHA256** |\n| -: | :- | :- | :- | :- | :- | :- |\n| `1` | `261201-abcd123456` | `2026-12-01T00:00:00Z` | `file` | `invoice.exe` | `['family:agenttesla']` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n\n\n"
+ "reply": "**Tria.ge**\n\nTria.ge finds 2 sample(s) for `ip:192.0.2.10`:\n\n| ID | Kind | Target | Status | Submitted | Completed |\n| :- | :- | :- | :- | :- | :- |\n| `261201-abcd123456` | `file` | `invoice.exe` | `reported` | `2026-12-01T09:00:00Z` | `2026-12-01T09:05:00Z` |\n| `261130-efgh789012` | `url` | `hxxp://www[.]example.com/invoice` | `reported` | `2026-11-30T09:00:00Z` | `2026-11-30T09:05:00Z` |\n**Tria.ge**\n\nTria.ge finds 2 sample(s) for `ip:192.0.2.10`:\n- **ID**: `261201-abcd123456` · **Kind**: `file` · **Target**: `invoice.exe` · **Status**: `reported` · **Submitted**: `2026-12-01T09:00:00Z` · **Completed**: `2026-12-01T09:05:00Z`\n- **ID**: `261130-efgh789012` · **Kind**: `url` · **Target**: `hxxp://www[.]example.com/invoice` · **Status**: `reported` · **Submitted**: `2026-11-30T09:00:00Z` · **Completed**: `2026-11-30T09:05:00Z`",
+ "unreached": {
+  "data.0.tasks.0.id": "a sample's tasks are not shown; in the JSON file when there are more samples than the table shows",
+  "data.0.tasks.0.status": "a sample's tasks are not shown; in the JSON file when there are more samples than the table shows",
+  "data.0.tasks.1.id": "a sample's tasks are not shown; in the JSON file when there are more samples than the table shows",
+  "data.0.tasks.1.status": "a sample's tasks are not shown; in the JSON file when there are more samples than the table shows",
+  "data.1.tasks.0.id": "a sample's tasks are not shown; in the JSON file when there are more samples than the table shows",
+  "data.1.tasks.0.status": "a sample's tasks are not shown; in the JSON file when there are more samples than the table shows"
+ }
 }

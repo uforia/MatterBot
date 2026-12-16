@@ -19,6 +19,11 @@ HELP = {
                 'specified: `query:...` and `filter:...`. `query:` can be any of the type `MD5`, `SHA1`, `SHA256`, '
                 '`SHA512`, `URL`, `IPv4`, `IPv6`, `Domain/Host`, or a `BTC/ETH/DASH/XMR` cryptocoin wallet string - the bot will auto-detect this. '
                 'For example: `query:5ff465afaabcbf0150d1a3ab2c2e74f3a4426467 filter:family:wannacry and from:2024-08-03 '
-                'to:2024-08-06` will show all entries related to the given hash, matching the family and within the given timespan. ',
+                'to:2024-08-06` will show all entries related to the given hash, matching the family and within the given timespan. '
+                'A value without `query:` is the query. A search shows the samples it finds as a table, the first ten, with the '
+                'rest in a JSON file. A sample ID (`query:261201-abcd123456`) shows its overview report: the score, red from 8 '
+                'and amber from 6, the family, the ATT&CK techniques, the malware configuration (C2s, botnet, mutexes), '
+                'the network indicators and the signatures, worst first; the report is attached as JSON, and the sample file '
+                'itself as a `.bin` file: live malware.',
     },
 }

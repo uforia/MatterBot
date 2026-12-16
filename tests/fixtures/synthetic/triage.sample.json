@@ -1,41 +1,195 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes of Hatching's own Triage clients (github.com/hatching/triage: types/types.go OverviewReport, go/sample.go Sample and SampleResp), with values reserved for documentation and made-up names and hashes. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "query:261201-abcd123456",
+ "routes": true,
  "answer": {
-  "sample": {
-   "id": "261201-abcd123456",
-   "created": "2026-12-01T00:00:00Z",
-   "score": 10,
-   "size": "1024",
-   "md5": "d41d8cd98f00b204e9800998ecf8427e",
-   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-  },
-  "signatures": [
-   {
-    "name": "Credentials from password stores",
-    "ttp": [
-     "T1555"
-    ]
-   },
-   {
-    "name": "Suspicious use of SetWindowsHookEx"
-   }
-  ],
-  "targets": [
-   {
+  "overview.json": {
+   "version": "0.3.1",
+   "sample": {
+    "id": "261201-abcd123456",
+    "score": 10,
+    "submitted": "2026-12-01T09:00:00Z",
+    "completed": "2026-12-01T09:05:00Z",
+    "target": "invoice.exe",
+    "size": 102400,
+    "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "sha1": "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d",
+    "sha256": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+    "sha512": "0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071",
+    "ssdeep": "3072:Ab12Cd34:Ef56Gh78",
+    "filetype": "PE32 executable",
+    "created": "2026-12-01T09:00:00Z",
     "iocs": {
      "domains": [
-      "evil-c2.example.net"
-     ],
-     "ips": [
-      "192.0.2.10"
-     ],
-     "urls": [
-      "http://evil-c2.example.net/gate.php"
+      "c2.example.net"
      ]
     }
-   }
-  ]
+   },
+   "tasks": [
+    {
+     "sample": "261201-abcd123456",
+     "kind": "behavioral",
+     "name": "behavioral1",
+     "status": "reported",
+     "ttp": [
+      "T1555"
+     ],
+     "tags": [
+      "family:examplestealer"
+     ],
+     "score": 10,
+     "target": "invoice.exe",
+     "backend": "sbx1",
+     "resource": "win10v2004",
+     "platform": "windows10-2004_x64",
+     "task_name": "behavioral1",
+     "pick": "invoice.exe",
+     "os": "windows10-2004-x64",
+     "timeout": 150,
+     "sigs": 2
+    }
+   ],
+   "analysis": {
+    "score": 10,
+    "family": [
+     "examplestealer"
+    ],
+    "tags": [
+     "family:examplestealer",
+     "stealer"
+    ]
+   },
+   "targets": [
+    {
+     "tasks": [
+      "behavioral1"
+     ],
+     "id": "261201-abcd123456",
+     "score": 10,
+     "target": "invoice.exe",
+     "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+     "sha256": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+     "tags": [
+      "family:examplestealer"
+     ],
+     "family": [
+      "examplestealer"
+     ],
+     "signatures": [
+      {
+       "name": "Examplestealer",
+       "score": 10,
+       "tags": [
+        "family:examplestealer"
+       ]
+      }
+     ],
+     "iocs": {
+      "domains": [
+       "c2.example.net"
+      ],
+      "ips": [
+       "192.0.2.10"
+      ],
+      "urls": [
+       "http://c2.example.net/gate.php"
+      ]
+     }
+    }
+   ],
+   "signatures": [
+    {
+     "label": "examplestealer",
+     "name": "Examplestealer",
+     "score": 10,
+     "tags": [
+      "family:examplestealer"
+     ],
+     "desc": "Examplestealer is an information stealer."
+    },
+    {
+     "label": "credentials_browser",
+     "name": "Credentials from password stores",
+     "score": 6,
+     "ttp": [
+      "T1555"
+     ],
+     "tags": [
+      "spyware"
+     ],
+     "desc": "Reads saved browser passwords."
+    }
+   ],
+   "extracted": [
+    {
+     "tasks": [
+      "behavioral1"
+     ],
+     "dumped_file": "memory/1234-0-0x0001.dmp",
+     "resource": "behavioral1/memory",
+     "config": {
+      "family": "examplestealer",
+      "tags": [
+       "family:examplestealer"
+      ],
+      "rule": "Examplestealer",
+      "c2": [
+       "https://c2.example.net/gate.php",
+       "192.0.2.10:443"
+      ],
+      "version": "1.0",
+      "botnet": "demo",
+      "mutex": [
+       "Global\\examplemutex"
+      ]
+     }
+    }
+   ]
+  },
+  "/sample": "MZ, a stand-in for the bytes of the sample file"
  },
- "reply": "** Tria.ge API search for type: `sample`, value: `261201-abcd123456`**\n\n| **Type** | **Value **|\n| :- | :- |\n| **Triage ID** | `261201-abcd123456` |\n| **Timestamp** | `2026-12-01T00:00:00Z` |\n| **Score** | `Known bad` |\n| **Filesize** | `1024` |\n| **MD5** | `d41d8cd98f00b204e9800998ecf8427e` |\n| **SHA1** | `-` |\n| **SHA256** | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |\n| **SHA512** | `-` |\n| **SSDEEP** | `-` |\n\n\n\n| **MITRE ID** | **Behaviour** |\n| -: | :- |\n| `T1555` | `Credentials from password stores` |\n| - | `Suspicious use of SetWindowsHookEx` |\n|\n\n**Easy TTP list for further pivoting:** `T1555`\n| **Type** | **Value** |\n| -: | :- |\n| Domains | `evil-c2[.]example.net` |\n| IPs | `192[.]0.2.10` |\n| URLs | `hxxp://evil-c2[.]example.net/gate.php` |\n|\n\nTria.ge Malware Sample (DANGEROUS):"
+ "reply": "**Tria.ge**\n\nTria.ge sample `261201-abcd123456`:\n\n| Field | Value |\n| :- | :- |\n| **Target** | `invoice.exe` |\n| **Score** | `10/10, known bad` |\n| **Family** | `examplestealer` |\n| **Tags** | `family:examplestealer, stealer` |\n| **ATT&CK** | `T1555` |\n| **File Type** | `PE32 executable` |\n| **Size** | `102,400 bytes` |\n| **MD5** | `0a1b2c3d4e5f60718293a4b5c6d7e8f9` |\n| **SHA1** | `0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d` |\n| **SHA256** | `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0` |\n| **SHA512** | `0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071` |\n| **SSDeep** | `3072:Ab12Cd34:Ef56Gh78` |\n| **Submitted** | `2026-12-01T09:00:00Z` |\n| **Completed** | `2026-12-01T09:05:00Z` |\n\n#### Configuration\n\n| Field | Value |\n| :- | :- |\n| **Family** | `examplestealer` |\n| **Botnet** | `demo` |\n| **Version** | `1.0` |\n| **C2** | `hxxps://c2[.]example.net/gate.php` |\n| **C2** | `192[.]0.2.10:443` |\n| **Mutex** | `Global\\examplemutex` |\n\n#### Network indicators\n\n| Field | Value |\n| :- | :- |\n| **Domain** | `c2[.]example.net` |\n| **IP** | `192[.]0.2.10` |\n| **URL** | `hxxp://c2[.]example.net/gate.php` |\n\n#### Signatures (2 of 2, worst first)\n\n| Score | Signature | ATT&CK |\n| :- | :- | :- |\n| `10` | `Examplestealer` | `-` |\n| `6` | `Credentials from password stores` | `T1555` |\n\n_The JSON file has the overview report._\n**Tria.ge Malware Sample (DANGEROUS):** the `.bin` file is the sample itself.\n**Tria.ge**\n\nTria.ge sample `261201-abcd123456`:\nTarget\n`invoice.exe`\nScore\n`10/10, known bad`\nFamily\n`examplestealer`\nTags\n`family:examplestealer, stealer`\nATT&CK\n`T1555`\nFile Type\n`PE32 executable`\nSize\n`102,400 bytes`\nMD5\n`0a1b2c3d4e5f60718293a4b5c6d7e8f9`\nSHA1\n`0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d`\nSHA256\n`a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`\nSHA512\n`0a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f60710a1b2c3d4e5f6071`\nSSDeep\n`3072:Ab12Cd34:Ef56Gh78`\nSubmitted\n`2026-12-01T09:00:00Z`\nCompleted\n`2026-12-01T09:05:00Z`\nConfiguration\nFamily\n`examplestealer`\nBotnet\n`demo`\nVersion\n`1.0`\nC2\n`hxxps://c2[.]example.net/gate.php`\nC2\n`192[.]0.2.10:443`\nMutex\n`Global\\examplemutex`\nNetwork indicators\nDomain\n`c2[.]example.net`\nIP\n`192[.]0.2.10`\nURL\n`hxxp://c2[.]example.net/gate.php`\nSignatures (2 of 2, worst first)\n- **Score**: `10` · **Signature**: `Examplestealer` · **ATT&CK**: `-`\n- **Score**: `6` · **Signature**: `Credentials from password stores` · **ATT&CK**: `T1555`\n\n_The JSON file has the overview report._\n**Tria.ge Malware Sample (DANGEROUS):** the `.bin` file is the sample itself.",
+ "unreached": {
+  "/sample": "the sample file itself, attached as a .bin file",
+  "overview.json.extracted.0.config.rule": "not shown; in the JSON file of the overview report",
+  "overview.json.extracted.0.config.tags.0": "not shown; in the JSON file of the overview report",
+  "overview.json.extracted.0.dumped_file": "not shown; in the JSON file of the overview report",
+  "overview.json.extracted.0.resource": "not shown; in the JSON file of the overview report",
+  "overview.json.extracted.0.tasks.0": "not shown; in the JSON file of the overview report",
+  "overview.json.sample.created": "the submitted and completed times are shown",
+  "overview.json.sample.id": "the sample ID shown is the one asked for",
+  "overview.json.sample.md5": "shown only when it is a hexadecimal hash, so the hostile text never reaches the reply",
+  "overview.json.sample.sha1": "shown only when it is a hexadecimal hash, so the hostile text never reaches the reply",
+  "overview.json.sample.sha256": "shown only when it is a hexadecimal hash, so the hostile text never reaches the reply",
+  "overview.json.sample.sha512": "shown only when it is a hexadecimal hash, so the hostile text never reaches the reply",
+  "overview.json.signatures.0.desc": "the name of a signature is shown; in the JSON file of the overview report",
+  "overview.json.signatures.0.label": "not shown; in the JSON file of the overview report",
+  "overview.json.signatures.0.tags.0": "not shown; in the JSON file of the overview report",
+  "overview.json.signatures.1.desc": "the name of a signature is shown; in the JSON file of the overview report",
+  "overview.json.signatures.1.label": "not shown; in the JSON file of the overview report",
+  "overview.json.signatures.1.tags.0": "not shown; in the JSON file of the overview report",
+  "overview.json.targets.0.family.0": "the analysis' family is shown",
+  "overview.json.targets.0.id": "not shown; in the JSON file of the overview report",
+  "overview.json.targets.0.md5": "the sample's hashes are shown",
+  "overview.json.targets.0.sha256": "the sample's hashes are shown",
+  "overview.json.targets.0.signatures.0.name": "the signatures of the whole sample are shown",
+  "overview.json.targets.0.signatures.0.tags.0": "not shown; in the JSON file of the overview report",
+  "overview.json.targets.0.tags.0": "the analysis' tags are shown",
+  "overview.json.targets.0.target": "the sample's target is shown",
+  "overview.json.targets.0.tasks.0": "not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.backend": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.kind": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.name": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.os": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.pick": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.platform": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.resource": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.sample": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.status": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.tags.0": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.target": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.task_name": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.tasks.0.ttp.0": "the sandbox tasks are not shown; in the JSON file of the overview report",
+  "overview.json.version": "not shown; in the JSON file of the overview report"
+ }
 }
