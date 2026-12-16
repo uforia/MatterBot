@@ -148,6 +148,9 @@ Ported so far:
 | `abuseipdb` | one record for an address (its Network in a group) or a range; `tone` warning from a 25% abuse confidence and danger from 75%, AbuseIPDB's own thresholds for its blacklist |
 | `ipinfo` | one record in two groups (Location, Network); the token in an `Authorization` header, and none when it is not set |
 | `circlpdns` | several records as a table, newest first, one line each in the card; a note on the records left out |
+| `malwarebazaar` | each sample of the hash as a card row, its MalwareBazaar page a link (`x-mb:markdown`) |
+| `urlhaus` | a URL as a card; a payload hash as a table of the URLs that served it (at most `MAX_URLS`), each URLhaus page a link |
+| `malshare` | the sample's record as a card, its sources defanged in a list |
 | `bootloaders` | one section per matching entry (at most `MAX_ENTRIES`), its Samples and Links in groups; detection rules and resources as links, not downloads |
 | `variot` | a vulnerability or an exploit as one record (an exploit's code attached), `tone` from the CVSS v3 rating; a search as a table, a CVE looked up as a CVE |
 | `malpedia` | a section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group; malware families as a table; a sample attached as a zip |
