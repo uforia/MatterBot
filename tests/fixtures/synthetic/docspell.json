@@ -42,7 +42,7 @@
    }
   ]
  },
- "reply": "**Docspell Search Results for**: evil\n\n| Date             | Name | Pages | Highlights |\n| ---------------- | :- | -: | :- |\n| 2025/12/01 | `Incident report Q4` | `12` | `... the` **`evil`** `twin access point was seen near the office ...` |\n\nRelated Downloads:",
+ "reply": "**Docspell**\n\nDocspell search results for `evil`, with their documents attached:\n\n| Date | Name | Pages | Highlights |\n| :- | :- | :- | :- |\n| `2025/12/01` | `Incident report Q4` | `12` | `... the` **`evil`** `twin access point was seen near the office ...` |\n**Docspell**\n\nDocspell search results for `evil`, with their documents attached:\n- **Date**: `2025/12/01` · **Name**: `Incident report Q4` · **Pages**: `12` · **Highlights**: `... the` **`evil`** `twin access point was seen near the office ...`",
  "unreached": {
   "groups.0.items.0.attachments.0.id": "the attachment to download: it goes in the request, not in the reply",
   "groups.0.items.0.highlighting.0.name": "the field the match is in: not shown",

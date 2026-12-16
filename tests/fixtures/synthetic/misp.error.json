@@ -4,5 +4,9 @@
  "answer": {
   "message": "Authentication failed."
  },
- "reply": "The MISP API returned an unexpected response `Authentication failed.`."
+ "reply": "The MISP API returned an unexpected response `Authentication failed.`.",
+ "settings": {
+  "APIURL": "https://misp.probe.example",
+  "APIENDPOINT": "https://misp.probe.example/events/restSearch"
+ }
 }

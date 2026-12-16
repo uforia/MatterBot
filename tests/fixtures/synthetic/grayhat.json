@@ -1,9 +1,6 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. `lastModified` is left out: the module turns it into a date in the machine's local time zone, so the reply would depend on where the test runs.",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "test",
- "fakes": [
-  "pandas"
- ],
  "answer": {
   "files": [
    {
@@ -11,9 +8,10 @@
     "bucket": "acme-backups",
     "fullPath": "db/test-dump.sql",
     "type": "aws",
-    "size": 2048
+    "size": 2048,
+    "lastModified": 1764547200
    }
   ]
  },
- "reply": "**Showing 1 bucket(s).**\n*It is possible that there is more than 1 file in a bucket, check csv for details.*\n\n| Bucket | Filename | Type | Size (b) | Last Modified (UTC) |\n| :- | :- | :- | :- | :- |\n| `acme-backups` | `db/test-dump.sql` | `aws` | `2048` |  |\nGrayhatwarfare CSV output"
+ "reply": "**Grayhat Warfare**\n\nGrayhat Warfare: 1 bucket(s) with public files for `test`, and the newest file of each:\n\n| Bucket | File | Cloud | Size (bytes) | Last Modified |\n| :- | :- | :- | :- | :- |\n| `acme-backups` | `db/test-dump.sql` | `aws` | `2048` | `2025-12-01 00:00:00 UTC` |\n\n_The attached CSV lists every file found: 1._\n**Grayhat Warfare**\n\nGrayhat Warfare: 1 bucket(s) with public files for `test`, and the newest file of each:\n- **Bucket**: `acme-backups` · **File**: `db/test-dump.sql` · **Cloud**: `aws` · **Size (bytes)**: `2048` · **Last Modified**: `2025-12-01 00:00:00 UTC`\n\n_The attached CSV lists every file found: 1._"
 }

@@ -9,6 +9,8 @@ APIURL = {
         }
     }
 CONTENTTYPE = 'application/json'
+# The card shows the newest file of this many buckets; the CSV holds every file found.
+MAX_BUCKETS = 25
 HELP = {
     'DEFAULT': {
         'args': '@grayhat <keyword1> \nOptional: <keyword2> <extension> <-excludekeyword1> eg. confidential pdf',
