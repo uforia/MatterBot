@@ -149,7 +149,14 @@ def _is_link(value):
     return isinstance(value, str) and value.startswith(('https://', 'http://'))
 
 
-def _format(api, html, max_techniques):
+_MARKDOWN = 'x-mb:markdown'
+_LABEL_RE = re.compile(r'[A-Za-z][A-Za-z ]{0,40}')
+# The page's own address, in a link only when it is a plain web address (the pattern is a setting).
+_PAGE_RE = re.compile(r'https?://[^\s()\[\]<>`|]+')
+
+
+def _record(api, html, max_techniques, url):
+    """The page as a structured result, or None when it is not laid out as expected."""
     page = _Page()
     try:
         page.feed(html)
@@ -160,34 +167,31 @@ def _format(api, html, max_techniques):
     if not page.name:
         return None
 
-    rows = [('API', page.name)]
+    fields = [{'name': 'API', 'value': page.name}]
     if page.library:
-        rows.append(('Library', page.library))
+        fields.append({'name': 'Library', 'value': page.library})
     if page.techniques:
         shown = page.techniques[:max_techniques]
         more = len(page.techniques) - len(shown)
-        rows.append(('Techniques', ', '.join(shown) + (f' and {more} more' if more else '')))
-    rows.extend((label, value) for label, value in page.facts if value)
-
-    lines = [f"MalAPI record for `{_cell(api)}`:"]
+        fields.append({'name': 'Techniques', 'value': ', '.join(shown) + (f' and {more} more' if more else '')})
     if page.description:
         desc = page.description
-        if len(desc) > 600:
-            desc = desc[:599].rstrip() + '…'
-        # In a code span: the page's text must not post mentions or links.
-        lines.append(f"> `{_cell(desc)}`")
-        lines.append('')
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        # A label of the page's facts is the site's text: as it is when it is words, else in a code span.
-        label = k if re.fullmatch(r'[A-Za-z][A-Za-z ]{0,40}', str(k)) else f"`{_cell(k)}`"
-        lines.append(f"| **{label}** | `{_cell(v)}` |")
-    return '\n'.join(lines)
+        fields.append({'name': 'Description', 'value': desc if len(desc) <= 600 else desc[:599].rstrip() + '…'})
+    for label, value in page.facts:
+        if not value:
+            continue
+        # A field's name is the module's Markdown: the page's label is one only when it is words.
+        if _LABEL_RE.fullmatch(label):
+            fields.append({'name': label, 'value': value})
+        else:
+            fields.append({'name': 'Other', 'value': f"{label}: {value}"})
+    if _PAGE_RE.fullmatch(url):
+        fields.append({'name': 'MalAPI', 'value': f"[{api} on MalAPI]({url})", 'stixtype': _MARKDOWN})
+    return {'source': 'MalAPI', 'responses': [{'preamble': f"MalAPI record for `{_cell(api)}`:", 'render': 'kv',
+                                               'records': [{'fields': fields}]}]}
 
 
 def process(command, channel, username, params, files, conn):
-    messages = []
     if not params:
         return {'messages': [{'text': "Usage: `@malapi <Windows API name>` (e.g. `@malapi VirtualAllocEx`)."}]}
 
@@ -198,7 +202,6 @@ def process(command, channel, username, params, files, conn):
     cfg = getattr(settings, 'APIURL', {}).get('malapi', {})
     url_pattern = cfg.get('url_pattern') or 'https://malapi.io/winapi/{api}'
     max_techniques = int(getattr(settings, 'MAX_TECHNIQUES', 12))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     url = url_pattern.replace('{api}', requests.utils.quote(api, safe=''))
 
@@ -217,17 +220,12 @@ def process(command, channel, username, params, files, conn):
         return {'messages': [{'text': 'The MalAPI lookup failed; see the bot log for details.'}]}
 
     if resp.status_code == 404:
-        return {'messages': [{'text': f"MalAPI: `{api}` is not tracked on malapi.io."}]}
+        return {'messages': [{'text': f"MalAPI: `{_cell(api)}` is not tracked on malapi.io."}]}
     if resp.status_code != 200:
         return {'messages': [{'text': f"MalAPI returned HTTP {resp.status_code}."}]}
 
-    text = _format(api, resp.text, max_techniques)
-    if not text:
-        return {'messages': [{'text': f"MalAPI: the page for `{api}` is not laid out as this module expects. "
+    result = _record(api, resp.text, max_techniques, url)
+    if not result:
+        return {'messages': [{'text': f"MalAPI: the page for `{_cell(api)}` is not laid out as this module expects. "
                                       "The site may have changed."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    return result

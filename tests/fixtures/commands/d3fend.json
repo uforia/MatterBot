@@ -1,0 +1,182 @@
+{
+ "note": "D3FEND's answer for T1055.012 on 2026-12-16 (https://d3fend.mitre.org/api/offensive-technique/attack/T1055.012.json), trimmed to the values the module reads.",
+ "query": "T1055.012",
+ "answer": {
+  "off_to_def": {
+   "results": {
+    "bindings": [
+     {
+      "def_tech_id": {
+       "value": "D3-MBT"
+      },
+      "def_tech_label": {
+       "value": "Memory Boundary Tracking"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#MemoryBoundaryTracking"
+      },
+      "def_tactic_label": {
+       "value": "Detect"
+      },
+      "def_artifact_label": {
+       "value": "Process Code Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "analyzes"
+      }
+     },
+     {},
+     {
+      "def_tech_id": {
+       "value": "D3-SAOR"
+      },
+      "def_tech_label": {
+       "value": "Segment Address Offset Randomization"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#SegmentAddressOffsetRandomization"
+      },
+      "def_tactic_label": {
+       "value": "Harden"
+      },
+      "def_artifact_label": {
+       "value": "Process Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "obfuscates"
+      }
+     },
+     {
+      "def_tech_id": {
+       "value": "D3-PSEP"
+      },
+      "def_tech_label": {
+       "value": "Process Segment Execution Prevention"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#ProcessSegmentExecutionPrevention"
+      },
+      "def_tactic_label": {
+       "value": "Harden"
+      },
+      "def_artifact_label": {
+       "value": "Process Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "neutralizes"
+      }
+     },
+     {
+      "def_tech_id": {
+       "value": "D3-PCSV"
+      },
+      "def_tech_label": {
+       "value": "Process Code Segment Verification"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#ProcessCodeSegmentVerification"
+      },
+      "def_tactic_label": {
+       "value": "Detect"
+      },
+      "def_artifact_label": {
+       "value": "Process Code Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "verifies"
+      }
+     },
+     {},
+     {
+      "def_tech_id": {
+       "value": "D3-SAOR"
+      },
+      "def_tech_label": {
+       "value": "Segment Address Offset Randomization"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#SegmentAddressOffsetRandomization"
+      },
+      "def_tactic_label": {
+       "value": "Harden"
+      },
+      "def_artifact_label": {
+       "value": "Process Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "obfuscates"
+      }
+     },
+     {
+      "def_tech_id": {
+       "value": "D3-PCSV"
+      },
+      "def_tech_label": {
+       "value": "Process Code Segment Verification"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#ProcessCodeSegmentVerification"
+      },
+      "def_tactic_label": {
+       "value": "Detect"
+      },
+      "def_artifact_label": {
+       "value": "Process Code Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "verifies"
+      }
+     },
+     {
+      "def_tech_id": {
+       "value": "D3-MBT"
+      },
+      "def_tech_label": {
+       "value": "Memory Boundary Tracking"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#MemoryBoundaryTracking"
+      },
+      "def_tactic_label": {
+       "value": "Detect"
+      },
+      "def_artifact_label": {
+       "value": "Process Code Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "analyzes"
+      }
+     },
+     {
+      "def_tech_id": {
+       "value": "D3-PSEP"
+      },
+      "def_tech_label": {
+       "value": "Process Segment Execution Prevention"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#ProcessSegmentExecutionPrevention"
+      },
+      "def_tactic_label": {
+       "value": "Harden"
+      },
+      "def_artifact_label": {
+       "value": "Process Segment"
+      },
+      "def_artifact_rel_label": {
+       "value": "neutralizes"
+      }
+     }
+    ]
+   }
+  },
+  "description": {
+   "@graph": [
+    {
+     "@id": "d3f:T1055.012",
+     "rdfs:label": "Process Hollowing"
+    }
+   ]
+  }
+ }
+}

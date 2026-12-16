@@ -1,0 +1,90 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads, in the shape of D3FEND's answer (tests/fixtures/commands/d3fend.json). tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "T1055.012",
+ "answer": {
+  "off_to_def": {
+   "results": {
+    "bindings": [
+     {
+      "def_tech_id": {
+       "value": "D3-MBT"
+      },
+      "def_tech_label": {
+       "value": "Memory Boundary Tracking"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#MemoryBoundaryTracking"
+      },
+      "def_tactic_label": {
+       "value": "Detect"
+      },
+      "def_artifact_rel_label": {
+       "value": "analyzes"
+      },
+      "def_artifact_label": {
+       "value": "Process Code Segment"
+      }
+     },
+     {},
+     {
+      "def_tech_id": {
+       "value": "D3-PSEP"
+      },
+      "def_tech_label": {
+       "value": "Process Segment Execution Prevention"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#ProcessSegmentExecutionPrevention"
+      },
+      "def_tactic_label": {
+       "value": "Harden"
+      },
+      "def_artifact_rel_label": {
+       "value": "neutralizes"
+      },
+      "def_artifact_label": {
+       "value": "Process Segment"
+      }
+     },
+     {
+      "def_tech_id": {
+       "value": "D3-MBT"
+      },
+      "def_tech_label": {
+       "value": "Memory Boundary Tracking"
+      },
+      "def_tech": {
+       "value": "http://d3fend.mitre.org/ontologies/d3fend.owl#MemoryBoundaryTracking"
+      },
+      "def_tactic_label": {
+       "value": "Detect"
+      },
+      "def_artifact_rel_label": {
+       "value": "analyzes"
+      },
+      "def_artifact_label": {
+       "value": "Process Segment"
+      }
+     }
+    ]
+   }
+  },
+  "description": {
+   "@graph": [
+    {
+     "@id": "d3f:T1055.012",
+     "rdfs:label": "Process Hollowing"
+    }
+   ]
+  }
+ },
+ "reply": "**MITRE D3FEND**\n\nD3FEND for ATT&CK technique `T1055.012`:\n\n| Field | Value |\n| :- | :- |\n| **Technique** | [T1055.012](https://attack.mitre.org/techniques/T1055/012/) |\n| **Name** | `Process Hollowing` |\n| **Countermeasures** | `2` |\n| **D3FEND** | [T1055.012 on D3FEND](https://d3fend.mitre.org/offensive-technique/attack/T1055.012/) |\n\n#### Countermeasures, by tactic\n\n| ID | Countermeasure | Tactic | Artifacts |\n| :- | :- | :- | :- |\n| [D3-PSEP](https://d3fend.mitre.org/technique/d3f:ProcessSegmentExecutionPrevention/) | `Process Segment Execution Prevention` | `Harden` | `neutralizes Process Segment` |\n| [D3-MBT](https://d3fend.mitre.org/technique/d3f:MemoryBoundaryTracking/) | `Memory Boundary Tracking` | `Detect` | `analyzes Process Code Segment, analyzes Process Segment` |\n**MITRE D3FEND**\n\nD3FEND for ATT&CK technique `T1055.012`:\nTechnique\n[T1055.012](https://attack.mitre.org/techniques/T1055/012/)\nName\n`Process Hollowing`\nCountermeasures\n`2`\nD3FEND\n[T1055.012 on D3FEND](https://d3fend.mitre.org/offensive-technique/attack/T1055.012/)\nCountermeasures, by tactic\n- **ID**: [D3-PSEP](https://d3fend.mitre.org/technique/d3f:ProcessSegmentExecutionPrevention/) · **Countermeasure**: `Process Segment Execution Prevention` · **Tactic**: `Harden` · **Artifacts**: `neutralizes Process Segment`\n- **ID**: [D3-MBT](https://d3fend.mitre.org/technique/d3f:MemoryBoundaryTracking/) · **Countermeasure**: `Memory Boundary Tracking` · **Tactic**: `Detect` · **Artifacts**: `analyzes Process Code Segment, analyzes Process Segment`",
+ "unreached": {
+  "description.@graph.0.@id": "the module does not read it",
+  "off_to_def.results.bindings.0.def_tech.value": "shown only as the link of the ID, for a countermeasure in the D3FEND ontology",
+  "off_to_def.results.bindings.2.def_tech.value": "shown only as the link of the ID, for a countermeasure in the D3FEND ontology",
+  "off_to_def.results.bindings.3.def_tactic_label.value": "the same countermeasure as row 0: its row shows the first row's name and tactic",
+  "off_to_def.results.bindings.3.def_tech.value": "shown only as the link of the ID, for a countermeasure in the D3FEND ontology",
+  "off_to_def.results.bindings.3.def_tech_label.value": "the same countermeasure as row 0: its row shows the first row's name and tactic"
+ }
+}

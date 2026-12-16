@@ -129,6 +129,8 @@ Ported so far:
 | :- | :- |
 | `netapi` | one record as a field/value table; a verdict and a validated link as `x-mb:markdown` |
 | `urlscan` | several records as a table; one section per hostname; links kept only when they are on the configured API host with the expected path |
+| `d3fend` | one record for the technique, its links built from the validated ID; the countermeasures as a table, by tactic in D3FEND's order, a row per countermeasure with its artifacts merged; a link only for an ID and a name of the D3FEND ontology |
+| `malapi` | one record read from the API's page (no JSON); a label of the page is a field's name only when it is words, else it is data under Other; the addresses of the documentation and the sample stay data, not links |
 | `alienvault` | several endpoints merged into one record, in a fixed order, without repeated rows; a count of the endpoints that did not answer |
 | `virustotal` | one record per indicator type, its fields in groups (DNS, Certificate, Verdict); a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
 | `mwdb` | a module moved from a vendor library to `requests` so the harness can drive it; the kind of record chosen by the `type` in the answer; an id from the answer checked before it goes into the next request's path |
