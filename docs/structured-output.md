@@ -96,7 +96,7 @@ read the text, which is the same either way.
 | a section rendered as `table` or `list` | one line per record in the attachment's text, its fields side by side; a card never holds a table |
 | `paragraph` | the attachment's title |
 | `tone` | the colour of the left border: `danger` red, `warning` amber, `good` green; absent is Mattermost's default |
-| `uploads` | files on the post, as before |
+| `uploads` | files on the post, as before; past 10, the most one post can carry, the rest on posts of their own, 10 each |
 
 - The message keeps the source and the first preamble because Mattermost does
   not search attachments. A lookup stays findable by its indicator when the
@@ -133,6 +133,7 @@ Ported so far:
 | `malapi` | one record read from the API's page (no JSON); a label of the page is a field's name only when it is words, else it is data under Other; the addresses of the documentation and the sample stay data, not links |
 | `alienvault` | several endpoints merged into one record, in a fixed order, without repeated rows; a count of the endpoints that did not answer |
 | `virustotal` | one record per indicator type, its fields in groups (DNS, Certificate, Verdict); a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
+| `unprotectit` | the techniques that match as a table, at most `MAX_TECHNIQUES`, a page linked only for a key that is a slug; the matching detection rules and code snippets as uploads, which pass 10 and go on posts of their own; a cache rebuild said in the reply's note |
 | `mwdb` | a module moved from a vendor library to `requests` so the harness can drive it; the kind of record chosen by the `type` in the answer; an id from the answer checked before it goes into the next request's path |
 | `ip2locationio` | one record in three groups (Location, Network, Detection); a country flag outside the code span, shown only when the code and the name pass a check, as `x-mb:markdown` |
 | `asnwhois` | one record from CAIDA ASRank (name, country with its flag, registry, rank, peers, providers, customers, customer cone, coordinates) and the address OpenStreetMap has for its coordinates, with OpenStreetMap's attribution |

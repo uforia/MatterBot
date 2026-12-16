@@ -106,6 +106,21 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(to_legacy(result)['messages'][0]['uploads'], uploads)
         self.assertNotIn('uploads', to_legacy(_result([_field('A', 1)]))['messages'][0])
 
+    def test_past_ten_uploads_the_rest_go_on_posts_of_ten(self):
+        # Mattermost takes at most 10 files on one post.
+        uploads = [{'filename': f'{n}.txt', 'bytes': b'x'} for n in range(23)]
+        messages = to_legacy(dict(_result([_field('A', 1)]), uploads=uploads))['messages']
+        self.assertEqual([m.get('uploads') for m in messages], [uploads[:10], uploads[10:20], uploads[20:]])
+        self.assertIn('card', messages[0])
+        self.assertEqual([m['text'] for m in messages[1:]], ['**Example source**: files 11 to 20 of 23', '**Example source**: files 21 to 23 of 23'])
+        self.assertNotIn('card', messages[1])
+
+    def test_ten_uploads_stay_on_one_post(self):
+        uploads = [{'filename': f'{n}.txt', 'bytes': b'x'} for n in range(10)]
+        messages = to_legacy(dict(_result([_field('A', 1)]), uploads=uploads))['messages']
+        self.assertEqual(len(messages), 1)
+        self.assertEqual(messages[0]['uploads'], uploads)
+
     def test_an_empty_value_is_a_dash(self):
         for empty in (None, '', '   '):
             self.assertIn('| **A** | - |', _text(_result([_field('A', empty)])))

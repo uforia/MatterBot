@@ -18,7 +18,7 @@ A command module may return, instead of ``{'messages': [{'text': ...}]}``:
                 'raw_markdown': '...',   # optional: Markdown the records cannot express
             },
         ],
-        'uploads': [{'filename': 'report.pdf', 'bytes': b'...'}],   # optional
+        'uploads': [{'filename': 'report.pdf', 'bytes': b'...'}],   # optional; past 10, on posts of their own
     }
 
 Who wrote a string decides how it is rendered:
@@ -153,6 +153,9 @@ def _validate_record(record, prefix):
 
 # --- Rendering ----------------------------------------------------------------
 
+# Mattermost takes at most 10 files on one post (server 6.0 and later).
+MAX_UPLOADS = 10
+
 def render_structured(result):
     """Render a VALID structured result; see validate_structured()."""
     parts = [f"**{_one_line(result['source'])}**"]
@@ -169,9 +172,16 @@ def render_structured(result):
     card = render_card(result)
     if card:
         message['card'] = card
-    if result.get('uploads'):
-        message['uploads'] = result['uploads']
-    return {'messages': [message]}
+    uploads = result.get('uploads') or []
+    if uploads:
+        message['uploads'] = uploads[:MAX_UPLOADS]
+    messages = [message]
+    # Past the files one post can carry, the rest go on posts of their own.
+    for start in range(MAX_UPLOADS, len(uploads), MAX_UPLOADS):
+        part = uploads[start:start + MAX_UPLOADS]
+        messages.append({'text': f"{parts[0]}: files {start + 1} to {start + len(part)} of {len(uploads)}",
+                         'uploads': part})
+    return {'messages': messages}
 
 
 def _names(record):
