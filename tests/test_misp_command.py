@@ -1,4 +1,4 @@
-"""misp shows the events that hold a value as a table, with a reply for every failed search."""
+"""misp shows each event that holds a value as a section of its own, with a reply for every failed search."""
 
 import importlib
 import json
@@ -38,10 +38,6 @@ def _text(result):
     return '\n'.join(message['text'] for message in to_legacy(result)['messages'])
 
 
-def _rows(text):
-    return [line for line in text.split('\n') if line.startswith('| `') or line.startswith('| [')]
-
-
 def _event(ident, info, stamp, attributes=(), objects=(), tags=()):
     return {'Event': {'id': ident, 'info': info, 'timestamp': stamp, 'Attribute': list(attributes),
                       'Object': list(objects), 'Tag': [{'name': tag} for tag in tags]}}
@@ -67,45 +63,92 @@ def _run(params, status, answer, url=BASE, key='abc'):
         return result, _text(result), asked
 
 
+def _events(result):
+    """Each event's fields as {name: value}, in the order shown."""
+    return [{field['name']: field['value'] for field in section['records'][0]['fields']}
+            for section in result['responses'][1:]]
+
+
+TECHNIQUES = ('misp-galaxy:mitre-attack-pattern="Query Registry - T1012"',
+              'misp-galaxy:mitre-attack-pattern="Match Legitimate Name or Location - T1036.005"',
+              'misp-galaxy:mitre-attack-pattern="Masquerading - T1036"')
+
+
 class CardTests(unittest.TestCase):
-    def test_an_event_row_by_row(self):
+    def test_an_event_as_a_section_of_its_own(self):
         answer = {'response': [_event('42', 'Phishing campaign', '1764547200',
                                       [_attribute('192.0.2.10', kind='ip-dst|port', comment='C2 at http://192.0.2.10/')],
                                       tags=('tlp:green', 'Phishing'))]}
-        text = _run(['192.0.2.10'], 200, answer)[1]
+        result, text, _ = _run(['192.0.2.10'], 200, answer)
         self.assertTrue(text.startswith('**MISP**\n\nMISP search for `192.0.2.10`: 1 event(s):'))
-        self.assertEqual(_rows(text)[0], '| `2025-12-01T00:00:00Z` | [42](https://misp.example.com/events/view/42) '
-                                         '| `Phishing campaign` | `Network activity` | `ip-dst and port` '
-                                         '| `C2 at hxxp://192.0.2.10/` | `Phishing, tlp:green` |')
+        self.assertEqual(result['responses'][1]['render'], 'kv')
+        self.assertEqual(_events(result), [{
+            'Event': '[42](https://misp.example.com/events/view/42)', 'Date': '2025-12-01T00:00:00Z', 'Name': 'Phishing campaign',
+            'Category': 'Network activity', 'IoC Type': 'ip-dst and port', 'Comment': 'C2 at hxxp://192.0.2.10/',
+            'TLP': 'green', 'Tags': 'Phishing'}])
         self.assertNotIn('inherited', text)
+
+    def test_attack_techniques_by_id_without_the_tag_syntax(self):
+        answer = {'response': [_event('42', 'x', '1764547200', [_attribute('192.0.2.10')], tags=TECHNIQUES + (
+            'misp-galaxy:mitre-attack-pattern="A technique without its ID"', 'misp-galaxy:producer="CIRCL"', 'type:OSINT'))]}
+        result, text, _ = _run(['192.0.2.10'], 200, answer)
+        event, = _events(result)
+        self.assertEqual(event['ATT&CK Techniques'], 'A technique without its ID, T1012 Query Registry, T1036 Masquerading, '
+                                                     'T1036.005 Match Legitimate Name or Location')
+        self.assertEqual((event['Producer'], event['Tags']), ('CIRCL', 'type:OSINT'))
+        self.assertNotIn('misp-galaxy', text)
+        groups = [field.get('group') for field in result['responses'][1]['records'][0]['fields']]
+        self.assertEqual(groups[-2:], ['Galaxies', 'Galaxies'])
+
+    def test_a_tag_that_is_not_a_galaxy_tag_stays_a_tag(self):
+        for tag in ('misp-galaxy:Mitre Attack="x"', 'misp-galaxy:producer=CIRCL', 'misp-galaxy:producer="a"b'):
+            with self.subTest(tag=tag):
+                answer = {'response': [_event('42', 'x', '1764547200', [_attribute('192.0.2.10')], tags=(tag,))]}
+                self.assertEqual(_events(_run(['192.0.2.10'], 200, answer)[0])[0]['Tags'], tag)
+
+    def test_without_a_comment_or_tags_they_are_left_out(self):
+        answer = {'response': [_event('42', 'x', '1764547200', [_attribute('192.0.2.10')])]}
+        self.assertEqual(list(_events(_run(['192.0.2.10'], 200, answer)[0])[0]), ['Event', 'Date', 'Name', 'Category', 'IoC Type'])
 
     def test_a_value_matches_whatever_its_case(self):
         sha = 'E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855'
         answer = {'response': [_event('1', 'x', '1764547200', [_attribute(sha.lower(), 'Payload delivery', 'sha256')])]}
-        self.assertIn('| `Payload delivery` | `sha256` |', _run([sha], 200, answer)[1])
+        event, = _events(_run([sha], 200, answer)[0])
+        self.assertEqual((event['Category'], event['IoC Type']), ('Payload delivery', 'sha256'))
 
     def test_an_event_without_attributes_of_its_own_uses_its_objects(self):
         answer = {'response': [_event('1', 'x', '1764547200', objects=[{'Attribute': [_attribute('example.com', kind='domain')]}])]}
-        self.assertIn('| `Network activity` | `domain` |', _run(['example.com'], 200, answer)[1])
+        event, = _events(_run(['example.com'], 200, answer)[0])
+        self.assertEqual((event['Category'], event['IoC Type']), ('Network activity', 'domain'))
 
     def test_an_event_that_holds_the_value_elsewhere_says_why_it_is_empty(self):
         answer = {'response': [_event('1', 'x', '1764547200', [_attribute('192.0.2.99')])]}
-        text = _run(['192.0.2.10'], 200, answer)[1]
-        self.assertEqual(_rows(text), ['| `2025-12-01T00:00:00Z` | [1](https://misp.example.com/events/view/1) | `x` | - | - | - | - |'])
-        self.assertIn('_An event without a Category, IoC Type or Comment may hold the value as an inherited or related attribute._', text)
+        result, text, _ = _run(['192.0.2.10'], 200, answer)
+        event, = _events(result)
+        self.assertEqual((event['Category'], event['IoC Type']), ('-', '-'))
+        self.assertTrue(text.endswith('_An event without a Category or IoC Type may hold the value as an inherited or related attribute._'))
 
     def test_more_events_than_shown(self):
         answer = {'response': [_event(str(n), f'event {n}', '1764547200', [_attribute('192.0.2.10')]) for n in range(7)]}
-        text = _run(['192.0.2.10'], 200, answer)[1]
+        result, text, _ = _run(['192.0.2.10'], 200, answer)
         self.assertIn('MISP search for `192.0.2.10`: 7 events, the newest 5:', text)
-        self.assertEqual(len(_rows(text)), 5)
-        self.assertIn('_Your MISP instance has the rest._', text)
+        self.assertEqual([event['Name'] for event in _events(result)], [f'event {n}' for n in range(5)])
+        self.assertTrue(text.endswith('_Your MISP instance has the rest._'))
 
     def test_the_event_is_a_link_only_for_a_numeric_id_on_an_instance_url(self):
         answer = {'response': [_event('4a', 'x', '1764547200', [_attribute('192.0.2.10')])]}
-        self.assertIn('| `2025-12-01T00:00:00Z` | - | `x` |', _run(['192.0.2.10'], 200, answer)[1])
+        self.assertEqual(_events(_run(['192.0.2.10'], 200, answer)[0])[0]['Event'], '-')
         answer = {'response': [_event('4', 'x', '1764547200', [_attribute('192.0.2.10')])]}
-        self.assertIn('| `2025-12-01T00:00:00Z` | - | `x` |', _run(['192.0.2.10'], 200, answer, url='<your-MISP-instance>')[1])
+        self.assertEqual(_events(_run(['192.0.2.10'], 200, answer, url='<your-MISP-instance>')[0])[0]['Event'], '-')
+
+    def test_the_card_has_an_attachment_per_event(self):
+        answer = {'response': [_event(str(n), f'event {n}', '1764547200', [_attribute('192.0.2.10')], tags=TECHNIQUES)
+                               for n in range(2)]}
+        card = to_legacy(_run(['192.0.2.10'], 200, answer)[0])['messages'][0]['card']
+        self.assertEqual(card['text'], '**MISP**\n\nMISP search for `192.0.2.10`: 2 event(s):')
+        self.assertEqual(len(card['attachments']), 2)
+        titles = [field['title'] for field in card['attachments'][0]['fields']]
+        self.assertEqual(titles, ['Event', 'Date', 'Name', 'Category', 'IoC Type', 'Galaxies', 'ATT&CK Techniques'])
 
 
 class RequestTests(unittest.TestCase):

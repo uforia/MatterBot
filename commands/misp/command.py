@@ -72,20 +72,59 @@ def _event_link(event):
     return '-'
 
 
-def _record(event, value):
+# A galaxy tag, `misp-galaxy:<galaxy>="<cluster>"`: shown under the galaxy's name, without the tag's syntax.
+_GALAXY_RE = re.compile(r'misp-galaxy:([a-z0-9-]{1,64})="(.*)"')
+# An ATT&CK technique's cluster, `<name> - T<id>`: shown as `T<id> <name>`, so the IDs sort and lead.
+_TECHNIQUE_RE = re.compile(r'(.+?) - (T\d{4}(?:\.\d{3})?)')
+_GALAXY_NAMES = {'mitre-attack-pattern': 'ATT&CK Techniques'}
+
+
+def _tags(event):
+    """The event's tags as (TLP levels, other tags, {galaxy name: its clusters})."""
+    tlp, other, galaxies = [], [], {}
+    for tag in event.get('Tag') or []:
+        name = tag.get('name') if isinstance(tag, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            continue
+        name = name.strip()
+        galaxy = _GALAXY_RE.fullmatch(name)
+        if galaxy:
+            kind, cluster = galaxy.groups()
+            technique = _TECHNIQUE_RE.fullmatch(cluster) if kind == 'mitre-attack-pattern' else None
+            if technique:
+                cluster = f"{technique.group(2)} {technique.group(1)}"
+            # The galaxy's name is checked by the pattern: lower-case letters, digits and dashes.
+            title = _GALAXY_NAMES.get(kind) or ' '.join(part.capitalize() for part in kind.split('-') if part)
+            galaxies.setdefault(title, []).append(cluster)
+        elif name.lower().startswith('tlp:'):
+            tlp.append(name[4:])
+        else:
+            other.append(name)
+    return tlp, other, galaxies
+
+
+def _section(event, value):
+    """One event as a card section of its own, and whether it holds the value as an attribute."""
     matched = [a for a in _attributes(event) if value.lower() in str(a.get('value', '')).lower()]
     types = [' and '.join(str(a.get('type', '')).split('|')) for a in matched]
-    comments = [str(a.get('comment', '')).replace('http', 'hxxp') for a in matched]
-    tags = [tag.get('name', '') for tag in event.get('Tag') or [] if isinstance(tag, dict)]
-    return {'fields': [
-        {'name': 'Date', 'value': _when(event)},
+    comments = _joined(str(a.get('comment', '')).replace('http', 'hxxp') for a in matched)
+    tlp, other, galaxies = _tags(event)
+    fields = [
         {'name': 'Event', 'value': _event_link(event), 'stixtype': 'x-mb:markdown'},
-        {'name': 'Name', 'value': str(event.get('info', ''))},
-        {'name': 'Category', 'value': _joined(a.get('category', '') for a in matched)},
-        {'name': 'IoC Type', 'value': _joined(types)},
-        {'name': 'Comment', 'value': _joined(comments)},
-        {'name': 'Tags', 'value': _joined(tags)},
-    ]}, bool(matched)
+        {'name': 'Date', 'value': _when(event) or '-'},
+        {'name': 'Name', 'value': str(event.get('info', '')) or '-'},
+        {'name': 'Category', 'value': _joined(a.get('category', '') for a in matched) or '-'},
+        {'name': 'IoC Type', 'value': _joined(types) or '-'},
+    ]
+    if comments:
+        fields.append({'name': 'Comment', 'value': comments})
+    if tlp:
+        fields.append({'name': 'TLP', 'value': _joined(tlp)})
+    if other:
+        fields.append({'name': 'Tags', 'value': _joined(other)})
+    for title, clusters in galaxies.items():
+        fields.append({'name': title, 'value': _joined(clusters), 'group': 'Galaxies'})
+    return {'render': 'kv', 'records': [{'fields': fields}]}, bool(matched)
 
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.CIDR, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
@@ -127,20 +166,20 @@ def process(command, channel, username, params, files, conn):
         if not events:
             return {'messages': []}
         limit = max(1, int(settings.MAXHITS))
-        shown_events = [_record(event, value) for event in events[:limit]]
+        shown_events = [_section(event, value) for event in events[:limit]]
         if len(events) > limit:
             preamble = f"MISP search for {shown}: {len(events)} events, the newest {limit}:"
         else:
             preamble = f"MISP search for {shown}: {len(events)} event(s):"
-        section = {'preamble': preamble, 'render': 'table', 'records': [record for record, _ in shown_events]}
+        sections = [{'preamble': preamble}] + [section for section, _ in shown_events]
         notes = []
         if len(events) > limit:
             notes.append('_Your MISP instance has the rest._')
         if not all(matched for _, matched in shown_events):
-            notes.append('_An event without a Category, IoC Type or Comment may hold the value as an inherited or related attribute._')
+            notes.append('_An event without a Category or IoC Type may hold the value as an inherited or related attribute._')
         if notes:
-            section['raw_markdown'] = '\n'.join(notes)
-        return {'source': 'MISP', 'responses': [section]}
+            sections[-1]['raw_markdown'] = '\n'.join(notes)
+        return {'source': 'MISP', 'responses': sections}
     except Exception:
         log.exception("misp module error")
         return {'messages': [{'text': 'The MISP lookup failed; see the bot log for details.'}]}

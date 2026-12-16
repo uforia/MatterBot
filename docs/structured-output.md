@@ -178,7 +178,7 @@ Ported so far:
 | `malpedia` | a section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group; malware families as a table; a sample attached as a zip |
 | `docspell` | search results as a table, newest first, the highlights as `x-mb:markdown` with the document's text in code spans; each result's document attached; uploads as a table |
 | `grayhat` | the newest file of each bucket as a table, newest first (at most `MAX_BUCKETS`); every file attached as CSV |
-| `misp` | the events as a table, the event's ID as a link to it on the instance (`x-mb:markdown`) |
+| `misp` | each event as a section of its own, so a card shows it as an attachment of fields: the event's ID as a link to it on the instance (`x-mb:markdown`), the TLP and other tags apart, and galaxy tags in a group under the galaxy's name, ATT&CK techniques as `T<id> <name>` |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot
