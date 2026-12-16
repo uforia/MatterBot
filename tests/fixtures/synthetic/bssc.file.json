@@ -1,0 +1,31 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its shape is the documented Threat Intel Insight answer (https://apidocs.securitycloud.symantec.com/, insight_api.md); one answer serves both requests, so it also holds the token answer's fields.",
+ "query": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "answer": {
+  "access_token": "synthetic-token",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "firstSeen": "2026-06-01",
+  "lastSeen": "2026-12-01",
+  "reputation": "BAD",
+  "reputationConfidence": 95,
+  "prevalence": "LessThanFifty",
+  "targetOrgs": {
+   "topCountries": [
+    "DE"
+   ],
+   "topIndustries": [
+    "Manufacturing"
+   ]
+  },
+  "actors": [],
+  "associatedReferences": []
+ },
+ "unreached": {
+  "access_token": "the token answer: sent back as a header, never shown",
+  "token_type": "the token answer: not shown",
+  "file": "the API's echo of the value asked; the value asked is shown"
+ },
+ "reply": "**Broadcom Symantec Security Cloud**\n\nBroadcom Symantec Security Cloud for `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`:\n\n| Field | Value |\n| :- | :- |\n| **Reputation** | `BAD (confidence 95)` |\n| **First Seen** | `2026-06-01` |\n| **Last Seen** | `2026-12-01` |\n| **Prevalence** | `LessThanFifty` |\n| **Targeted Countries** | :flag-de: `DE` |\n| **Targeted Industries** | `Manufacturing` |\n**Broadcom Symantec Security Cloud**\n\nBroadcom Symantec Security Cloud for `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`:\nReputation\n`BAD (confidence 95)`\nFirst Seen\n`2026-06-01`\nLast Seen\n`2026-12-01`\nPrevalence\n`LessThanFifty`\nTargeted Countries\n:flag-de: `DE`\nTargeted Industries\n`Manufacturing`"
+}

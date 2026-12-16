@@ -17,6 +17,8 @@ CASES = {
     'malshare': (['d41d8cd98f00b204e9800998ecf8427e'], 'MalShare is not configured. Set `key` in `settings.py` (free registration at https://malshare.com/).'),
     'grayhat': (['confidential', 'pdf'], 'GrayHatWarfare is not configured. Set `key` in `settings.py` (https://grayhatwarfare.com/).'),
     'cyberthreat': (['192.0.2.1'], 'cyberthreat.nl is not configured. Set `apikey` in `settings.py` (https://cyberthreat.nl/).'),
+    'threatfox': (['192.0.2.1'], 'ThreatFox is not configured. Set `key` in `settings.py`.'),
+    'bssc': (['example.com'], 'Broadcom Symantec Security Cloud is not configured. Set `key` in `settings.py`.'),
     'opencve': (['cve', 'CVE-2021-44228'], 'OpenCVE is not configured. Set `url`, `token` in `settings.py`.'),
     'misp': (['192.0.2.1'], 'MISP is not configured. Set `APIKEY` in `settings.py`.'),
 }
