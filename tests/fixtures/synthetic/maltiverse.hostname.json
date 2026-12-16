@@ -15,7 +15,7 @@
    "reserved"
   ]
  },
- "reply": "Maltiverse record for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Query** | `example.com (hostname)` |\n| **Classification** | `neutral` |\n| **First seen** | `2019-01-01 00:00:00` |\n| **Registrar** | `RESERVED-Internet Assigned Numbers Authority` |\n| **Resolved IPs** | `93.184.215.14` |\n| **Tags** | `reserved` |\n| Reference | [Maltiverse hostname page](https://maltiverse.com/hostname/example.com) |",
+ "reply": "**Maltiverse**\n\nMaltiverse record for `example.com` (hostname):\n\n| Field | Value |\n| :- | :- |\n| **Classification** | `neutral` |\n| **First seen** | `2019-01-01 00:00:00` |\n| **Registrar** | `RESERVED-Internet Assigned Numbers Authority` |\n| **Resolved IPs** | `93.184.215.14` |\n| **Tags** | `reserved` |\n| **Reference** | [Maltiverse hostname page](https://maltiverse.com/hostname/example.com) |\n**Maltiverse**\n\nMaltiverse record for `example.com` (hostname):\nClassification\n`neutral`\nFirst seen\n`2019-01-01 00:00:00`\nRegistrar\n`RESERVED-Internet Assigned Numbers Authority`\nResolved IPs\n`93.184.215.14`\nTags\n`reserved`\nReference\n[Maltiverse hostname page](https://maltiverse.com/hostname/example.com)",
  "unreached": {
   "_id": "in the link only a Maltiverse ID; otherwise the link uses the value asked for"
  }

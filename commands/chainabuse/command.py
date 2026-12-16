@@ -56,70 +56,61 @@ def _normalize_addr(raw):
 
 
 def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value from the API, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
 
 
 def _trim_desc(text, cap):
     if not text:
         return ''
-    text = str(text).strip()
+    text = ' '.join(str(text).split())
     if len(text) <= cap:
         return text
     return text[:cap - 1].rstrip() + '…'
 
 
 def _format(addr, payload, max_reports, max_desc):
-    """Render the /v0/reports paginated response."""
+    """The card for ChainAbuse's /v0/reports answer: {"reports": [...], "count": n}."""
     if not isinstance(payload, dict):
         return None
+    reports = payload.get('reports')
+    if not isinstance(reports, list):
+        reports = payload.get('results')
+    if not isinstance(reports, list):
+        return None
+    reports = [report for report in reports if isinstance(report, dict)]
     count = payload.get('count')
-    results = payload.get('results') or []
-    if count is None and isinstance(results, list):
-        count = len(results)
-
+    if not isinstance(count, int) or isinstance(count, bool) or count < len(reports):
+        count = len(reports)
     if not count:
         return f"ChainAbuse: no reports found for `{addr}`."
 
-    # Tally categories across all results returned on this page.
-    categories = {}
-    chains = set()
-    for r in results:
-        if not isinstance(r, dict):
-            continue
-        cat = r.get('scamCategory') or r.get('category') or 'unknown'
-        categories[cat] = categories.get(cat, 0) + 1
-        for a in r.get('addresses') or []:
-            if isinstance(a, dict) and a.get('chain'):
-                chains.add(a['chain'])
-
-    lines = [f"ChainAbuse reports for `{addr}` — **{count}** report{'s' if count != 1 else ''}{' on page' if count > len(results) else ''}:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    if categories:
-        ranked = sorted(categories.items(), key=lambda kv: kv[1], reverse=True)
-        cat_str = ', '.join(f"{k} ({v})" for k, v in ranked[:10])
-        lines.append(f"| **Categories** | `{_cell(cat_str)}` |")
+    categories, chains = {}, set()
+    for report in reports:
+        category = report.get('scamCategory') or report.get('category') or 'unknown'
+        categories[category] = categories.get(category, 0) + 1
+        for address in report.get('addresses') or []:
+            if isinstance(address, dict) and address.get('chain'):
+                chains.add(str(address['chain']))
+    ranked = sorted(categories.items(), key=lambda kv: kv[1], reverse=True)
+    fields = [{'name': 'Reports', 'value': count}]
+    if ranked:
+        fields.append({'name': 'Categories', 'value': ', '.join(f"{name} ({n})" for name, n in ranked[:10])})
     if chains:
-        lines.append(f"| **Chains** | `{_cell(', '.join(sorted(chains)))}` |")
-    lines.append(f"| Reference | [ChainAbuse address page](https://www.chainabuse.com/address/{addr}) |")
-
-    if results:
-        lines.append('')
-        lines.append(f"**Recent reports (first {min(len(results), max_reports)}):**")
-        for r in results[:max_reports]:
-            if not isinstance(r, dict):
-                continue
-            cat = r.get('scamCategory') or r.get('category') or 'unknown'
-            created = r.get('createdAt') or r.get('created_at') or ''
-            desc = _trim_desc(r.get('description'), max_desc)
-            line = f"- `{_cell(cat)}`"
-            if created:
-                line += f" · `{_cell(created)}`"
-            if desc:
-                line += f" — `{_cell(desc)}`"
-            lines.append(line)
-
-    return '\n'.join(lines)
+        fields.append({'name': 'Chains', 'value': ', '.join(sorted(chains))})
+    fields.append({'name': 'Reference', 'stixtype': 'x-mb:markdown',
+                   'value': f"[ChainAbuse address page](https://www.chainabuse.com/address/{addr})"})
+    shown = ' (the newest of them)' if count > len(reports) else ''
+    sections = [{'preamble': f"ChainAbuse reports for `{addr}`{shown}:", 'records': [{'fields': fields}], 'tone': 'danger'}]
+    if reports:
+        listed = reports[:max_reports]
+        sections.append({'paragraph': f"Recent reports ({len(listed)} of {count})", 'render': 'table', 'records': [{'fields': [
+            {'name': 'Category', 'value': report.get('scamCategory') or report.get('category') or 'unknown'},
+            {'name': 'Created', 'value': report.get('createdAt') or report.get('created_at') or '-'},
+            {'name': 'Trusted', 'value': 'yes' if report.get('trusted') is True else 'no'},
+            {'name': 'Description', 'value': _trim_desc(report.get('description'), max_desc) or '-'},
+        ]} for report in listed]})
+    return {'source': 'ChainAbuse', 'responses': sections}
 
 
 def process(command, channel, username, params, files, conn):
@@ -138,7 +129,6 @@ def process(command, channel, username, params, files, conn):
     base = (cfg.get('url') or '').rstrip('/') + '/'
     max_reports = int(getattr(settings, 'MAX_REPORTS', 5))
     max_desc = int(getattr(settings, 'MAX_DESC_CHARS', 300))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not key or key.startswith('<'):
         return {'messages': [{'text': 'ChainAbuse is not configured. Set `key` in `settings.py` (free registration at https://www.chainabuse.com/).'}]}
@@ -147,7 +137,8 @@ def process(command, channel, username, params, files, conn):
     try:
         resp = requests.get(
             url,
-            params={'address': addr, 'perPage': max(max_reports, 5)},
+            params={'address': addr, 'perPage': min(50, max(max_reports, 5)),
+                    'orderByField': 'CREATED_AT', 'orderByDirection': 'DESC'},
             auth=HTTPBasicAuth(key, ''),
             headers={
                 'Accept': settings.CONTENTTYPE,
@@ -175,12 +166,9 @@ def process(command, channel, username, params, files, conn):
         log.exception("chainabuse returned non-JSON")
         return {'messages': [{'text': 'ChainAbuse returned a non-JSON response.'}]}
 
-    text = _format(addr, payload, max_reports, max_desc)
-    if not text:
+    result = _format(addr, payload, max_reports, max_desc)
+    if not result:
         return {'messages': [{'text': f"ChainAbuse: unrecognised response shape for `{addr}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    if isinstance(result, str):
+        return {'messages': [{'text': result}]}
+    return result

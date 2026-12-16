@@ -13,7 +13,6 @@ APIURL = {
 CONTENTTYPE = 'application/json'
 MAX_REPORTS = 5
 MAX_DESC_CHARS = 300
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<crypto address>',

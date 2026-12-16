@@ -22,7 +22,7 @@
    }
   ]
  },
- "reply": "Maltiverse record for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Query** | `8.8.8.8 (IP)` |\n| **Classification** | `whitelist` |\n| **Risk score** | `0` |\n| **First seen** | `2019-01-01 00:00:00` |\n| **Last updated** | `2026-12-01 10:00:00` |\n| **Country** | `US` |\n| **AS** | `GOOGLE` |\n| **ASN/CIDR** | `8.8.8.0/24` |\n| **Tags** | `dns, google` |\n| Reference | [Maltiverse ip page](https://maltiverse.com/ip/8.8.8.8) |\n\n**Blacklist entries (1 of 1):**\n- `Spamhaus` · `2024-03-02 11:00:00` — `Open resolver seen in a DDoS`",
+ "reply": "**Maltiverse**\n\nMaltiverse record for `8.8.8.8` (IP):\n\n| Field | Value |\n| :- | :- |\n| **Classification** | `whitelist` |\n| **Risk score** | `0` |\n| **First seen** | `2019-01-01 00:00:00` |\n| **Last updated** | `2026-12-01 10:00:00` |\n| **Country** | `US` |\n| **AS** | `GOOGLE` |\n| **ASN/CIDR** | `8.8.8.0/24` |\n| **Tags** | `dns, google` |\n| **Reference** | [Maltiverse ip page](https://maltiverse.com/ip/8.8.8.8) |\n\n#### Blacklist entries (1 of 1)\n\n| Source | First Seen | Description |\n| :- | :- | :- |\n| `Spamhaus` | `2024-03-02 11:00:00` | `Open resolver seen in a DDoS` |\n**Maltiverse**\n\nMaltiverse record for `8.8.8.8` (IP):\nClassification\n`whitelist`\nRisk score\n`0`\nFirst seen\n`2019-01-01 00:00:00`\nLast updated\n`2026-12-01 10:00:00`\nCountry\n`US`\nAS\n`GOOGLE`\nASN/CIDR\n`8.8.8.0/24`\nTags\n`dns, google`\nReference\n[Maltiverse ip page](https://maltiverse.com/ip/8.8.8.8)\nBlacklist entries (1 of 1)\n- **Source**: `Spamhaus` · **First Seen**: `2024-03-02 11:00:00` · **Description**: `Open resolver seen in a DDoS`",
  "unreached": {
   "_id": "in the link only a Maltiverse ID; otherwise the link uses the value asked for"
  }
