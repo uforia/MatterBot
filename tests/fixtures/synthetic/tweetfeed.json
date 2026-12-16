@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields the module reads, in the shape TweetFeed documents (https://tweetfeed.live/api.html), with documentation values only. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "example",
  "answer": [
   {
@@ -14,5 +14,6 @@
    "tweet": "https://x.com/researcher/status/1"
   }
  ],
- "reply": "Tweetfeed search results for `example`:\n\n\n| Date | User | Type | Value | Tags | URL |\n| :- | :- | :- | :- | :- | :- |\n| `2026-12-01 00:00:00` | `researcher` | `domain` | `login-example.com` | `#phishing`, `#example` | [Link](https://x.com/researcher/status/1) |\n\n\n"
+ "reply": "**TweetFeed**\n\nTweetFeed IOCs of the last 7 days matching `example`:\n\n| Date | User | Type | Value | Tags | Tweet |\n| :- | :- | :- | :- | :- | :- |\n| `2026-12-01 00:00:00` | `researcher` | `domain` | `login-example[.]com` | `#phishing, #example` | [Link](https://x.com/researcher/status/1) |\n**TweetFeed**\n\nTweetFeed IOCs of the last 7 days matching `example`:\n- **Date**: `2026-12-01 00:00:00` · **User**: `researcher` · **Type**: `domain` · **Value**: `login-example[.]com` · **Tags**: `#phishing, #example` · **Tweet**: [Link](https://x.com/researcher/status/1)",
+ "unreached": {}
 }

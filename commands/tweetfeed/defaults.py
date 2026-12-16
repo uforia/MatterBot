@@ -6,13 +6,13 @@ CHANS = ['debug']
 APIURL = {
     'tweetfeed':   {'url': 'https://api.tweetfeed.live/v1/week',}
 }
-CONTENTTYPE = 'application/json'
+# The most IOCs shown; with more, all of them are attached as JSON.
 LIMIT = 20
 HELP = {
     'DEFAULT': {
-        'args': '<any IP, domain, URL, SHA256 or MD5>',
-        'desc': 'Query the Tweetfeed API for the given IP, domain, URL, SHA256 or MD5. By default, '
-                'the information from the last month is checked. This can be changed in the config '
-                'file.',
+        'args': '<IP, domain, URL, SHA256, MD5 or tag>',
+        'desc': 'Search the IOCs TweetFeed collected from X in the last 7 days for the given IP, domain, URL, '
+                'SHA256, MD5 or tag (at least four characters), in the value or its tags. The period is the '
+                'end of `url` in the config file: `today`, `week` or `month`.',
     },
 }
