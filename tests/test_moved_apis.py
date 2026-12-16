@@ -32,19 +32,19 @@ DRIVER = {
                                 'SHA1': 'da39a3ee5e6b4b0d3255bfef95601890afd80709', 'SHA256': SHA256}],
 }
 
-# Two answers of https://api.openmeasures.io/content, cut to the fields the module reads
-# (recorded 2026-12-12 for the term "ransomware"). Every site names its own date and text field.
+# Two answers in the shape of https://api.openmeasures.io/content, cut to the fields the module reads
+# (recorded 2026-12-12 for the term "ransomware"); the posts and accounts are made up. Every site names its own date and text field.
 TELEGRAM = {'created_key': 'date', 'content_key': 'message',
             'hits': {'total': {'value': 6529, 'relation': 'eq'}, 'hits': [
-                {'_source': {'date': 1781168949, 'message': 'BLACKHAT SERVICES AVAILABLE',
-                             'url': 't.me/canadatrabajos/588439'}},
-                {'_source': {'date': 1781168923, 'message': 'second post', 'url': 't.me/other/1'}},
-                {'_source': {'date': 1781168900, 'message': 'third post', 'url': 't.me/other/2'}},
+                {'_source': {'date': 1781168949, 'message': 'A post about ransomware.',
+                             'url': 'example.org/channel/588439'}},
+                {'_source': {'date': 1781168923, 'message': 'second post', 'url': 'example.org/other/1'}},
+                {'_source': {'date': 1781168900, 'message': 'third post', 'url': 'example.org/other/2'}},
             ]}}
 GAB = {'created_key': 'createdat', 'content_key': 'content',
        'hits': {'total': {'value': 91, 'relation': 'eq'}, 'hits': [
-           {'_source': {'createdat': '2026-06-09T20:52:21.929+00:00', 'content': 'FBI Boston Supports Takedown',
-                        'url': 'https://gab.com/KyleLitsey/posts/116722128776616340'}},
+           {'_source': {'createdat': '2026-06-09T20:52:21.929+00:00', 'content': 'A post on Gab about ransomware.',
+                        'url': 'https://example.com/user/posts/116722128776616340'}},
        ]}}
 NO_POSTS = {'created_key': 'cdate', 'content_key': 'txt', 'hits': {'total': {'value': 0, 'relation': 'eq'}, 'hits': []}}
 # What the API answers to the list of sites the module used to send in one request.
@@ -100,8 +100,9 @@ class ModuleTests(unittest.TestCase):
         self.addCleanup(logging.disable, logging.NOTSET)
 
     def _text(self, *params):
+        from matterbot_structured import to_legacy
         result = self.command.process(self.command.settings.BINDS[0], 'soc', 'alice', list(params), [], None)
-        return '\n'.join(message['text'] for message in result['messages'])
+        return '\n'.join(message['text'] for message in to_legacy(result)['messages'])
 
 
 class LoldriversTests(ModuleTests):
@@ -194,12 +195,12 @@ class OpenmeasuresTests(ModuleTests):
 
     def test_a_post_is_read_with_the_field_names_its_site_gives(self):
         text = self._text('ransomware')
-        self.assertIn('Open Measures results for `ransomware` on `telegram, gab, gettr, bitchute_video` '
-                      '— showing 3 of 6620:', text)
-        self.assertIn('**1. `telegram`** · `2026-06-11 09:09 UTC`\n> `BLACKHAT SERVICES AVAILABLE`\n'
-                      '  ↳ `t.me/canadatrabajos/588439`', text)
-        self.assertIn('**3. `gab`** · `2026-06-09T20:52:21.929+00:00`\n> `FBI Boston Supports Takedown`\n'
-                      '  ↳ `hxxps://gab.com/KyleLitsey/posts/116722128776616340`', text)
+        self.assertIn('Results for `ransomware` on `telegram`, `gab`, `gettr`, `bitchute_video`:', text)
+        self.assertIn('_3 of the 6620 posts found are shown._', text)
+        self.assertIn('- **Site**: `telegram`\n- **Date**: `2026-06-11 09:09 UTC`\n- **Post**: `A post about ransomware.`\n'
+                      '- **URL**: `example[.]org/channel/588439`', text)
+        self.assertIn('- **Site**: `gab`\n- **Date**: `2026-06-09 20:52 UTC`\n- **Post**: `A post on Gab about ransomware.`\n'
+                      '- **URL**: `hxxps://example[.]com/user/posts/116722128776616340`', text)
         self.assertNotIn('third post', text)
 
     def test_without_a_key_the_reply_says_how_old_the_posts_are(self):
@@ -207,29 +208,37 @@ class OpenmeasuresTests(ModuleTests):
         self.assertTrue(self._text('ransomware').endswith('\n\n' + note))
         self.answers = {}
         self.assertEqual(self._text('ransomware'), 'Open Measures: no results for `ransomware` '
-                         '(sites: `telegram, gab, gettr, bitchute_video`).\n\n' + note)
+                         'on `telegram`, `gab`, `gettr`, `bitchute_video`.\n\n' + note)
         self.command.settings.APIURL['openmeasures']['key'] = 'paid'
         self.assertNotIn(note, self._text('ransomware'))
         self.assertEqual(self.sent[-1][1]['headers']['X-API-KEY'], 'paid')
 
     def test_an_answer_that_is_not_a_search_result_gets_a_reply(self):
-        for payload, status, reply in (
-                (NOT_A_SITE, 422, 'Open Measures returned HTTP 422.'),
-                (NOT_A_SITE, 200, 'Open Measures: unrecognised response shape for `ransomware`.'),
-                ([], 200, 'Open Measures: unrecognised response shape for `ransomware`.'),
-                (ValueError('Expecting value'), 200, 'Open Measures returned a non-JSON response.'),
-                ({}, 429, 'Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.')):
-            with self.subTest(reply=reply):
+        # Every site answers the same; a site that fails costs only its own posts, so each is asked.
+        unreadable = 'an answer the module cannot read'
+        for payload, status, why, asked in (
+                (NOT_A_SITE, 422, 'HTTP 422', 4),
+                (NOT_A_SITE, 200, unreadable, 4),
+                ([], 200, unreadable, 4),
+                (ValueError('Expecting value'), 200, unreadable, 4)):
+            with self.subTest(why=why, payload=payload):
                 self.sent = []
                 self.get = lambda url, **kwargs: FakeResponse(payload, status)
-                self.assertEqual(self._text('ransomware'), reply)
-                self.assertEqual(len(self.sent), 1)
+                self.assertEqual(self._text('ransomware'), 'Open Measures: no answer for `ransomware`. ' + '; '.join(
+                    f'{site}: {why}' for site in ('telegram', 'gab', 'gettr', 'bitchute_video')) + '.')
+                self.assertEqual(len(self.sent), asked)
+        self.sent = []
+        self.get = lambda url, **kwargs: FakeResponse({}, 429)
+        self.assertEqual(self._text('ransomware'), 'Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.')
+        self.assertEqual(len(self.sent), 1)
 
     def test_a_request_that_raises_gets_a_reply_without_the_exception_text(self):
         def get(url, **kwargs):
             raise OSError('GET https://api.openmeasures.io/content?key=SECRET refused')
         self.get = get
-        self.assertEqual(self._text('ransomware'), 'The Open Measures lookup failed; see the bot log for details.')
+        text = self._text('ransomware')
+        self.assertTrue(text.startswith('Open Measures: no answer for `ransomware`. telegram: the request failed (see the bot log);'))
+        self.assertNotIn('SECRET', text)
 
     def test_text_from_a_post_cannot_leave_its_code_span(self):
         for field in ('message', 'url', 'date'):
