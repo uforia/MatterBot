@@ -12,14 +12,14 @@ APIURL = {
 }
 CONTENTTYPE = 'application/json'
 MAX_RECORDS_PER_TYPE = 8
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<domain|IP>',
         'desc': (
             'Validin DNS history lookup for a domain or IP. Auto-routes to '
-            '/domains/dns/history or /ips/dns/history. Returns historical '
-            'A/AAAA/NS/MX/CNAME/etc. records with first/last-seen timestamps. '
+            '/domain/dns/history or /ip/dns/history. Returns the historical '
+            'records of each type (A, AAAA, NS and others), the latest first, '
+            'with the dates they were first and last seen. '
             'Requires a Validin account (https://app.validin.com/).'
         ),
     },

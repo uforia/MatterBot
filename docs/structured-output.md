@@ -179,6 +179,9 @@ Ported so far:
 | `docspell` | search results as a table, newest first, the highlights as `x-mb:markdown` with the document's text in code spans; each result's document attached; uploads as a table |
 | `grayhat` | the newest file of each bucket as a table, newest first (at most `MAX_BUCKETS`); every file attached as CSV |
 | `misp` | the events as a table, the event's ID as a link to it on the instance (`x-mb:markdown`) |
+| `kaspersky` | the zone with its documented meaning (`tone` from it) and the general information as a card, addresses and names typed so they are defanged, the categories read from the general information; a file's detections as a table, the description a link only to a page on threats.kaspersky.com |
+| `proxycheck` | one record in three groups (Network, Location, Detections): the risk score as a number with its `tone`, the kinds of service it is flagged and not flagged as, the attacks seen; the country by `cmdutils.country_field()` |
+| `validin` | a table per record type in the documented order, NX last, the latest first (at most `MAX_RECORDS_PER_TYPE`), times as dates, addresses and names typed by their shape; the name only when it is not the value asked about |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot

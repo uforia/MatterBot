@@ -1,17 +1,18 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields documented at https://opentip.kaspersky.com/Help/Doc_data/en-US/DomainLookupAPI.htm, which shows no example answer. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "example.com",
  "answer": {
   "Zone": "Grey",
   "DomainGeneralInfo": {
-   "Domain": "example.com",
-   "Ipv4Count": 1,
    "FilesCount": 0,
    "UrlsCount": 3,
    "HitsCount": 5,
-   "FirstSeen": "2019-01-01T00:00:00Z",
-   "LastSeen": "2026-12-01T00:00:00Z"
+   "Domain": "example.com",
+   "Ipv4Count": 1,
+   "Categories": [
+    "General"
+   ]
   }
  },
- "reply": "Kaspersky OpenTIP record for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Query** | `example.com (domain)` |\n| **Verdict zone** | `Grey (unknown)` |\n| **Domain** | `example.com` |\n| **IPv4 count** | `1` |\n| **File count** | `0` |\n| **URL count** | `3` |\n| **Hits count** | `5` |\n| **First seen** | `2019-01-01T00:00:00Z` |\n| **Last seen** | `2026-12-01T00:00:00Z` |"
+ "reply": "**Kaspersky OpenTIP**\n\nOpenTIP record for `example.com` (domain):\n\n| Field | Value |\n| :- | :- |\n| **Zone** | `Grey (no data)` |\n| **Domain** | `example[.]com` |\n| **IPv4 Addresses** | `1` |\n| **Malicious Files** | `0` |\n| **Malicious URLs** | `3` |\n| **Hits** | `5` |\n| **Categories** | `General` |\n**Kaspersky OpenTIP**\n\nOpenTIP record for `example.com` (domain):\nZone\n`Grey (no data)`\nDomain\n`example[.]com`\nIPv4 Addresses\n`1`\nMalicious Files\n`0`\nMalicious URLs\n`3`\nHits\n`5`\nCategories\n`General`"
 }

@@ -1,17 +1,17 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields documented at https://opentip.kaspersky.com/Help/Doc_data/en-US/URLLookupAPI.htm, which shows no example answer. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "https://example.com/a",
  "answer": {
-  "Zone": "Yellow",
+  "Zone": "Orange",
   "UrlGeneralInfo": {
    "Url": "https://example.com/a",
    "Host": "example.com",
    "Ipv4Count": 1,
-   "FilesCount": 0
-  },
-  "Categories": [
-   "Phishing"
-  ]
+   "FilesCount": 0,
+   "Categories": [
+    "Phishing"
+   ]
+  }
  },
- "reply": "Kaspersky OpenTIP record for `https://example.com/a`:\n| Field | Value |\n| :- | :- |\n| **Query** | `https://example.com/a (URL)` |\n| **Verdict zone** | `Yellow (suspicious)` |\n| **URL** | `https://example.com/a` |\n| **Host** | `example.com` |\n| **Resolved IP count** | `1` |\n| **Linked file count** | `0` |\n| **Categories** | `Phishing` |"
+ "reply": "**Kaspersky OpenTIP**\n\nOpenTIP record for `https://example.com/a` (URL):\n\n| Field | Value |\n| :- | :- |\n| **Zone** | `Orange (not trusted)` |\n| **URL** | `hxxps://example[.]com/a` |\n| **Host** | `example[.]com` |\n| **IPv4 Addresses** | `1` |\n| **Malicious Files** | `0` |\n| **Categories** | `Phishing` |\n**Kaspersky OpenTIP**\n\nOpenTIP record for `https://example.com/a` (URL):\nZone\n`Orange (not trusted)`\nURL\n`hxxps://example[.]com/a`\nHost\n`example[.]com`\nIPv4 Addresses\n`1`\nMalicious Files\n`0`\nCategories\n`Phishing`"
 }

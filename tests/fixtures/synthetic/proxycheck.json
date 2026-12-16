@@ -1,36 +1,76 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Recorded from https://proxycheck.io/v3/8.8.8.8 without a key on 2026-12-16. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "8.8.8.8",
  "answer": {
+  "status": "ok",
   "8.8.8.8": {
-   "last_updated": "2026-12-01T00:00:00Z",
    "network": {
-    "type": "Business",
-    "hostname": "dns.google",
-    "range": "8.8.8.0/24",
     "asn": "AS15169",
-    "organisation": "Google LLC",
-    "provider": "Google LLC"
+    "range": "8.8.8.0/24",
+    "hostname": null,
+    "provider": "Google LLC",
+    "organisation": "Level 3",
+    "type": "Business"
    },
    "location": {
-    "city_name": "Mountain View",
-    "region_name": "California",
-    "postal_code": "94043",
+    "continent_name": "North America",
+    "continent_code": "NA",
+    "country_name": "United States",
     "country_code": "US",
-    "latitude": "37.4",
-    "longitude": "-122.1",
-    "timezone": "America/Los_Angeles"
+    "region_name": "California",
+    "region_code": "CA",
+    "city_name": "Mountain View",
+    "postal_code": "94043",
+    "latitude": 37.422,
+    "longitude": -122.085,
+    "timezone": "America/Los_Angeles",
+    "currency": {
+     "name": "Dollar",
+     "code": "USD",
+     "symbol": "$"
+    }
+   },
+   "device_estimate": {
+    "address": 10,
+    "subnet": 2070
    },
    "detections": {
     "proxy": false,
     "vpn": false,
-    "hosting": true,
-    "risk": 0
-   }
-  }
+    "compromised": false,
+    "scraper": false,
+    "tor": false,
+    "hosting": false,
+    "anonymous": true,
+    "risk": 100,
+    "confidence": 100,
+    "first_seen": "2026-12-16T19:48:41Z",
+    "last_seen": "2026-12-16T19:48:41Z",
+    "times_seen": null
+   },
+   "detection_history": {
+    "delisted": true,
+    "delist_datetime": "2026-12-10T18:42:28Z"
+   },
+   "attack_history": {
+    "vulnerability_probing": 17,
+    "login_attempt": 1
+   },
+   "operator": null,
+   "last_updated": "2026-12-16T18:57:42Z"
+  },
+  "query_time": 4
  },
- "reply": "**ProxyCheck for:** `8.8.8.8`\n**Last updated:** `December 01, 2026 at 00:00:00 UTC`\n\n| Network Information | `8.8.8.8` |\n| :- | -: |\n| **Host Type** | `Business` |\n| **Hostname** | `dns.google` |\n| **CIDR** | `8.8.8.0/24` |\n| **ASN** | `AS15169` |\n| **Organisation** | `Google LLC` |\n| **ISP** | `Google LLC` |\n\n\n| Location Information | `8.8.8.8` |\n| :- | -: |\n| **City** | `Mountain View` |\n| **Region** | `California` |\n| **ZIP code** | `94043` |\n| **Country** | :flag-us: |\n| **GPS** | [OpenStreetMap](https://www.openstreetmap.org/?mlat=37.4&mlon=-122.1&zoom=12) |\n| **Timezone** | `America/Los_Angeles` |\n\n\n| Detection Information | `8.8.8.8` |\n| :- | -: |\n| **Proxy** | :heavy_minus_sign: |\n| **VPN** | :heavy_minus_sign: |\n| **Hosting** | :exclamation: |\n| **Risk Score** | :white_check_mark: |\n\n\n",
+ "reply": "**ProxyCheck**\n\nProxyCheck for `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| ***Network*** |  |\n| **Type** | `Business` |\n| **Range** | `8.8.8.0/24` |\n| **ASN** | `AS15169` |\n| **Organisation** | `Level 3` |\n| **Provider** | `Google LLC` |\n| ***Location*** |  |\n| **City** | `Mountain View` |\n| **Region** | `California` |\n| **Postal Code** | `94043` |\n| **Country** | :flag-us: `United States` |\n| **Map** | [OpenStreetMap](https://www.openstreetmap.org/?mlat=37.422&mlon=-122.085&zoom=12) |\n| **Timezone** | `America/Los_Angeles` |\n| ***Detections*** |  |\n| **Risk** | `100 of 100` |\n| **Confidence** | `100 of 100` |\n| **Flagged** | `Anonymous` |\n| **Not Flagged** | `Proxy, VPN, Compromised, Scraper, Tor, Hosting` |\n| **First Seen** | `2026-12-16T19:48:41Z` |\n| **Last Seen** | `2026-12-16T19:48:41Z` |\n| **Attacks** | `vulnerability probing: 17, login attempt: 1` |\n| **Last Updated** | `2026-12-16T18:57:42Z` |\n**ProxyCheck**\n\nProxyCheck for `8.8.8.8`:\nNetwork\n\nType\n`Business`\nRange\n`8.8.8.0/24`\nASN\n`AS15169`\nOrganisation\n`Level 3`\nProvider\n`Google LLC`\nLocation\n\nCity\n`Mountain View`\nRegion\n`California`\nPostal Code\n`94043`\nCountry\n:flag-us: `United States`\nMap\n[OpenStreetMap](https://www.openstreetmap.org/?mlat=37.422&mlon=-122.085&zoom=12)\nTimezone\n`America/Los_Angeles`\nDetections\n\nRisk\n`100 of 100`\nConfidence\n`100 of 100`\nFlagged\n`Anonymous`\nNot Flagged\n`Proxy, VPN, Compromised, Scraper, Tor, Hosting`\nFirst Seen\n`2026-12-16T19:48:41Z`\nLast Seen\n`2026-12-16T19:48:41Z`\nAttacks\n`vulnerability probing: 17, login attempt: 1`\nLast Updated\n`2026-12-16T18:57:42Z`",
  "unreached": {
-  "8.8.8.8.last_updated": "read as a date: other text fails the lookup"
+  "8.8.8.8.detection_history.delist_datetime": "the module does not show the detection history",
+  "8.8.8.8.location.continent_code": "the module does not show it",
+  "8.8.8.8.location.continent_name": "the module does not show it",
+  "8.8.8.8.location.country_code": "with the country named, the code is only its flag, and only when it is two letters",
+  "8.8.8.8.location.currency.code": "the module does not show the currency",
+  "8.8.8.8.location.currency.name": "the module does not show the currency",
+  "8.8.8.8.location.currency.symbol": "the module does not show the currency",
+  "8.8.8.8.location.region_code": "the region is shown by name",
+  "status": "a message is shown only when the answer has no record of the value"
  }
 }

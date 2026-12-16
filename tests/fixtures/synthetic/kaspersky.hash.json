@@ -1,31 +1,33 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields documented at https://opentip.kaspersky.com/Help/Doc_data/en-US/HashLookupAPI.htm, which shows no example answer; DetectionsInfo sits beside FileGeneralInfo, where Kaspersky's own OpenTIP-scanner reads it. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
  "answer": {
   "Zone": "Red",
   "FileGeneralInfo": {
    "FileStatus": "Malware",
-   "Type": "PE32",
-   "Size": 1024,
-   "Signer": "Unknown Ltd",
-   "Packer": "UPX",
+   "Sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "Md5": "0123456789abcdef0123456789abcdef",
+   "Sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
    "FirstSeen": "2026-01-01T00:00:00Z",
    "LastSeen": "2026-12-01T00:00:00Z",
-   "HitsCount": 12,
-   "Md5": "0123456789abcdef0123456789abcdef",
-   "Sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-   "Sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+   "Signer": "Unknown Ltd",
+   "Packer": "UPX",
+   "Size": 1024,
+   "Type": "PE32",
+   "HitsCount": 10
   },
-  "Categories": [
-   "Malware"
-  ],
   "DetectionsInfo": [
    {
-    "DetectionMethod": "Signature",
-    "DescriptionUrl": "Trojan.Win32.Agent",
-    "LastDetectDate": "2026-12-01"
+    "LastDetectDate": "2026-12-01T00:00:00Z",
+    "DescriptionUrl": "https://threats.kaspersky.com/en/threat/Trojan.Win32.Agent/",
+    "Zone": "Red",
+    "DetectionName": "Trojan.Win32.Agent",
+    "DetectionMethod": "Signature"
    }
   ]
  },
- "reply": "Kaspersky OpenTIP record for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab`:\n| Field | Value |\n| :- | :- |\n| **Query** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab (SHA256)` |\n| **Verdict zone** | `Red (malicious)` |\n| **File status** | `Malware` |\n| **File type** | `PE32` |\n| **File size** | `1024` |\n| **Signer** | `Unknown Ltd` |\n| **Packer** | `UPX` |\n| **First seen** | `2026-01-01T00:00:00Z` |\n| **Last seen** | `2026-12-01T00:00:00Z` |\n| **Hits count** | `12` |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **SHA256** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` |\n| **Categories** | `Malware` |\n\n**Detections (1 of 1):**\n| Type | Description | LastDetectDate |\n| :- | :- | :- |\n| `Signature` | `Trojan.Win32.Agent` | `2026-12-01` |"
+ "reply": "**Kaspersky OpenTIP**\n\nOpenTIP record for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` (SHA256):\n\n| Field | Value |\n| :- | :- |\n| **Zone** | `Red (dangerous)` |\n| **File Status** | `Malware` |\n| **File Type** | `PE32` |\n| **File Size** | `1024` |\n| **Signer** | `Unknown Ltd` |\n| **Packer** | `UPX` |\n| **First Seen** | `2026-01-01T00:00:00Z` |\n| **Last Seen** | `2026-12-01T00:00:00Z` |\n| **Hits** | `10` |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **SHA256** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` |\n\n#### Detections (1 of 1)\n\n| Detection | Method | Zone | Last Detected | Description |\n| :- | :- | :- | :- | :- |\n| `Trojan.Win32.Agent` | `Signature` | `Red` | `2026-12-01T00:00:00Z` | [threats.kaspersky.com](https://threats.kaspersky.com/en/threat/Trojan.Win32.Agent/) |\n**Kaspersky OpenTIP**\n\nOpenTIP record for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` (SHA256):\nZone\n`Red (dangerous)`\nFile Status\n`Malware`\nFile Type\n`PE32`\nFile Size\n`1024`\nSigner\n`Unknown Ltd`\nPacker\n`UPX`\nFirst Seen\n`2026-01-01T00:00:00Z`\nLast Seen\n`2026-12-01T00:00:00Z`\nHits\n`10`\nMD5\n`0123456789abcdef0123456789abcdef`\nSHA1\n`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`\nSHA256\n`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab`\nDetections (1 of 1)\n- **Detection**: `Trojan.Win32.Agent` · **Method**: `Signature` · **Zone**: `Red` · **Last Detected**: `2026-12-01T00:00:00Z` · **Description**: [threats.kaspersky.com](https://threats.kaspersky.com/en/threat/Trojan.Win32.Agent/)",
+ "unreached": {
+  "DetectionsInfo.0.DescriptionUrl": "linked only when it is a page on https://threats.kaspersky.com/"
+ }
 }

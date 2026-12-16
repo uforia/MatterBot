@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its record types are the keys of `records`: `keys` renames them too.",
+ "note": "Not recorded from the API: built in the shape https://docs.validin.com/reference/getdnshistory documents, times in seconds since 1970 (its default). tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its record types are the keys of `records`: `keys` renames them too.",
  "query": "example.com",
  "settings": {
   "MAX_RECORDS_PER_TYPE": 1
@@ -10,32 +10,52 @@
   ]
  ],
  "answer": {
+  "query_opts": {
+   "limit": 1000,
+   "wildcard": false,
+   "type": "dom"
+  },
+  "query_key": "example.com",
+  "status": "finished",
   "records": {
    "A": [
     {
+     "key": "example.com",
      "value": "93.184.215.14",
-     "first_seen": "2024-01-01",
-     "last_seen": "2026-12-01"
+     "value_type": "ip4",
+     "first_seen": 1704067200,
+     "last_seen": 1764547200
     },
     {
+     "key": "example.com",
      "value": "93.184.216.34",
-     "first_seen": "2019-01-01",
-     "last_seen": "2023-12-31"
+     "value_type": "ip4",
+     "first_seen": 1546300800,
+     "last_seen": 1704067199
     }
    ],
    "NS": [
     {
+     "key": "example.com",
      "value": "a.iana-servers.net",
-     "first_seen": "2019-01-01",
-     "last_seen": "2026-12-01"
+     "value_type": "dom",
+     "first_seen": 1546300800,
+     "last_seen": 1764547200
     }
    ]
-  }
+  },
+  "records_returned": 3,
+  "limited": false
  },
- "reply": "Validin DNS history for `example.com` (domain):\n\n**`A` (1 of 2):**\n| Value | First seen | Last seen |\n| :- | :- | :- |\n| `93.184.215.14` | `2024-01-01` | `2026-12-01` |\n_…1 more `A` record(s) not shown._\n\n**`NS` (1 of 1):**\n| Value | First seen | Last seen |\n| :- | :- | :- |\n| `a.iana-servers.net` | `2019-01-01` | `2026-12-01` |",
+ "reply": "**Validin**\n\nValidin DNS history for `example.com` (domain):\n\n#### `A` (1 of 2), the latest first\n\n| Value | First Seen | Last Seen |\n| :- | :- | :- |\n| `93[.]184.215.14` | `2024-01-01` | `2025-12-01` |\n\n_…1 more `A` record(s) not shown._\n\n#### `NS` (1 of 1), the latest first\n\n| Value | First Seen | Last Seen |\n| :- | :- | :- |\n| `a[.]iana-servers.net` | `2019-01-01` | `2025-12-01` |\n**Validin**\n\nValidin DNS history for `example.com` (domain):\n`A` (1 of 2), the latest first\n- **Value**: `93[.]184.215.14` · **First Seen**: `2024-01-01` · **Last Seen**: `2025-12-01`\n\n_…1 more `A` record(s) not shown._\n`NS` (1 of 1), the latest first\n- **Value**: `a[.]iana-servers.net` · **First Seen**: `2019-01-01` · **Last Seen**: `2025-12-01`",
  "unreached": {
-  "records.A.1.first_seen": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply",
-  "records.A.1.last_seen": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply",
-  "records.A.1.value": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply"
+  "query_key": "the module shows the value it asked about",
+  "query_opts.type": "the module does not show the query options",
+  "records.A.0.value_type": "the module types the value by its shape",
+  "records.NS.0.value_type": "the module types the value by its shape",
+  "records.A.1.key": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply",
+  "records.A.1.value": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply",
+  "records.A.1.value_type": "one record a type is shown (MAX_RECORDS_PER_TYPE), so that the line counting the rest is in the reply",
+  "status": "the module does not show it"
  }
 }
