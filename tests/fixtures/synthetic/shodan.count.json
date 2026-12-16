@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes of Shodan's API documentation (https://developer.shodan.io/api) and banner specification (https://datapedia.shodan.io), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "count query:nginx facets:country",
  "params": [
   "count",
@@ -7,39 +7,16 @@
   "facets:country"
  ],
  "answer": {
-  "total": 12,
+  "matches": [],
   "facets": {
    "country": [
     {
-     "count": "7",
-     "value": "US"
+     "count": 7,
+     "value": "NL"
     }
    ]
   },
-  "matches": [
-   {
-    "ip_str": "192.0.2.10",
-    "hostnames": [
-     "www.example.com"
-    ],
-    "port": "443",
-    "transport": "tcp",
-    "product": "nginx",
-    "data": "HTTP/1.1 200 OK",
-    "_shodan": {
-     "module": "https"
-    },
-    "ssl": {
-     "cipher": {
-      "version": "TLSv1.3"
-     }
-    }
-   }
-  ]
+  "total": 12
  },
- "reply": "Shodan `count` search for query: `nginx`, facets: `country`, result(s): `12`:\n\n**Grouped by**: `country`\n\n| Value | Count |\n| ----- | -----:|\n| `US` | `7` |\n\n**Service**: `HTTPS` | **Port**: `443`/`tcp` | **Hostname(s)**: `www.example.com` (SSL/TLS) | **Product**: `nginx`| **Banner**: `HTTP1.1 200 OK`\nShodan JSON output:",
- "unreached": {
-  "matches.0.ip_str": "a count does not show it",
-  "matches.0.ssl.cipher.version": "a count shows only (SSL/TLS)"
- }
+ "reply": "**Shodan**\n\nShodan count for `nginx`, facets `country`: 12 result(s).\n\n#### Grouped by country\n\n| Value | Count |\n| :- | :- |\n| `NL` | `7` |\n**Shodan**\n\nShodan count for `nginx`, facets `country`: 12 result(s).\nGrouped by country\n- **Value**: `NL` · **Count**: `7`"
 }

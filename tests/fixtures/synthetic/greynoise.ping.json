@@ -10,7 +10,7 @@
   "plan": "free",
   "expiration": "2027-01-01"
  },
- "reply": "\n| **GreyNoise** | `Account Information` |\n| :- | :- |\n| **Offering** | `community` |\n| **Plan** | `free` |\n| **Expiration** | `2027-01-01` |\n\n",
+ "reply": "**GreyNoise**\n\nGreyNoise account:\n\n| Field | Value |\n| :- | :- |\n| **Offering** | `community` |\n| **Plan** | `free` |\n| **Expiration** | `2027-01-01` |\n**GreyNoise**\n\nGreyNoise account:\nOffering\n`community`\nPlan\n`free`\nExpiration\n`2027-01-01`",
  "unreached": {
   "message": "a status the module checks, not text it shows"
  }

@@ -7,20 +7,25 @@ APIURL = {
                  'key': ['<your-api-key-here>','<another-api-key>','<yet-another-...>']}, # Set to None if no key available
 }
 CONTENTTYPE = 'application/json'
+# The most pages of 100 results `search` reads; every page past the first costs a query credit.
+MAX_PAGES = 5
 HELP = {
     'DEFAULT': {
         'args': None,
-        'desc': 'Query the Shodan API for various types of information. This module '
-                'will include a valid JSON response from Shodan as a file upload, so '
-                'you can reuse the information and do not need to repeat queries.',
+        'desc': 'Query the Shodan API for various types of information. A bare IPv4 address is an `ip` '
+                'lookup and a bare host name a `host` search. Every answer comes with Shodan\'s JSON '
+                'as a file, so you can reuse the information and do not need to repeat queries.',
     },
     'ip': {
         'args': '<ip address>',
-        'desc': 'Do a Shodan IP lookup.',
+        'desc': 'Do a Shodan IP lookup: the host\'s names, network, location, open ports, tags and '
+                'vulnerabilities, and its services as a table, red for a host Shodan tags as `c2`, '
+                '`compromised` or `malware`, amber for one with vulnerabilities.',
     },
     'host': {
         'args': '<hostname>',
-        'desc': 'Do a Shodan Host lookup.',
+        'desc': 'Search Shodan\'s banners for a host name, as free text: the banners that mention it. '
+                'No filter is used, so it costs no query credit.',
     },
     'credits': {
         'args': None,
@@ -56,7 +61,8 @@ HELP = {
                 '(every Shodan \'page\') beyond the first will cost 1 credit.\n'
                 'List of Shodan filters: [Shodan filters](https://beta.shodan.io/search/filters)\n'
                 'List of Shodan facets: [Shodan facets](https://beta.shodan.io/search/facet)\n'
-                'Default `limit` setting: `100` results (meaning: first page only)',
+                'Default `limit` setting: `100` results (meaning: first page only). The table shows the first '
+                'matches; the JSON files hold every page read, at most `MAX_PAGES` of them.',
     },
 }
 

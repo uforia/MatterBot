@@ -1,42 +1,51 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes of the Censys Platform API reference (https://docs.censys.com/reference/v3-globaldata-asset-host and the certificate, search and credits pages), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
  "routes": true,
  "answer": {
   "asset/certificate/": {
    "result": {
     "resource": {
+     "fingerprint_sha256": "a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+     "names": [
+      "example.org",
+      "*.example.org"
+     ],
+     "revoked": false,
      "parsed": {
-      "subject_dn": "CN=dns.google",
-      "issuer_dn": "C=US, O=Google Trust Services, CN=WR2",
+      "subject_dn": "CN=example.org",
+      "issuer_dn": "C=US, O=Example CA, CN=R11",
       "validity_period": {
        "not_before": "2026-11-01T08:00:00Z",
-       "not_after": "2027-01-24T08:00:00Z"
+       "not_after": "2027-01-24T08:00:00Z",
+       "length_seconds": 7257600
       }
      },
-     "names": [
-      "dns.google",
-      "*.dns.google.com"
-     ]
-    }
+     "validation_level": "dv"
+    },
+    "extensions": {}
    }
   },
   "search/query": {
    "result": {
-    "total_hits": 1,
+    "total_hits": 1.0,
+    "next_page_token": "",
+    "previous_page_token": "",
+    "query_duration_millis": 12,
     "hits": [
      {
       "host_v1": {
        "resource": {
-        "ip": "8.8.8.8",
+        "ip": "192.0.2.10",
         "dns": {
          "reverse_dns": {
           "names": [
-           "dns.google"
+           "host-10.example.net"
           ]
          }
         }
        },
+       "extensions": {},
        "matched_services": [
         {
          "port": 443
@@ -48,5 +57,11 @@
    }
   }
  },
- "reply": "Censys SHA256 certificate fingerprint search for: `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`\n\n| | |\n|:- |:- |\n| **Subject** | `CN=dns.google` |\n| **Issuer** | `C=US, O=Google Trust Services, CN=WR2` |\n| **Valid** | 2026-11-01T08:00:00Z to 2027-01-24T08:00:00Z |\n| **Names** | `dns.google`, `*.dns.google.com` |\n\nCensys JSON output:\n**Offered by**:\n\n| IP address | Ports | Reverse DNS |\n|:- |:- |:- |\n| `8.8.8.8` | 443 | `dns.google` |\n\nCensys JSON output:"
+ "unreached": {
+  "asset/certificate/.result.resource.fingerprint_sha256": "the fingerprint shown is the one asked for",
+  "asset/certificate/.result.resource.validation_level": "in the JSON file",
+  "search/query.result.next_page_token": "the module reads the first page of addresses only",
+  "search/query.result.previous_page_token": "the module reads the first page of addresses only"
+ },
+ "reply": "**Censys**\n\nCensys certificate `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`:\n\n| Field | Value |\n| :- | :- |\n| **Subject** | `CN=example.org` |\n| **Issuer** | `C=US, O=Example CA, CN=R11` |\n| **Valid From** | `2026-11-01T08:00:00Z` |\n| **Valid To** | `2027-01-24T08:00:00Z` |\n| **Name** | `example[.]org` |\n| **Name** | `*[.]example.org` |\n\n#### Offered by\n\n| IP Address | Ports | Reverse DNS |\n| :- | :- | :- |\n| `192[.]0.2.10` | `443` | `host-10[.]example.net` |\n**Censys**\n\nCensys certificate `a3f1c0de9b7e4d2a8c6b5f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0`:\nSubject\n`CN=example.org`\nIssuer\n`C=US, O=Example CA, CN=R11`\nValid From\n`2026-11-01T08:00:00Z`\nValid To\n`2027-01-24T08:00:00Z`\nName\n`example[.]org`\nName\n`*[.]example.org`\nOffered by\n- **IP Address**: `192[.]0.2.10` · **Ports**: `443` · **Reverse DNS**: `host-10[.]example.net`"
 }

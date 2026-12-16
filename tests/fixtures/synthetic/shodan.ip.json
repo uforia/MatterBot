@@ -1,22 +1,163 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of Shodan's API documentation (https://developer.shodan.io/api) and banner specification (https://datapedia.shodan.io), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
+  "region_code": "NH",
+  "ip": 3221225994,
+  "postal_code": "1000",
+  "country_code": "NL",
+  "city": "Example City",
+  "dma_code": null,
+  "last_update": "2026-12-01T00:00:00.000000",
+  "latitude": 52.37,
+  "tags": [],
+  "area_code": null,
+  "country_name": "Netherlands",
+  "hostnames": [
+   "www.example.com"
+  ],
+  "org": "Example Org",
   "data": [
    {
-    "hostnames": [
-     "dns.google"
-    ],
-    "port": "53",
-    "transport": "udp",
-    "product": "Google DNS",
-    "data": "Recursion: enabled",
     "_shodan": {
-     "module": "dns-udp"
+     "module": "dns-udp",
+     "crawler": "0123456789abcdef",
+     "id": "00000000-0000-4000-8000-000000000000",
+     "ptr": true,
+     "options": {}
     },
-    "opts": {}
+    "hash": -553166942,
+    "opts": {},
+    "ip": 3221225994,
+    "isp": "Example ISP",
+    "port": 53,
+    "hostnames": [
+     "www.example.com"
+    ],
+    "location": {
+     "city": "Example City",
+     "country_code": "NL",
+     "country_name": "Netherlands"
+    },
+    "timestamp": "2026-12-01T00:00:00.000000",
+    "domains": [
+     "example.com"
+    ],
+    "org": "Example Org",
+    "data": "\nRecursion: enabled",
+    "asn": "AS64496",
+    "transport": "udp",
+    "ip_str": "192.0.2.10"
+   },
+   {
+    "_shodan": {
+     "module": "https",
+     "crawler": "0123456789abcdef",
+     "id": "00000000-0000-4000-8000-000000000000",
+     "ptr": true,
+     "options": {}
+    },
+    "hash": -553166942,
+    "opts": {},
+    "ip": 3221225994,
+    "isp": "Example ISP",
+    "port": 443,
+    "hostnames": [
+     "www.example.com"
+    ],
+    "location": {
+     "city": "Example City",
+     "country_code": "NL",
+     "country_name": "Netherlands"
+    },
+    "timestamp": "2026-12-01T00:00:00.000000",
+    "domains": [
+     "example.com"
+    ],
+    "org": "Example Org",
+    "data": "HTTP/1.1 200 OK\r\nServer: nginx\r\n",
+    "asn": "AS64496",
+    "transport": "tcp",
+    "ip_str": "192.0.2.10",
+    "product": "nginx",
+    "version": "1.25.3",
+    "http": {
+     "title": "Example Domain"
+    },
+    "tags": [
+     "self-signed"
+    ],
+    "ssl": {
+     "versions": [
+      "TLSv1.2",
+      "TLSv1.3",
+      "-SSLv3"
+     ],
+     "cipher": {
+      "version": "TLSv1/SSLv3",
+      "name": "ECDHE-RSA-AES256-GCM-SHA384",
+      "bits": 256
+     }
+    },
+    "vulns": {
+     "CVE-2023-44487": {
+      "verified": false,
+      "references": [
+       "https://example.com/advisory"
+      ],
+      "cvss": 7.5,
+      "summary": "An example vulnerability."
+     }
+    }
    }
+  ],
+  "asn": "AS64496",
+  "isp": "Example ISP",
+  "longitude": 4.89,
+  "country_code3": null,
+  "domains": [
+   "example.com"
+  ],
+  "ip_str": "192.0.2.10",
+  "os": null,
+  "ports": [
+   53,
+   443
   ]
  },
- "reply": "Shodan `ip` search for `8.8.8.8`: \n\n| Hostname(s) | Service | Port | Proto | Vulns | SSL/TLS | Product | Banner |\n|:----------- |--------:| ----:| -----:| -----:| -------:|:------- |:-------|\n| `dns.google` | `dns-udp` | `53` | `udp` | `0` | `No` | `Google DNS` | `Recursion: enabled`  |\n\nShodan JSON output:"
+ "reply": "**Shodan**\n\nShodan host record for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| **Hostname** | `www[.]example.com` |\n| **Domain** | `example[.]com` |\n| **Organisation** | `Example Org` |\n| **ISP** | `Example ISP` |\n| **ASN** | `AS64496` |\n| **Country** | :flag-nl: `Netherlands` |\n| **City** | `Example City` |\n| **Ports** | `53, 443` |\n| **Tags** | `self-signed` |\n| **Vulnerabilities** | `CVE-2023-44487` |\n| **Last Update** | `2026-12-01T00:00:00.000000` |\n\n#### Services (2 of 2)\n\n| Port | Proto | Service | Product | TLS | Vulns | Banner |\n| :- | :- | :- | :- | :- | :- | :- |\n| `53` | `udp` | `dns-udp` | `-` | `-` | `-` | `Recursion: enabled` |\n| `443` | `tcp` | `https` | `nginx 1.25.3` | `TLSv1.2, TLSv1.3` | `1` | `HTTP/1.1 200 OK Server: nginx` |\n**Shodan**\n\nShodan host record for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nHostname\n`www[.]example.com`\nDomain\n`example[.]com`\nOrganisation\n`Example Org`\nISP\n`Example ISP`\nASN\n`AS64496`\nCountry\n:flag-nl: `Netherlands`\nCity\n`Example City`\nPorts\n`53, 443`\nTags\n`self-signed`\nVulnerabilities\n`CVE-2023-44487`\nLast Update\n`2026-12-01T00:00:00.000000`\nServices (2 of 2)\n- **Port**: `53` · **Proto**: `udp` · **Service**: `dns-udp` · **Product**: `-` · **TLS**: `-` · **Vulns**: `-` · **Banner**: `Recursion: enabled`\n- **Port**: `443` · **Proto**: `tcp` · **Service**: `https` · **Product**: `nginx 1.25.3` · **TLS**: `TLSv1.2, TLSv1.3` · **Vulns**: `1` · **Banner**: `HTTP/1.1 200 OK Server: nginx`",
+ "unreached": {
+  "country_code": "with the country named, the code is only its flag, and only when it is two letters",
+  "postal_code": "the host record shows the city and the country",
+  "region_code": "the host record shows the city and the country",
+  "data.0._shodan.crawler": "Shodan's crawler ID: in the JSON file",
+  "data.0._shodan.id": "the banner's ID at Shodan: in the JSON file",
+  "data.0.asn": "each banner repeats the host's network: in the JSON file",
+  "data.0.domains.0": "each banner repeats the host's domains: in the JSON file",
+  "data.0.isp": "each banner repeats the host's network: in the JSON file",
+  "data.0.org": "each banner repeats the host's network: in the JSON file",
+  "data.0.location.city": "each banner repeats the host's location: in the JSON file",
+  "data.0.location.country_code": "each banner repeats the host's location: in the JSON file",
+  "data.0.location.country_name": "each banner repeats the host's location: in the JSON file",
+  "data.0.timestamp": "when Shodan collected the banner: in the JSON file",
+  "data.1._shodan.crawler": "Shodan's crawler ID: in the JSON file",
+  "data.1._shodan.id": "the banner's ID at Shodan: in the JSON file",
+  "data.1.asn": "each banner repeats the host's network: in the JSON file",
+  "data.1.domains.0": "each banner repeats the host's domains: in the JSON file",
+  "data.1.isp": "each banner repeats the host's network: in the JSON file",
+  "data.1.org": "each banner repeats the host's network: in the JSON file",
+  "data.1.location.city": "each banner repeats the host's location: in the JSON file",
+  "data.1.location.country_code": "each banner repeats the host's location: in the JSON file",
+  "data.1.location.country_name": "each banner repeats the host's location: in the JSON file",
+  "data.1.timestamp": "when Shodan collected the banner: in the JSON file",
+  "data.1.http.title": "the page's title: in the JSON file",
+  "data.1.ssl.cipher.name": "the default cipher: in the JSON file",
+  "data.1.ssl.cipher.version": "shown only for a service whose answer lists no TLS versions (`ssl.versions`)",
+  "data.1.vulns.CVE-2023-44487.references.0": "the table counts the CVEs; their details are in the JSON file",
+  "data.1.vulns.CVE-2023-44487.summary": "the table counts the CVEs; their details are in the JSON file",
+  "data.0.ip_str": "the host record shows the host's address once",
+  "data.1.ip_str": "the host record shows the host's address once",
+  "data.0.hostnames.0": "each banner repeats the host's names, which the host record shows",
+  "data.1.hostnames.0": "each banner repeats the host's names, which the host record shows"
+ }
 }

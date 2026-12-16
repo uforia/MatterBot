@@ -22,7 +22,9 @@ HELP = {
     },
     'ip': {
         'args': '<ip address>',
-        'desc': 'Do a Censys IP lookup and return everything that Censys knows about that host.',
+        'desc': 'Do a Censys IP lookup: the host\'s network, location, operating system, labels, DNS names and '
+                'vulnerabilities, and its services as a table, red for a host with a threat on one of its services, '
+                'amber for one with a critical or high vulnerability.',
     },
     'cert': {
         'args': '<sha256 fingerprint>',

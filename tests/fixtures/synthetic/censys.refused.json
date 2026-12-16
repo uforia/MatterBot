@@ -1,11 +1,16 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Censys refuses (HTTP 403): its error text goes into the reply.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of the Censys Platform API reference (https://docs.censys.com/reference/v3-globaldata-asset-host and the certificate, search and credits pages), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Censys refuses (HTTP 403, a problem document): its detail goes into the reply.",
+ "query": "192.0.2.10",
  "status": 403,
  "answer": {
-  "error": {
-   "message": "Your account does not include host lookups."
-  }
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "User does not have permission to access this data"
  },
- "reply": "Censys does not allow this lookup with this account: `Your account does not include host lookups`."
+ "unreached": {
+  "title": "the reply gives Censys's detail",
+  "type": "the reply gives Censys's detail"
+ },
+ "reply": "Censys does not allow this lookup with this account: `User does not have permission to access this data`."
 }
