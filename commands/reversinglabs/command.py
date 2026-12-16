@@ -4,6 +4,7 @@ from commands import cmdutils
 import datetime
 import re
 import requests
+import time
 import urllib.parse
 
 ### Dynamic configuration loader (do not change/edit)
@@ -35,6 +36,7 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 _MARKDOWN = 'x-mb:markdown'
+_SHA256_RE = re.compile(r'[0-9a-f]{64}')
 # What a value is, by cmdutils.classify(), and the lookup that takes it.
 _KINDS = {cmdutils.IP: 'ip', cmdutils.IPV6: 'ip', cmdutils.DOMAIN: 'host', cmdutils.URL: 'url',
           cmdutils.MD5: 'hash', cmdutils.SHA1: 'hash', cmdutils.SHA256: 'hash'}
@@ -164,7 +166,7 @@ def _network(kind, query, a1000):
     return sections, []
 
 
-def _sample(result, query, ui):
+def _sample(result):
     """One A1000 sample: its documented fields, else the same in its `ticloud` and `ticore` parts."""
     cloud = result.get('ticloud') if isinstance(result.get('ticloud'), dict) else {}
     core = result.get('ticore') if isinstance(result.get('ticore'), dict) else {}
@@ -184,38 +186,75 @@ def _sample(result, query, ui):
                         ('SHA256', result.get('sha256') or hashes.get('sha256'))):
         if value not in (None, ''):
             fields.append(_field(name, value))
-    # The sample's page on the appliance, as ReversingLabs' own integrations link it: /<sha1>/, or the hash asked for.
-    sha1 = str(result.get('sha1') or hashes.get('sha1') or '')
-    page = sha1.lower() if re.fullmatch(r'[A-Fa-f0-9]{40}', sha1) else query
-    if ui:
-        fields.append(_field('Sample', f"[Spectra Analyze sample page]({ui}/{page}/)", _MARKDOWN))
     record = {'fields': fields}
-    return record, _TONES.get(str(classification).lower())
+    sha256 = str(result.get('sha256') or hashes.get('sha256') or '').lower()
+    return record, _TONES.get(str(classification).lower()), sha256 if _SHA256_RE.fullmatch(sha256) else None
 
 
 def _a1000_hash(query, a1000):
-    api, ui, key = a1000
+    api, _, key = a1000
     shown = f"`{_cell(query)}`"
     headers = {'Accept': 'application/json', 'Authorization': f"Token {key}"}
     body = {'hash_values': [query], 'skip_reanalysis': True}
     status, answer, content = _get(api + 'samples/v2/list/details/', method='POST', headers=headers, json=body)
     if status != 200:
         note = _failed('ReversingLabs A1000', status, shown)
-        return [], [note] if note else [], []
+        return [], [note] if note else [], [], []
     results = [r for r in answer.get('results') or [] if isinstance(r, dict)] \
         if isinstance(answer, dict) and isinstance(answer.get('results'), list) else None
     if results is None:
-        return [], [f"ReversingLabs A1000 sent no list of samples for {shown}."], []
+        return [], [f"ReversingLabs A1000 sent no list of samples for {shown}."], [], []
     if not results:
-        return [], [], []
-    samples = [_sample(result, query, ui) for result in results]
-    tones = [tone for _, tone in samples if tone]
-    section = {'preamble': f"ReversingLabs A1000 for {shown}:", 'records': [record for record, _ in samples],
+        return [], [], [], []
+    samples = [_sample(result) for result in results]
+    tones = [tone for _, tone, _ in samples if tone]
+    # Each sample once, by its SHA256, or by the hash asked for when a result has none.
+    wanted = list(dict.fromkeys(sha256 or query for _, _, sha256 in samples))
+    section = {'preamble': f"ReversingLabs A1000 for {shown}:", 'records': [record for record, _, _ in samples],
                'raw_markdown': '_The A1000 answer is attached as JSON._'}
     if tones:
         section['tone'] = 'danger' if 'danger' in tones else 'warning'
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    return [section], [], [{'filename': f"reversinglabs-{query}-{stamp}.json", 'bytes': content}]
+    return [section], [], [{'filename': f"reversinglabs-{query}-{stamp}.json", 'bytes': content}], wanted
+
+
+def _download(api, key, sample_hash, deadline):
+    """(the sample as the A1000 sends it, None), or (None, why it is not attached)."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None, f"it was not downloaded within {settings.SAMPLE_SECONDS} seconds"
+    url = f"{api}samples/{sample_hash}/download/"
+    try:
+        with requests.request('GET', url, headers={'Authorization': f"Token {key}"}, timeout=(10, remaining),
+                              allow_redirects=False, stream=True) as response:
+            if response.status_code != 200:
+                return None, f"HTTP {response.status_code}"
+            chunks = []
+            for chunk in response.iter_content(chunk_size=1 << 16):
+                if time.monotonic() > deadline:
+                    return None, f"it was not downloaded within {settings.SAMPLE_SECONDS} seconds"
+                chunks.append(chunk)
+    except Exception:
+        log.warning('reversinglabs: the download of sample %s failed', sample_hash, exc_info=True)
+        return None, 'the request failed (see the bot log)'
+    return b''.join(chunks), None
+
+
+def _samples(wanted, a1000, deadline):
+    """The samples as uploads, and a line for each: attached, or why not."""
+    api, _, key = a1000
+    uploads, notes = [], []
+    for sample_hash in wanted:
+        content, why = _download(api, key, sample_hash, deadline)
+        if content is None:
+            notes.append(f"The sample `{_cell(sample_hash)}` is not attached: {why}.")
+            continue
+        # The A1000 documents its download as readable by ZIP tools; whatever else it sends is attached as it is.
+        extension = 'zip' if content.startswith(b'PK\x03\x04') else 'bin'
+        filename = f"sample-{sample_hash}.{extension}"
+        uploads.append({'filename': filename, 'bytes': content})
+        notes.append(f"_The sample is attached as `{_cell(filename)}`._")
+    return uploads, notes
 
 
 def _ticloud_hash(query, kind, ticloud):
@@ -287,15 +326,22 @@ def process(command, channel, username, params, files, conn):
     if kind == 'hash' and not (a1000 or ticloud):
         return {'messages': [{'text': 'ReversingLabs is not configured. Set `key` under `a1000`, or `username` and `password` '
                                       'under `ticloud`, in `settings.py`.'}]}
-    sections, notes, uploads = [], [], []
+    deadline = time.monotonic() + settings.SAMPLE_SECONDS
+    sections, notes, uploads, wanted = [], [], [], []
     try:
         if kind == 'hash':
             if a1000:
-                found, failed, attached = _a1000_hash(query, a1000)
+                found, failed, attached, wanted = _a1000_hash(query, a1000)
                 sections, notes, uploads = sections + found, notes + failed, uploads + attached
             if ticloud:
                 found, failed = _ticloud_hash(query, len(query) == 32 and 'md5' or len(query) == 40 and 'sha1' or 'sha256', ticloud)
                 sections, notes = sections + found, notes + failed
+            # Last, so a slow download cannot hold up the lookups.
+            if wanted:
+                samples, lines = _samples(wanted, a1000, deadline)
+                # The sample's lines go under the A1000 card, the first section when the A1000 had the hash.
+                sections[0]['raw_markdown'] = '\n'.join([sections[0]['raw_markdown']] + lines)
+                uploads = uploads + samples
         else:
             sections, notes = _network(kind, query, a1000)
     except Exception:

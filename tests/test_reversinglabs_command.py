@@ -1,4 +1,4 @@
-"""reversinglabs links a sample on the A1000 instead of posting it, and shows its answers as cards."""
+"""reversinglabs shows its answers as cards, and attaches the A1000 sample as the A1000 sends it."""
 
 import importlib
 import json
@@ -24,6 +24,9 @@ IP_REPORT = {'requested_ip': '192.0.2.1', 'modified_time': '2026-12-01T00:00:00'
 SAMPLE = {'count': 1, 'next': None, 'previous': None, 'results': [{
     'sha1': SHA1, 'sha256': SHA256, 'md5': MD5, 'classification': 'malicious', 'riskscore': 10,
     'classification_result': 'Win32.Trojan.X', 'file_type': 'PE', 'file_size': 1024, 'local_first_seen': '2026-01-01T00:00:00Z'}]}
+# The A1000 documents its sample download as readable by ZIP tools: these bytes start like a ZIP archive.
+ZIPPED = b'PK\x03\x04' + b'made-up archive'
+DOWNLOAD = f'samples/{SHA256}/download/'
 PRESENCE = {'rl': {'malware_presence': {'status': 'MALICIOUS', 'query_hash': {'sha256': SHA256}, 'reason': 'antivirus',
                                         'threat_name': 'Win32.Trojan.X', 'threat_level': 5, 'trust_factor': 5,
                                         'scanner_count': 40, 'scanner_match': 30, 'scanner_percent': 75.0,
@@ -33,7 +36,13 @@ PRESENCE = {'rl': {'malware_presence': {'status': 'MALICIOUS', 'query_hash': {'s
 class _Answer:
     def __init__(self, status, payload):
         self.status_code, self._payload = status, payload
-        self.content = json.dumps(payload).encode() if not isinstance(payload, Exception) else b'<html>'
+        if isinstance(payload, bytes):
+            self.content = payload
+        else:
+            self.content = json.dumps(payload).encode() if not isinstance(payload, Exception) else b'<html>'
+
+    def iter_content(self, chunk_size=1):
+        yield from (self.content[i:i + 4] for i in range(0, len(self.content), 4))
 
     def __enter__(self):
         return self
@@ -47,18 +56,23 @@ class _Answer:
         return json.loads(json.dumps(self._payload))
 
 
-def _run(params, routes=None, a1000=('k3y',), ticloud=('user', 'pass')):
+def _run(params, routes=None, a1000=('k3y',), ticloud=('user', 'pass'), **settings):
     """process() with each request answered by the first route whose key is in its URL: (result, text, requests)."""
     with harness._isolated(REPO_ROOT):
         command = importlib.import_module('commands.reversinglabs.command')
         command.settings.APIURL['a1000'].update(url=A1000, key=a1000[0] if a1000 else '<your-a1000-key-here>')
         command.settings.APIURL['ticloud'].update(url=TICLOUD, username=ticloud[0] if ticloud else '<your-TICloud-username-here>',
                                                   password=ticloud[1] if ticloud else '<your-TICloud-password-here>')
+        for name, value in settings.items():
+            setattr(command.settings, name, value)
         asked = []
 
         def request(method, url, **kwargs):
             asked.append((method, url, kwargs))
-            return next((_Answer(*reply) for part, reply in (routes or {}).items() if part in url), _Answer(404, {}))
+            reply = next((reply for part, reply in (routes or {}).items() if part in url), (404, {}))
+            if isinstance(reply, BaseException):
+                raise reply
+            return _Answer(*reply)
 
         command.requests.request = request
         result = command.process('@rl', 'soc', 'alice', list(params), [], None)
@@ -67,20 +81,55 @@ def _run(params, routes=None, a1000=('k3y',), ticloud=('user', 'pass')):
 
 
 class HashTests(unittest.TestCase):
-    ROUTES = {'samples/v2/list/details/': (200, SAMPLE), 'malware_presence': (200, PRESENCE)}
+    ROUTES = {'samples/v2/list/details/': (200, SAMPLE), 'malware_presence': (200, PRESENCE), DOWNLOAD: (200, ZIPPED)}
 
-    def test_the_sample_is_linked_not_posted(self):
-        # On main, every hash lookup downloaded the sample and posted it to the channel as sample-<sha256>.bin.
+    def test_the_sample_is_attached_as_the_a1000_sends_it(self):
         result, text, asked = _run([SHA256], self.ROUTES)
-        self.assertNotIn('download', ' '.join(url for _, url, _ in asked))
-        self.assertIn(f'| **Sample** | [Spectra Analyze sample page](https://a1000.example.com/{SHA1}/) |', text)
-        self.assertEqual([upload['filename'][:len('reversinglabs-') + 64] for upload in result['uploads']], [f'reversinglabs-{SHA256}'])
+        # Last, after both lookups, from the A1000 in the settings.
+        method, url, kwargs = asked[-1]
+        self.assertEqual((method, url), ('GET', A1000 + DOWNLOAD))
+        self.assertEqual(kwargs['headers'], {'Authorization': 'Token k3y'})
+        self.assertIs(kwargs['allow_redirects'], False)
+        self.assertIs(kwargs['stream'], True)
+        self.assertEqual([upload['filename'][:len('reversinglabs-') + 64] for upload in result['uploads']],
+                         [f'reversinglabs-{SHA256}', f'sample-{SHA256}.zip'])
         self.assertEqual(json.loads(result['uploads'][0]['bytes']), SAMPLE)
+        self.assertEqual(result['uploads'][1]['bytes'], ZIPPED)
+        a1000_card = text.split('ReversingLabs TitaniumCloud')[0]
+        self.assertIn(f'_The A1000 answer is attached as JSON._\n_The sample is attached as `sample-{SHA256}.zip`._', a1000_card)
+        self.assertNotIn('sample page', text)
+
+    def test_a_sample_that_is_not_a_zip_is_attached_as_it_is(self):
+        result = _run([SHA256], dict(self.ROUTES, **{DOWNLOAD: (200, b'MZ made-up')}))[0]
+        self.assertEqual([(u['filename'], u['bytes']) for u in result['uploads'][1:]], [(f'sample-{SHA256}.bin', b'MZ made-up')])
+
+    def test_a_sample_that_cannot_be_downloaded_gets_a_note_and_the_cards_stay(self):
+        for reply, why in (((404, {}), 'HTTP 404'), ((503, {'detail': 'disk'}), 'HTTP 503'),
+                           (harness._RequestException('GET … refused'), 'the request failed (see the bot log)')):
+            with self.subTest(why=why):
+                result, text, _ = _run([SHA256], dict(self.ROUTES, **{DOWNLOAD: reply}))
+                self.assertEqual(len(result['uploads']), 1)
+                self.assertIn(f'The sample `{SHA256}` is not attached: {why}.', text.split('ReversingLabs TitaniumCloud')[0])
+                self.assertIn('| **Status** | `MALICIOUS` |', text)
+                self.assertNotIn('refused', text)
+
+    def test_a_sample_is_not_downloaded_after_the_time_limit(self):
+        result, text, asked = _run([SHA256], self.ROUTES, SAMPLE_SECONDS=0)
+        self.assertNotIn(A1000 + DOWNLOAD, [url for _, url, _ in asked])
+        self.assertEqual(len(result['uploads']), 1)
+        self.assertIn(f'The sample `{SHA256}` is not attached: it was not downloaded within 0 seconds.', text)
+
+    def test_each_sample_is_downloaded_once(self):
+        twice = dict(SAMPLE, count=2, results=SAMPLE['results'] * 2)
+        result, _, asked = _run([SHA256], dict(self.ROUTES, **{'samples/v2/list/details/': (200, twice)}))
+        self.assertEqual([url for _, url, _ in asked].count(A1000 + DOWNLOAD), 1)
+        self.assertEqual(len(result['uploads']), 2)
 
     def test_both_sources_from_their_settings(self):
         _, text, asked = _run([SHA256.upper()], self.ROUTES)
         self.assertEqual([(method, url) for method, url, _ in asked], [
-            ('POST', A1000 + 'samples/v2/list/details/'), ('GET', TICLOUD + f'databrowser/malware_presence/query/sha256/{SHA256}')])
+            ('POST', A1000 + 'samples/v2/list/details/'), ('GET', TICLOUD + f'databrowser/malware_presence/query/sha256/{SHA256}'),
+            ('GET', A1000 + DOWNLOAD)])
         self.assertEqual(asked[0][2]['json'], {'hash_values': [SHA256], 'skip_reanalysis': True})
         self.assertEqual(asked[0][2]['headers']['Authorization'], 'Token k3y')
         self.assertEqual(asked[1][2]['auth'], ('user', 'pass'))
@@ -93,10 +142,11 @@ class HashTests(unittest.TestCase):
     def test_a_sparse_result_shows_what_it_has(self):
         # On main, a field a result did not have repeated the one before it, or failed the lookup.
         routes = {'samples/v2/list/details/': (200, {'count': 1, 'results': [{'ticloud': {'first_seen': '2026-01-01'}}]})}
-        text = _run([MD5], routes, ticloud=None)[1]
+        text, asked = _run([MD5], routes, ticloud=None)[1:]
         self.assertIn('| **First Seen** | `2026-01-01` |', text)
         self.assertNotIn('Classification', text)
-        self.assertIn(f'(https://a1000.example.com/{MD5}/)', text)
+        # Without a SHA256 in the answer, the sample is asked for by the hash given.
+        self.assertEqual(asked[-1][1], A1000 + f'samples/{MD5}/download/')
 
     def test_one_source_failing_leaves_the_other(self):
         routes = {'samples/v2/list/details/': (403, {'detail': 'no'}), 'malware_presence': (200, PRESENCE)}
