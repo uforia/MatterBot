@@ -1,47 +1,164 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes of OpenCVE's API v1 (github.com/opencve/opencve: web/cves/serializers.py CveListSerializer and CveDetailSerializer, Django REST framework's page-number pagination), the metrics as the OpenCVE knowledge base (github.com/opencve/opencve-kb) holds them for this CVE, and FIRST's EPSS API as https://api.first.org/epss/ documents it. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "search log4j",
  "params": [
   "search",
   "log4j"
  ],
+ "routes": true,
  "answer": {
-  "cve_id": "CVE-2021-44228",
-  "created_at": "2021-12-10T10:15:09Z",
-  "updated_at": "2026-12-01T00:00:00Z",
-  "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.",
-  "metrics": {
-   "cvssV3_1": {
-    "data": {
-     "score": "10.0",
-     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
+  "api.first.org": {
+   "status": "OK",
+   "status-code": 200,
+   "version": "1.0",
+   "access": "public",
+   "total": 2,
+   "offset": 0,
+   "limit": 100,
+   "data": [
+    {
+     "cve": "CVE-2021-45046",
+     "epss": "0.944310000",
+     "percentile": "0.999700000",
+     "date": "2026-12-16"
+    },
+    {
+     "cve": "CVE-2021-44228",
+     "epss": "0.944310000",
+     "percentile": "0.999700000",
+     "date": "2026-12-16"
     }
-   }
+   ]
   },
-  "status-code": 200,
-  "data": [
-   {
-    "epss": "0.94",
-    "percentile": "0.99"
-   }
-  ],
-  "results": [
-   {
-    "cve_id": "CVE-2021-44228",
-    "created_at": "2021-12-10T10:15:09Z",
-    "updated_at": "2026-12-01T00:00:00Z",
-    "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints."
-   }
-  ],
-  "next": null
+  "probe.example/api/cve/": {
+   "created_at": "2021-12-10T10:15:09Z",
+   "updated_at": "2026-12-01T00:00:00Z",
+   "cve_id": "CVE-2021-44228",
+   "title": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints",
+   "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints.",
+   "metrics": {
+    "cvssV4_0": {
+     "data": {},
+     "provider": null
+    },
+    "cvssV3_1": {
+     "data": {
+      "score": 10,
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
+     },
+     "provider": "vulnrichment"
+    },
+    "cvssV3_0": {
+     "data": {},
+     "provider": null
+    },
+    "cvssV2_0": {
+     "data": {
+      "score": 9.3,
+      "vector": "AV:N/AC:M/Au:N/C:C/I:C/A:C"
+     },
+     "provider": "nvd"
+    },
+    "epss": {
+     "data": {
+      "score": 0.99999
+     },
+     "provider": "first"
+    },
+    "kev": {
+     "data": {
+      "dateAdded": "2021-12-10T00:00:00+00:00",
+      "dueDate": "2021-12-24T00:00:00+00:00"
+     },
+     "provider": "cisa"
+    },
+    "ssvc": {
+     "data": {
+      "options": {
+       "Automatable": "yes",
+       "Exploitation": "active",
+       "Technical Impact": "total"
+      },
+      "version": "2.0.3"
+     },
+     "provider": "vulnrichment"
+    },
+    "threat_severity": {
+     "data": "Critical",
+     "provider": "redhat"
+    }
+   },
+   "weaknesses": [
+    "CWE-20",
+    "CWE-400",
+    "CWE-502",
+    "CWE-917"
+   ],
+   "vendors": [
+    "apache",
+    "apache$PRODUCT$log4j"
+   ]
+  },
+  "probe.example/api/cve": {
+   "count": 2,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "created_at": "2021-12-14T19:15:07Z",
+     "updated_at": "2026-12-02T00:00:00Z",
+     "cve_id": "CVE-2021-45046",
+     "description": "The fix to address CVE-2021-44228 in Apache Log4j 2.15.0 was incomplete in certain non-default configurations."
+    },
+    {
+     "created_at": "2021-12-10T10:15:09Z",
+     "updated_at": "2026-12-01T00:00:00Z",
+     "cve_id": "CVE-2021-44228",
+     "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints."
+    }
+   ]
+  }
  },
- "reply": "**OpenCVE results for `search log4j`: 1 found**\n\n| CVE ID | Description | CVSS | EPSS | Percentile | Vector | Created At | Last Update |\n| -: | :- | -: | -: | -: | :- | -: | -: |\n| [CVE-2021-44228](https://probe.example/cve/CVE-2021-44228) | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.` | `10.0` | `94.0%` | `99.0%` | `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` | `2021-12-10T10:15:09Z` | `2026-12-01T00:00:00Z` |\n\n\n",
+ "reply": "**OpenCVE**\n\nOpenCVE finds 2 CVEs for `log4j`:\n\n| CVE | CVSS | EPSS | Percentile | KEV | Updated | Description |\n| :- | :- | :- | :- | :- | :- | :- |\n| [CVE-2021-45046](https://probe.example/cve/CVE-2021-45046) | `10.0 critical (3.1)` | `94.43%` | `99.97%` | `yes` | `2026-12-02T00:00:00Z` | `The fix to address CVE-2021-44228 in Apache Log4j 2.15.0 was incomplete in certain non-default configurations.` |\n| [CVE-2021-44228](https://probe.example/cve/CVE-2021-44228) | `10.0 critical (3.1)` | `94.43%` | `99.97%` | `yes` | `2026-12-01T00:00:00Z` | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints.` |\n**OpenCVE**\n\nOpenCVE finds 2 CVEs for `log4j`:\n- **CVE**: [CVE-2021-45046](https://probe.example/cve/CVE-2021-45046) · **CVSS**: `10.0 critical (3.1)` · **EPSS**: `94.43%` · **Percentile**: `99.97%` · **KEV**: `yes` · **Updated**: `2026-12-02T00:00:00Z` · **Description**: `The fix to address CVE-2021-44228 in Apache Log4j 2.15.0 was incomplete in certain non-default configurations.`\n- **CVE**: [CVE-2021-44228](https://probe.example/cve/CVE-2021-44228) · **CVSS**: `10.0 critical (3.1)` · **EPSS**: `94.43%` · **Percentile**: `99.97%` · **KEV**: `yes` · **Updated**: `2026-12-01T00:00:00Z` · **Description**: `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints.`",
  "unreached": {
-  "created_at": "the CVE lookup made for each result answers with these too, and the search shows the result's own",
-  "cve_id": "the CVE lookup made for each result answers with these too, and the search shows the result's own",
-  "description": "the CVE lookup made for each result answers with these too, and the search shows the result's own",
-  "updated_at": "the CVE lookup made for each result answers with these too, and the search shows the result's own",
-  "data.0.epss": "read as a number: other text fails the lookup",
-  "data.0.percentile": "read as a number: other text fails the lookup"
+  "api.first.org.access": "FIRST's own status; not shown",
+  "api.first.org.data.0.cve": "matched to a CVE ID the module asked for; not shown",
+  "api.first.org.data.0.date": "not shown",
+  "api.first.org.data.0.epss": "read as a number: other text is not a score, so the EPSS score in OpenCVE's record is shown instead",
+  "api.first.org.data.0.percentile": "read as a number: other text is not a percentile, so none is shown",
+  "api.first.org.data.1.cve": "matched to a CVE ID the module asked for; not shown",
+  "api.first.org.data.1.date": "not shown",
+  "api.first.org.data.1.epss": "read as a number: other text is not a score, so the EPSS score in OpenCVE's record is shown instead",
+  "api.first.org.data.1.percentile": "read as a number: other text is not a percentile, so none is shown",
+  "api.first.org.status": "FIRST's own status; not shown",
+  "api.first.org.version": "FIRST's own status; not shown",
+  "probe.example/api/cve.results.0.created_at": "not shown; in the CSV file when there are more CVEs than the table shows",
+  "probe.example/api/cve.results.1.created_at": "not shown; in the CSV file when there are more CVEs than the table shows",
+  "probe.example/api/cve/.created_at": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.cve_id": "the row shows the CVE ID from the search",
+  "probe.example/api/cve/.description": "the row shows the description from the search",
+  "probe.example/api/cve/.metrics.cvssV2_0.data.vector": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.cvssV2_0.provider": "not shown",
+  "probe.example/api/cve/.metrics.cvssV3_1.data.vector": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.cvssV3_1.provider": "not shown",
+  "probe.example/api/cve/.metrics.epss.provider": "not shown",
+  "probe.example/api/cve/.metrics.kev.data.dateAdded": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.kev.data.dueDate": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.kev.provider": "not shown",
+  "probe.example/api/cve/.metrics.ssvc.data.options.Automatable": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.ssvc.data.options.Exploitation": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.ssvc.data.options.Technical Impact": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.ssvc.data.version": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.ssvc.provider": "not shown",
+  "probe.example/api/cve/.metrics.threat_severity.data": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.metrics.threat_severity.provider": "not shown",
+  "probe.example/api/cve/.title": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.updated_at": "the row shows the date from the search",
+  "probe.example/api/cve/.vendors.0": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.vendors.1": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.weaknesses.0": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.weaknesses.1": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.weaknesses.2": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card",
+  "probe.example/api/cve/.weaknesses.3": "a search shows each CVE's CVSS score and whether KEV lists it; the rest of its record is on the CVE's card"
  }
 }

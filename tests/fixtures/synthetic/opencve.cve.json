@@ -1,30 +1,111 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes of OpenCVE's API v1 (github.com/opencve/opencve: web/cves/serializers.py CveListSerializer and CveDetailSerializer, Django REST framework's page-number pagination), the metrics as the OpenCVE knowledge base (github.com/opencve/opencve-kb) holds them for this CVE, and FIRST's EPSS API as https://api.first.org/epss/ documents it. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "CVE-2021-44228",
+ "routes": true,
  "answer": {
-  "cve_id": "CVE-2021-44228",
-  "created_at": "2021-12-10T10:15:09Z",
-  "updated_at": "2026-12-01T00:00:00Z",
-  "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.",
-  "metrics": {
-   "cvssV3_1": {
-    "data": {
-     "score": "10.0",
-     "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
+  "api.first.org": {
+   "status": "OK",
+   "status-code": 200,
+   "version": "1.0",
+   "access": "public",
+   "total": 1,
+   "offset": 0,
+   "limit": 100,
+   "data": [
+    {
+     "cve": "CVE-2021-44228",
+     "epss": "0.944310000",
+     "percentile": "0.999700000",
+     "date": "2026-12-16"
     }
-   }
+   ]
   },
-  "status-code": 200,
-  "data": [
-   {
-    "epss": "0.94",
-    "percentile": "0.99"
-   }
-  ]
+  "probe.example/api/cve/": {
+   "created_at": "2021-12-10T10:15:09Z",
+   "updated_at": "2026-12-01T00:00:00Z",
+   "cve_id": "CVE-2021-44228",
+   "title": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints",
+   "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints.",
+   "metrics": {
+    "cvssV4_0": {
+     "data": {},
+     "provider": null
+    },
+    "cvssV3_1": {
+     "data": {
+      "score": 10,
+      "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
+     },
+     "provider": "vulnrichment"
+    },
+    "cvssV3_0": {
+     "data": {},
+     "provider": null
+    },
+    "cvssV2_0": {
+     "data": {
+      "score": 9.3,
+      "vector": "AV:N/AC:M/Au:N/C:C/I:C/A:C"
+     },
+     "provider": "nvd"
+    },
+    "epss": {
+     "data": {
+      "score": 0.99999
+     },
+     "provider": "first"
+    },
+    "kev": {
+     "data": {
+      "dateAdded": "2021-12-10T00:00:00+00:00",
+      "dueDate": "2021-12-24T00:00:00+00:00"
+     },
+     "provider": "cisa"
+    },
+    "ssvc": {
+     "data": {
+      "options": {
+       "Automatable": "yes",
+       "Exploitation": "active",
+       "Technical Impact": "total"
+      },
+      "version": "2.0.3"
+     },
+     "provider": "vulnrichment"
+    },
+    "threat_severity": {
+     "data": "Critical",
+     "provider": "redhat"
+    }
+   },
+   "weaknesses": [
+    "CWE-20",
+    "CWE-400",
+    "CWE-502",
+    "CWE-917"
+   ],
+   "vendors": [
+    "apache",
+    "apache$PRODUCT$log4j"
+   ]
+  }
  },
- "reply": "**OpenCVE results for `cve CVE-2021-44228`: 1 found**\n\n| CVE ID | Description | CVSS | EPSS | Percentile | Vector | Created At | Last Update |\n| -: | :- | -: | -: | -: | :- | -: | -: |\n| [CVE-2021-44228](https://probe.example/cve/CVE-2021-44228) | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.` | `10.0` | `94.0%` | `99.0%` | `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` | `2021-12-10T10:15:09Z` | `2026-12-01T00:00:00Z` |\n\n\n",
+ "reply": "**OpenCVE**\n\nOpenCVE on CVE-2021-44228:\n\n| Field | Value |\n| :- | :- |\n| **CVE** | [CVE-2021-44228](https://probe.example/cve/CVE-2021-44228) |\n| **Title** | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints` |\n| **CVSS 3.1** | `10.0 critical` |\n| **CVSS 3.1 Vector** | `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` |\n| **CVSS 2.0** | `9.3 high` |\n| **CVSS 2.0 Vector** | `AV:N/AC:M/Au:N/C:C/I:C/A:C` |\n| **EPSS** | `94.43%` |\n| **EPSS Percentile** | `99.97%` |\n| **CISA KEV** | `yes, added 2021-12-10, due 2021-12-24` |\n| **SSVC Exploitation** | `active` |\n| **SSVC Automatable** | `yes` |\n| **SSVC Technical Impact** | `total` |\n| **Red Hat Severity** | `Critical` |\n| **Weaknesses** | `CWE-20, CWE-400, CWE-502, CWE-917` |\n| **Products** | `apache log4j` |\n| **Created** | `2021-12-10T10:15:09Z` |\n| **Updated** | `2026-12-01T00:00:00Z` |\n| **Description** | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints.` |\n\n_The JSON file has OpenCVE's record._\n**OpenCVE**\n\nOpenCVE on CVE-2021-44228:\n_The JSON file has OpenCVE's record._\nCVE\n[CVE-2021-44228](https://probe.example/cve/CVE-2021-44228)\nTitle\n`Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints`\nCVSS 3.1\n`10.0 critical`\nCVSS 3.1 Vector\n`CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H`\nCVSS 2.0\n`9.3 high`\nCVSS 2.0 Vector\n`AV:N/AC:M/Au:N/C:C/I:C/A:C`\nEPSS\n`94.43%`\nEPSS Percentile\n`99.97%`\nCISA KEV\n`yes, added 2021-12-10, due 2021-12-24`\nSSVC Exploitation\n`active`\nSSVC Automatable\n`yes`\nSSVC Technical Impact\n`total`\nRed Hat Severity\n`Critical`\nWeaknesses\n`CWE-20, CWE-400, CWE-502, CWE-917`\nProducts\n`apache log4j`\nCreated\n`2021-12-10T10:15:09Z`\nUpdated\n`2026-12-01T00:00:00Z`\nDescription\n`Apache Log4j2 JNDI features do not protect against attacker controlled LDAP and other JNDI related endpoints.`",
  "unreached": {
-  "data.0.epss": "read as a number: other text fails the lookup",
-  "data.0.percentile": "read as a number: other text fails the lookup"
+  "api.first.org.access": "FIRST's own status; not shown",
+  "api.first.org.data.0.cve": "matched to a CVE ID the module asked for; not shown",
+  "api.first.org.data.0.date": "not shown",
+  "api.first.org.data.0.epss": "read as a number: other text is not a score, so the EPSS score in OpenCVE's record is shown instead",
+  "api.first.org.data.0.percentile": "read as a number: other text is not a percentile, so none is shown",
+  "api.first.org.status": "FIRST's own status; not shown",
+  "api.first.org.version": "FIRST's own status; not shown",
+  "probe.example/api/cve/.cve_id": "the card shows the CVE ID asked for, which is a CVE ID; OpenCVE's is in the JSON file",
+  "probe.example/api/cve/.metrics.cvssV2_0.provider": "not shown; in the JSON file",
+  "probe.example/api/cve/.metrics.cvssV3_1.provider": "not shown; in the JSON file",
+  "probe.example/api/cve/.metrics.epss.provider": "not shown; in the JSON file",
+  "probe.example/api/cve/.metrics.kev.provider": "not shown; in the JSON file",
+  "probe.example/api/cve/.metrics.ssvc.data.version": "not shown; in the JSON file",
+  "probe.example/api/cve/.metrics.ssvc.provider": "not shown; in the JSON file",
+  "probe.example/api/cve/.metrics.threat_severity.provider": "not shown; in the JSON file"
  }
 }
