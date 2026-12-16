@@ -50,7 +50,8 @@ class AuthKeyTests(unittest.TestCase):
 
     def test_redirects_are_not_followed(self):
         # `requests` would send the Auth-Key header on to another host.
-        for name, count in (('malwarebazaar', 1), ('urlhaus', 2)):
+        # urlhaus asks both its endpoints from one call.
+        for name, count in (('malwarebazaar', 1), ('urlhaus', 1)):
             source = (REPO_ROOT / 'commands' / name / 'command.py').read_text()
             self.assertEqual(source.count('requests.post('), count)
             self.assertEqual(source.count('allow_redirects=False'), count)

@@ -52,7 +52,18 @@ def _classify_hash(raw):
 
 
 def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value from the API, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
+
+
+def _get(payload, *names):
+    """The first of `names` in the answer, whatever its case: MalShare's clients read MD5, F_TYPE, SOURCES."""
+    keys = {str(key).lower(): key for key in payload}
+    for name in names:
+        value = payload.get(keys.get(name.lower()))
+        if value not in (None, '', []):
+            return value
+    return None
 
 
 def _fmt_added(value):
@@ -62,76 +73,55 @@ def _fmt_added(value):
     try:
         ts = int(value)
         return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError, OSError):
         return str(value)
 
 
+def _defang(source):
+    """A source URL that no client turns into a link: hxxp, and every dot of its host as [.]."""
+    text = str(source)
+    match = re.match(r'(?i)(h[tx]{2}ps?)://([^/?#]*)(.*)', text)
+    if not match:
+        return text
+    scheme, host, rest = match.groups()
+    return f"{scheme.lower().replace('http', 'hxxp')}://{host.replace('.', '[.]')}{rest}"
+
+
+def _strings(value):
+    items = value if isinstance(value, list) else [value] if value not in (None, '') else []
+    return [str(item) for item in items if isinstance(item, (str, int, float)) and str(item).strip()]
+
+
 def _format(query_hash, query_kind, payload, max_sources):
+    """The card for MalShare's answer, or None when it holds no hash of the sample."""
     if not isinstance(payload, dict):
         return None
-
-    rows = []
-    rows.append(('Query', f"{query_hash} ({query_kind})"))
-
-    md5 = payload.get('md5')
-    sha1 = payload.get('sha1')
-    sha256 = payload.get('sha256')
-    if md5:
-        rows.append(('MD5', md5))
-    if sha1:
-        rows.append(('SHA1', sha1))
-    if sha256:
-        rows.append(('SHA256', sha256))
-
-    ssdeep = payload.get('ssdeep')
-    if ssdeep:
-        rows.append(('ssdeep', ssdeep))
-
-    f_type = payload.get('f_type') or payload.get('FILETYPE') or payload.get('type')
-    if f_type:
-        rows.append(('File type', f_type))
-
-    added = _fmt_added(payload.get('added') or payload.get('timestamp'))
-    if added:
-        rows.append(('First seen', added))
-
-    if not rows or len(rows) == 1:
-        # Only `Query` row — no real data came back.
+    md5, sha1, sha256 = _get(payload, 'md5'), _get(payload, 'sha1'), _get(payload, 'sha256')
+    if not (md5 or sha1 or sha256):
         return None
-
-    lines = [f"MalShare record for `{query_hash}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
-
-    # Top-pick reference uses SHA256 if available, otherwise the queried hash.
-    ref_hash = sha256 if SHA256_RE.fullmatch(str(sha256 or '')) else query_hash
-    lines.append(f"| Reference | [MalShare sample](https://malshare.com/sample.php?action=detail&hash={ref_hash}) |")
-
-    # Sources — MalShare returns these as a list of URL strings, sometimes
-    # under `sources` (plural) or `source` (singular).
-    sources = payload.get('sources')
-    if not sources and payload.get('source'):
-        s = payload['source']
-        sources = s if isinstance(s, list) else [s]
-    if isinstance(sources, list) and sources:
-        total = len(sources)
-        truncated = total > max_sources
+    fields = []
+    for name, value in (('MD5', md5), ('SHA1', sha1), ('SHA256', sha256), ('ssdeep', _get(payload, 'ssdeep')),
+                        ('File Type', _get(payload, 'f_type', 'filetype', 'type')),
+                        ('File Names', ', '.join(_strings(_get(payload, 'filenames', 'filename')))),
+                        ('First Seen', _fmt_added(_get(payload, 'added', 'timestamp')))):
+        if value:
+            fields.append({'name': name, 'value': value})
+    # The link names the SHA256 hash when the answer has one, otherwise the hash asked for.
+    ref_hash = str(sha256).lower() if SHA256_RE.fullmatch(str(sha256 or '')) else query_hash
+    fields.append({'name': 'Reference', 'stixtype': 'x-mb:markdown',
+                   'value': f"[MalShare sample](https://malshare.com/sample.php?action=detail&hash={ref_hash})"})
+    sections = [{'preamble': f"MalShare record for `{query_hash}` ({query_kind}):", 'records': [{'fields': fields}],
+                 'tone': 'danger'}]
+    sources = _strings(_get(payload, 'sources', 'source'))
+    if sources:
         shown = sources[:max_sources]
-        lines.append('')
-        lines.append(f"**Sources ({len(shown)} of {total}):**")
-        for s in shown:
-            if not isinstance(s, str):
-                continue
-            # Defang URLs so the channel renderer doesn't auto-link known-bad
-            # destinations.
-            defanged = s.replace('http', 'hxxp').replace('.', '[.]', 1) if s.startswith(('http', 'hxxp')) else s
-            lines.append(f"- `{_cell(defanged)}`")
-        if truncated:
-            lines.append(f"_…{total - max_sources} more source(s) not shown._")
-
-    return '\n'.join(lines)
+        # Defanged, so the channel does not make a link of a URL that served malware.
+        section = {'paragraph': f"Sources ({len(shown)} of {len(sources)})", 'render': 'list',
+                   'records': [{'fields': [{'name': 'Source', 'value': _defang(source)}]} for source in shown]}
+        if len(sources) > max_sources:
+            section['raw_markdown'] = f"_…{len(sources) - max_sources} more source(s) not shown._"
+        sections.append(section)
+    return {'source': 'MalShare', 'responses': sections}
 
 
 @cmdutils.handles(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
@@ -151,7 +141,6 @@ def process(command, channel, username, params, files, conn):
     key = cfg.get('key') or ''
     base = cfg.get('url') or 'https://malshare.com/api.php'
     max_sources = int(getattr(settings, 'MAX_SOURCES', 10))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not key or key.startswith('<'):
         return {'messages': [{'text': 'MalShare is not configured. Set `key` in `settings.py` (free registration at https://malshare.com/).'}]}
@@ -192,12 +181,12 @@ def process(command, channel, username, params, files, conn):
         # Plain-text error path — surface the message.
         return {'messages': [{'text': f"MalShare: `{_cell(body[:300])}`"}]}
 
-    text = _format(query_hash, query_kind, payload, max_sources)
-    if not text:
+    error = _get(payload, 'error') if isinstance(payload, dict) else None
+    if error is not None:
+        # {"ERROR": {"CODE": ..., "MESSAGE": "..."}}
+        message = _get(error, 'message') if isinstance(error, dict) else error
+        return {'messages': [{'text': f"MalShare: `{_cell(str(message or 'error')[:300])}`"}]}
+    result = _format(query_hash, query_kind, payload, max_sources)
+    if not result:
         return {'messages': [{'text': f"MalShare: no record for `{query_hash}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    return result

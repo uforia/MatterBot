@@ -13,9 +13,8 @@
    }
   ]
  },
- "reply": "URLhaus search for `d41d8cd98f00b204e9800998ecf8427e`:\n- URL: `https://example.com/a.exe` | Payload: `a.exe` (`exe`) | Reference: [URLhaus ID 1](https://urlhaus.abuse.ch/url/1/)",
+ "reply": "**URLhaus**\n\nURLhaus search for `d41d8cd98f00b204e9800998ecf8427e` (file type `exe`): 1 URL(s) that served it:\n\n| URL | Status | File Name | First Seen | Reference |\n| :- | :- | :- | :- | :- |\n| `https://example.com/a.exe` | `-` | `a.exe` | `-` | [URLhaus ID 1](https://urlhaus.abuse.ch/url/1/) |\n**URLhaus**\n\nURLhaus search for `d41d8cd98f00b204e9800998ecf8427e` (file type `exe`): 1 URL(s) that served it:\n- **URL**: `https://example.com/a.exe` · **Status**: `-` · **File Name**: `a.exe` · **First Seen**: `-` · **Reference**: [URLhaus ID 1](https://urlhaus.abuse.ch/url/1/)",
  "unreached": {
-  "query_status": "a status the module checks, not text it shows",
-  "urls.0.urlhaus_reference": "a link only for a plain web address: anything else leaves the ID alone, in a code span"
+  "urls.0.urlhaus_reference": "a link only for a plain web address: anything else leaves the ID alone, as data"
  }
 }

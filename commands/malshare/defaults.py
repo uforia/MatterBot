@@ -12,7 +12,6 @@ APIURL = {
 }
 CONTENTTYPE = 'application/json'
 MAX_SOURCES = 10
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<MD5|SHA1|SHA256>',

@@ -12,6 +12,9 @@ import test_command_output_safety as harness  # noqa: E402
 
 CASES = {
     'dnsdumpster': (['example.org'], 'DNSDumpster is not configured. Set `key` in `settings.py` (https://dnsdumpster.com/).'),
+    'malwarebazaar': (['d41d8cd98f00b204e9800998ecf8427e'], 'MalwareBazaar is not configured. Set `key` in `settings.py`.'),
+    'urlhaus': (['d41d8cd98f00b204e9800998ecf8427e'], 'URLhaus is not configured. Set `key` in `settings.py`.'),
+    'malshare': (['d41d8cd98f00b204e9800998ecf8427e'], 'MalShare is not configured. Set `key` in `settings.py` (free registration at https://malshare.com/).'),
     'grayhat': (['confidential', 'pdf'], 'GrayHatWarfare is not configured. Set `key` in `settings.py` (https://grayhatwarfare.com/).'),
     'cyberthreat': (['192.0.2.1'], 'cyberthreat.nl is not configured. Set `apikey` in `settings.py` (https://cyberthreat.nl/).'),
     'opencve': (['cve', 'CVE-2021-44228'], 'OpenCVE is not configured. Set `url`, `token` in `settings.py`.'),

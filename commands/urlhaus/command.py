@@ -32,97 +32,126 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+# The payload lookup takes an MD5 or a SHA256 hash, not a SHA1 (https://urlhaus-api.abuse.ch/).
+_HASH = re.compile(r'[A-Fa-f0-9]{32}|[A-Fa-f0-9]{64}')
+_FORMS = {32: 'md5_hash', 64: 'sha256_hash'}
+_URL = re.compile(r'[hH][tT][tT][pP][sS]?://\S+')
+# Answers for an IoC URLhaus does not have: @ioc asks it about every URL and hash, so these get no reply.
+_NOT_FOUND = ('no_results', 'hash_not_found')
+_MARKDOWN = 'x-mb:markdown'
+
+
 def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value from the API, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
 
 
-def _reference(id, url):
-    """The link to URLhaus's own page: only for a number and a plain web address; else in a code span."""
-    if re.fullmatch(r'\d+', str(id)) and re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)):
-        return ' | Reference: [URLhaus ID %s](%s)' % (id, url)
-    return ' | Reference: `URLhaus ID %s`' % (_cell(id),)
+def _field(name, value, stixtype=None):
+    field = {'name': name, 'value': value}
+    if stixtype:
+        field['stixtype'] = stixtype
+    return field
 
 
-@cmdutils.handles(cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256, cmdutils.URL)
+def _reference(ident, url):
+    """The link to URLhaus's own page: only for a numeric ID and a plain web address; else the ID as data."""
+    if re.fullmatch(r'\d+', str(ident)) and re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)):
+        return _field('Reference', f"[URLhaus ID {ident}]({url})", _MARKDOWN)
+    return _field('Reference', f"URLhaus ID {ident}")
+
+
+def _strings(values, key=None):
+    """The unique, non-empty values (or each item's `key`), in their order."""
+    seen = []
+    for value in values if isinstance(values, list) else []:
+        value = value.get(key) if key and isinstance(value, dict) else value
+        if value not in (None, '') and not isinstance(value, (dict, list)) and str(value) not in seen:
+            seen.append(str(value))
+    return seen
+
+
+def _url_section(answer):
+    fields = [
+        _field('Threat', answer.get('threat') or '-'),
+        _field('Status', answer.get('url_status') or '-'),
+        _field('Host', answer.get('host') or '-'),
+        _field('Date Added', answer.get('date_added') or '-'),
+        _field('Tags', ', '.join(_strings(answer.get('tags'))) or '-'),
+        _field('Payloads', ', '.join(_strings(answer.get('payloads'), 'filename')) or '-'),
+        _reference(answer.get('id'), answer.get('urlhaus_reference')),
+    ]
+    tone = 'danger' if answer.get('url_status') == 'online' else 'warning'
+    return {'records': [{'fields': fields}], 'tone': tone}
+
+
+def _hash_section(answer, limit):
+    urls = [url for url in answer.get('urls') or [] if isinstance(url, dict)] if isinstance(answer.get('urls'), list) else []
+    records = [{'fields': [
+        _field('URL', url.get('url') or '-'),
+        _field('Status', url.get('url_status') or '-'),
+        _field('File Name', url.get('filename') or '-'),
+        _field('First Seen', url.get('firstseen') or '-'),
+        _reference(url.get('url_id'), url.get('urlhaus_reference')),
+    ]} for url in urls[:limit]]
+    section = {'records': records, 'render': 'table', 'tone': 'danger'}
+    if len(urls) > limit:
+        section['raw_markdown'] = f"_…and {len(urls) - limit} more URLs: see URLhaus._"
+    file_type, signature = answer.get('file_type'), answer.get('signature')
+    about = ', '.join(f"{name} `{_cell(value)}`" for name, value in (('file type', file_type), ('signature', signature)) if value)
+    return section, len(urls), about
+
+
+def _reply(text):
+    return {'messages': [{'text': text}]}
+
+
+@cmdutils.handles(cmdutils.MD5, cmdutils.SHA256, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        params = params[0].replace('[', '').replace(']', '').replace('hxxp','http')
-        # The body is form data; `requests` sets that Content-Type itself.
-        headers = {
-            'Auth-Key': settings.APIURL['urlhaus']['key'],
-        }
-        try:
-            type = None
-            messages = []
-            if re.search(r"^[A-Fa-f0-9]{32}$", params):
-                hash_algo = 'md5_hash'
-                data = { hash_algo: params }
-                type = 'hash'
-            elif re.search(r"^[A-Fa-f0-9]{40}$", params):
-                hash_algo = 'sha1_hash'
-                data = { hash_algo: params }
-                type = 'hash'
-            elif re.search(r"^[A-Fa-f0-9]{64}$", params):
-                hash_algo = 'sha256_hash'
-                data = { hash_algo: params }
-                type = 'hash'
-            elif re.search(r"^[hH][tT][tT][pP]([sS])?\:\/\/.+", params):
-                data = { 'url': params }
-                type = 'url'
-            if type == 'url':
-                with requests.post(settings.APIURL['urlhaus']['url'], data=data, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
-                    if response.status_code in (401,):
-                        message = "Incorrect URLhaus API key or not configured!"
-                    else:
-                        json_response = response.json()
-                        if json_response['query_status'] == 'ok':
-                            message = 'URLhaus search for `%s`:\n' % (params,)
-                            urlhaus_reference = json_response['urlhaus_reference']
-                            id = json_response['id']
-                            threat = json_response['threat']
-                            url_status = json_response['url_status']
-                            host = json_response['host']
-                            payloads = json_response['payloads']
-                            tags = json_response['tags']
-                            message += '- Threat: `%s`' % (_cell(threat),)
-                            if tags:
-                                message += ' | Tags: `' + '`, `'.join(_cell(tag) for tag in tags) + '`'
-                            if payloads:
-                                filenames = set()
-                                message += ' | Payload(s): '
-                                for payload in payloads:
-                                    filename = payload['filename']
-                                    if filename not in filenames:
-                                        filenames.add(filename)
-                                        message += '`%s` ' % (_cell(filename),)
-                            message += ' | Status: `%s`' % (_cell(url_status),)
-                            message += _reference(id, urlhaus_reference)
-                            message += '\n'
-                            messages.append({'text': message.strip()})
-            if type == 'hash':
-                with requests.post(settings.APIURL['urlhaus']['payload'], data=data, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
-                    if response.status_code in (401,):
-                        message = "Incorrect URLhaus API key or not configured!"
-                    else:
-                        json_response = response.json()
-                        if json_response['query_status'] == 'ok':
-                            urls = json_response['urls']
-                            file_type = json_response['file_type']
-                            if urls:
-                                message = 'URLhaus search for `%s`:\n' % (params,)
-                                for url in urls:
-                                    id = url['url_id']
-                                    urlhaus_reference = url['urlhaus_reference']
-                                    link = url['url']
-                                    filename = url['filename']
-                                    message += '- URL: `%s`' % (_cell(link),)
-                                    message += ' | Payload: `%s` (`%s`)' % (_cell(filename), _cell(file_type))
-                                    message += _reference(id, urlhaus_reference)
-                            messages.append({'text': message.strip()})
-        except Exception:
-            log.exception("urlhaus module error")
-            messages.append({'text': 'The URLhaus lookup failed; see the bot log for details.'})
-        finally:
-            return {'messages': messages}
+    query = str(params[0]).strip().replace('[', '').replace(']', '').replace('hxxp', 'http') if params else ''
+    if _HASH.fullmatch(query):
+        endpoint, data = settings.APIURL['urlhaus']['payload'], {_FORMS[len(query)]: query}
+    elif _URL.fullmatch(query):
+        endpoint, data = settings.APIURL['urlhaus']['url'], {'url': query}
+    else:
+        return {'messages': []}
+    key = str(settings.APIURL['urlhaus'].get('key') or '')
+    if not key or key.startswith('<'):
+        return _reply('URLhaus is not configured. Set `key` in `settings.py`.')
+    shown = f"`{_cell(query)}`"
+    # The body is form data; `requests` sets that Content-Type itself.
+    headers = {'Auth-Key': key}
+    try:
+        with requests.post(endpoint, data=data, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
+            status = response.status_code
+            try:
+                answer = response.json()
+            except ValueError:
+                answer = None
+        if status in (401, 403):
+            return _reply(f"URLhaus refused the key (HTTP {status}).")
+        if status == 429:
+            return _reply("URLhaus: rate-limited (HTTP 429).")
+        if not isinstance(answer, dict):
+            return _reply(f"URLhaus sent no JSON for {shown} (HTTP {status}).")
+        state = answer.get('query_status')
+        if state in _NOT_FOUND:
+            return {'messages': []}
+        if state is None:
+            return _reply(f"URLhaus answered HTTP {status} to the lookup of {shown}, without a query status.")
+        if state != 'ok':
+            return _reply(f"URLhaus answered `{_cell(state)}` for {shown} (HTTP {status}).")
+        if 'url' in data:
+            section = _url_section(answer)
+            section['preamble'] = f"URLhaus search for {shown}:"
+        else:
+            limit = max(1, int(getattr(settings, 'MAX_URLS', 10)))
+            section, count, about = _hash_section(answer, limit)
+            if not count:
+                return _reply(f"URLhaus knows {shown} but sent no URLs for it.")
+            what = f" ({about})" if about else ''
+            section['preamble'] = f"URLhaus search for {shown}{what}: {count} URL(s) that served it:"
+        return {'source': 'URLhaus', 'responses': [section]}
+    except Exception:
+        log.exception("urlhaus module error")
+        return _reply('The URLhaus lookup failed; see the bot log for details.')

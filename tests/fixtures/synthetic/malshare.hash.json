@@ -1,16 +1,19 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The keys are in capitals as MalShare's clients read them (MD5, F_TYPE, SOURCES); its documentation shows no answer. The module reads them whatever their case.",
  "query": "0123456789abcdef0123456789abcdef",
  "answer": {
-  "md5": "0123456789abcdef0123456789abcdef",
-  "sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
-  "ssdeep": "3:abc:def",
-  "f_type": "PE32",
-  "added": 1700000000,
-  "sources": [
+  "MD5": "0123456789abcdef0123456789abcdef",
+  "SHA1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "SHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+  "SSDEEP": "3:abc:def",
+  "F_TYPE": "PE32",
+  "FILENAMES": [
+   "payload.exe"
+  ],
+  "SOURCES": [
    "http://bad.example/payload.exe"
-  ]
+  ],
+  "added": 1700000000
  },
- "reply": "MalShare record for `0123456789abcdef0123456789abcdef`:\n| Field | Value |\n| :- | :- |\n| **Query** | `0123456789abcdef0123456789abcdef (md5)` |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **SHA256** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` |\n| **ssdeep** | `3:abc:def` |\n| **File type** | `PE32` |\n| **First seen** | `2023-11-14 22:13:20 UTC` |\n| Reference | [MalShare sample](https://malshare.com/sample.php?action=detail&hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab) |\n\n**Sources (1 of 1):**\n- `hxxp://bad[.]example/payload.exe`"
+ "reply": "**MalShare**\n\nMalShare record for `0123456789abcdef0123456789abcdef` (md5):\n\n| Field | Value |\n| :- | :- |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **SHA256** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` |\n| **ssdeep** | `3:abc:def` |\n| **File Type** | `PE32` |\n| **File Names** | `payload.exe` |\n| **First Seen** | `2023-11-14 22:13:20 UTC` |\n| **Reference** | [MalShare sample](https://malshare.com/sample.php?action=detail&hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab) |\n\n#### Sources (1 of 1)\n\n- **Source**: `hxxp://bad[.]example/payload.exe`\n**MalShare**\n\nMalShare record for `0123456789abcdef0123456789abcdef` (md5):\nMD5\n`0123456789abcdef0123456789abcdef`\nSHA1\n`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`\nSHA256\n`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab`\nssdeep\n`3:abc:def`\nFile Type\n`PE32`\nFile Names\n`payload.exe`\nFirst Seen\n`2023-11-14 22:13:20 UTC`\nReference\n[MalShare sample](https://malshare.com/sample.php?action=detail&hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab)\nSources (1 of 1)\n- **Source**: `hxxp://bad[.]example/payload.exe`"
 }

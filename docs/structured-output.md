@@ -151,6 +151,9 @@ Ported so far:
 | `bootloaders` | one section per matching entry (at most `MAX_ENTRIES`), its Samples and Links in groups; detection rules and resources as links, not downloads |
 | `variot` | a vulnerability or an exploit as one record (an exploit's code attached), `tone` from the CVSS v3 rating; a search as a table, a CVE looked up as a CVE |
 | `malpedia` | a section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group; malware families as a table; a sample attached as a zip |
+| `malwarebazaar` | each sample of the hash as a card row, its MalwareBazaar page a link (`x-mb:markdown`) |
+| `urlhaus` | a URL as a card; a payload hash as a table of the URLs that served it (at most `MAX_URLS`), each URLhaus page a link |
+| `malshare` | the sample's record as a card, its sources defanged in a list |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot
