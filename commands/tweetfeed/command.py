@@ -37,7 +37,8 @@ settings = SimpleNamespace(**_settings_dict)
 _SOURCE = 'TweetFeed'
 _MARKDOWN = 'x-mb:markdown'
 _LINK_RE = re.compile(r'https?://[^\s()\[\]<>`|]+')
-_STIX = {'url': 'url:value', 'domain': 'domain-name:value', 'ip': 'ipv4-addr:value'}
+# The STIX types the renderer defangs: matterbot_formatting.defang_ioc().
+_STIX = {'url': 'url', 'domain': 'domain-name', 'ip': 'ipv4-addr'}
 # The period is the end of the configured URL: /v1/today, /v1/week or /v1/month.
 _PERIODS = {'today': ' of today', 'week': ' of the last 7 days', 'month': ' of the last 30 days'}
 

@@ -14,6 +14,6 @@
    "tweet": "https://x.com/researcher/status/1"
   }
  ],
- "reply": "**TweetFeed**\n\nTweetFeed IOCs of the last 7 days matching `example`:\n\n| Date | User | Type | Value | Tags | Tweet |\n| :- | :- | :- | :- | :- | :- |\n| `2026-12-01 00:00:00` | `researcher` | `domain` | `login-example.com` | `#phishing, #example` | [Link](https://x.com/researcher/status/1) |\n**TweetFeed**\n\nTweetFeed IOCs of the last 7 days matching `example`:\n- **Date**: `2026-12-01 00:00:00` · **User**: `researcher` · **Type**: `domain` · **Value**: `login-example.com` · **Tags**: `#phishing, #example` · **Tweet**: [Link](https://x.com/researcher/status/1)",
+ "reply": "**TweetFeed**\n\nTweetFeed IOCs of the last 7 days matching `example`:\n\n| Date | User | Type | Value | Tags | Tweet |\n| :- | :- | :- | :- | :- | :- |\n| `2026-12-01 00:00:00` | `researcher` | `domain` | `login-example[.]com` | `#phishing, #example` | [Link](https://x.com/researcher/status/1) |\n**TweetFeed**\n\nTweetFeed IOCs of the last 7 days matching `example`:\n- **Date**: `2026-12-01 00:00:00` · **User**: `researcher` · **Type**: `domain` · **Value**: `login-example[.]com` · **Tags**: `#phishing, #example` · **Tweet**: [Link](https://x.com/researcher/status/1)",
  "unreached": {}
 }

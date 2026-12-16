@@ -58,15 +58,17 @@ class SearchTests(unittest.TestCase):
         result, text, asked = _run(['example'])
         self.assertEqual(asked, ['https://api.tweetfeed.live/v1/week'])
         self.assertIn('TweetFeed IOCs of the last 7 days matching `example`:', text)
-        self.assertIn('| `2026-12-02 00:00:00` | `researcher` | `url` | `https://example.net/gate.php` | `#phishing` | '
+        self.assertIn('| `2026-12-02 00:00:00` | `researcher` | `url` | `hxxps://example[.]net/gate.php` | `#phishing` | '
                       '[Link](https://x.com/researcher/status/1) |', text)
         # Newest first.
         values = [record['fields'][3]['value'] for record in result['responses'][0]['records']]
         self.assertEqual(values, ['https://example.net/gate.php', 'login.example.com'])
-        self.assertIn('`192.0.2.7`', _run(['cobaltstrike'])[1])
+        # Typed so the renderer defangs them.
+        self.assertEqual([record['fields'][3]['stixtype'] for record in result['responses'][0]['records']], ['url', 'domain-name'])
+        self.assertIn('`192[.]0.2.7`', _run(['cobaltstrike'])[1])
 
     def test_a_defanged_value(self):
-        self.assertIn('`login.example.com`', _run(['login[.]example[.]com'])[1])
+        self.assertIn('`login[.]example.com`', _run(['login[.]example[.]com'])[1])
 
     def test_more_than_the_limit(self):
         feed = [_entry(f'{n}.example.com', date=f'2026-12-01 00:00:{n:02d}') for n in range(25)] + [_entry('192.0.2.1', kind='ip')] * 50
