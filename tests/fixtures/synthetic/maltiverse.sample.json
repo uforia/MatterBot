@@ -12,7 +12,7 @@
    "trojan"
   ]
  },
- "reply": "Maltiverse record for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab`:\n| Field | Value |\n| :- | :- |\n| **Query** | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab (SHA256 sample)` |\n| **Classification** | `malicious` |\n| **Risk score** | `10` |\n| **File type** | `PE32 executable` |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **Tags** | `trojan` |\n| Reference | [Maltiverse sample page](https://maltiverse.com/sample/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab) |",
+ "reply": "**Maltiverse**\n\nMaltiverse record for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` (SHA256 sample):\n\n| Field | Value |\n| :- | :- |\n| **Classification** | `malicious` |\n| **Risk score** | `10` |\n| **File type** | `PE32 executable` |\n| **MD5** | `0123456789abcdef0123456789abcdef` |\n| **SHA1** | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |\n| **Tags** | `trojan` |\n| **Reference** | [Maltiverse sample page](https://maltiverse.com/sample/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab) |\n**Maltiverse**\n\nMaltiverse record for `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab` (SHA256 sample):\nClassification\n`malicious`\nRisk score\n`10`\nFile type\n`PE32 executable`\nMD5\n`0123456789abcdef0123456789abcdef`\nSHA1\n`bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`\nTags\n`trojan`\nReference\n[Maltiverse sample page](https://maltiverse.com/sample/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab)",
  "unreached": {
   "_id": "in the link only a Maltiverse ID; otherwise the link uses the value asked for"
  }

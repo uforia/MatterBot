@@ -12,7 +12,6 @@ APIURL = {
 CONTENTTYPE = 'application/json'
 MAX_TAGS = 15
 MAX_BLACKLIST = 8
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<IP|hostname|URL|SHA256>',

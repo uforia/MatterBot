@@ -145,6 +145,9 @@ Ported so far:
 | `metadefender` | one record for the file, address or domain, `tone` danger for an infected file and warning for any detection; the engines or sources that detected it as a second section, as a table |
 | `threatrip` | one record from whichever of its known field names the answer uses; no `tone`, as ThreatRip's severity words are not documented |
 | `wayback` | one record, its newest and oldest snapshots in groups; a link only for a plain web address |
+| `chainabuse` | the address's reports summed up in a card (count, categories, chains), the newest reports as a table |
+| `maltiverse` | the record as a card, `tone` from its classification; its blacklist entries as a table |
+| `pulsedive` | the indicator as a card (its dates, risk and risk factors), `tone` from its risk; threats and feeds as tables |
 | `abuseipdb` | one record for an address (its Network in a group) or a range; `tone` warning from a 25% abuse confidence and danger from 75%, AbuseIPDB's own thresholds for its blacklist |
 | `ipinfo` | one record in two groups (Location, Network); the token in an `Authorization` header, and none when it is not set |
 | `circlpdns` | several records as a table, newest first, one line each in the card; a note on the records left out |

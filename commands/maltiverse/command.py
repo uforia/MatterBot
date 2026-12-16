@@ -42,9 +42,9 @@ SHA256_RE = re.compile(r'^[A-Fa-f0-9]{64}$')
 
 
 def _is_ip(value):
+    # Not with an IPv6 zone (fe80::1%eth0): that is any text, a backtick too, and no address on the internet.
     try:
-        ipaddress.ip_address(value)
-        return True
+        return '%' not in value and bool(ipaddress.ip_address(value))
     except ValueError:
         return False
 
@@ -61,11 +61,12 @@ def _classify(raw):
     if SHA256_RE.match(q):
         return q.lower(), 'sample', 'SHA256 sample'
 
-    norm = q.lower().replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
-    if re.match(r'^hxxps?://', norm):
-        norm = norm.replace('hxxps://', 'https://', 1).replace('hxxp://', 'http://', 1)
-    if norm.startswith(('http://', 'https://')):
-        return norm, 'url', 'URL'
+    url = q.replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
+    scheme = re.match(r'(?i)h[tx]{2}ps?://', url)
+    if scheme:
+        # Only the scheme is lower-cased: the checksum is over the URL as it is, and a path is case-sensitive.
+        return scheme.group(0).lower().replace('hxxp', 'http') + url[scheme.end():], 'url', 'URL'
+    norm = url.lower()
 
     if _is_ip(norm):
         return norm, 'ip', 'IP'
@@ -78,7 +79,8 @@ def _classify(raw):
 
 
 def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value from the API, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
 
 
 def _maltiverse_id_for_url(url):
@@ -91,72 +93,41 @@ def _maltiverse_id_for_url(url):
     return hashlib.sha256(url.encode('utf-8')).hexdigest()
 
 
+_TONES = {'malicious': 'danger', 'suspicious': 'warning'}
+
+
 def _format(query, label, endpoint, payload, max_tags, max_blacklist):
+    """The card for Maltiverse's record, or None when the answer is not one."""
     if not isinstance(payload, dict):
         return None
-
     rows = []
-    rows.append(('Query', f"{query} ({label})"))
+
+    def add(name, value):
+        if value not in (None, '', []):
+            rows.append({'name': name, 'value': value})
 
     classification = payload.get('classification')
-    if classification:
-        rows.append(('Classification', classification))
-
-    score = payload.get('score')
-    if score is not None:
-        rows.append(('Risk score', score))
-
-    first = payload.get('creation_time') or payload.get('first_seen')
-    if first:
-        rows.append(('First seen', first))
-    last = payload.get('modification_time') or payload.get('last_seen')
-    if last:
-        rows.append(('Last updated', last))
-
-    # IP / hostname-only fields
+    add('Classification', classification)
+    add('Risk score', payload.get('score'))
+    add('First seen', payload.get('creation_time') or payload.get('first_seen'))
+    add('Last updated', payload.get('modification_time') or payload.get('last_seen'))
     if endpoint == 'ip':
-        country = payload.get('country_code')
-        as_name = payload.get('as_name')
-        asn = payload.get('asn_cidr') or payload.get('asn')
-        if country:
-            rows.append(('Country', country))
-        if as_name:
-            rows.append(('AS', as_name))
-        if asn:
-            rows.append(('ASN/CIDR', asn))
+        add('Country', payload.get('country_code'))
+        add('AS', payload.get('as_name'))
+        add('ASN/CIDR', payload.get('asn_cidr') or payload.get('asn'))
     elif endpoint == 'hostname':
-        registrar = payload.get('registrar')
+        add('Registrar', payload.get('registrar'))
         a_records = payload.get('resolved_ip')
-        if registrar:
-            rows.append(('Registrar', registrar))
         if isinstance(a_records, list) and a_records:
             ips = ', '.join(str((r.get('ip_addr') if isinstance(r, dict) else r) or '?') for r in a_records[:5])
-            extra = '' if len(a_records) <= 5 else f", …(+{len(a_records) - 5})"
-            rows.append(('Resolved IPs', ips + extra))
+            add('Resolved IPs', ips + ('' if len(a_records) <= 5 else f", …(+{len(a_records) - 5})"))
     elif endpoint == 'sample':
-        file_type = payload.get('file_type') or payload.get('type')
-        md5 = payload.get('md5')
-        sha1 = payload.get('sha1')
-        if file_type:
-            rows.append(('File type', file_type))
-        if md5:
-            rows.append(('MD5', md5))
-        if sha1:
-            rows.append(('SHA1', sha1))
-
+        add('File type', payload.get('file_type') or payload.get('type'))
+        add('MD5', payload.get('md5'))
+        add('SHA1', payload.get('sha1'))
     tags = payload.get('tag') or payload.get('tags') or []
     if isinstance(tags, list) and tags:
-        capped = tags[:max_tags]
-        tag_str = ', '.join(_cell(t) for t in capped)
-        if len(tags) > max_tags:
-            tag_str += f", …(+{len(tags) - max_tags})"
-        rows.append(('Tags', tag_str))
-
-    lines = [f"Maltiverse record for `{query}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
+        add('Tags', ', '.join(str(t) for t in tags[:max_tags]) + (f", …(+{len(tags) - max_tags})" if len(tags) > max_tags else ''))
 
     ref_id = payload.get('_id') or payload.get('id')
     if ref_id:
@@ -164,31 +135,29 @@ def _format(query, label, endpoint, payload, max_tags, max_blacklist):
             # In the link only an ID that is one; else the one the module asked for.
             ref_id = _maltiverse_id_for_url(query) if endpoint == 'url' else query
         # /sample/<sha256>, /ip/<ip>, /hostname/<host>, /url/<sha256-of-url>
-        lines.append(f"| Reference | [Maltiverse {endpoint} page](https://maltiverse.com/{endpoint}/{ref_id}) |")
+        rows.append({'name': 'Reference', 'stixtype': 'x-mb:markdown',
+                     'value': f"[Maltiverse {endpoint} page](https://maltiverse.com/{endpoint}/{ref_id})"})
+    if not rows:
+        return None
+    section = {'preamble': f"Maltiverse record for `{_cell(query)}` ({label}):", 'records': [{'fields': rows}]}
+    tone = _TONES.get(str(classification).lower())
+    if tone:
+        section['tone'] = tone
+    sections = [section]
 
-    blacklist = payload.get('blacklist') or []
-    if isinstance(blacklist, list) and blacklist:
-        total = len(blacklist)
-        truncated = total > max_blacklist
+    blacklist = [entry for entry in payload.get('blacklist') or [] if isinstance(entry, dict)] \
+        if isinstance(payload.get('blacklist'), list) else []
+    if blacklist:
         shown = blacklist[:max_blacklist]
-        lines.append('')
-        lines.append(f"**Blacklist entries ({len(shown)} of {total}):**")
-        for entry in shown:
-            if not isinstance(entry, dict):
-                continue
-            src = entry.get('source') or entry.get('name') or '?'
-            desc = entry.get('description') or ''
-            first_seen = entry.get('first_seen') or ''
-            line = f"- `{_cell(src)}`"
-            if first_seen:
-                line += f" · `{_cell(first_seen)}`"
-            if desc:
-                line += f" — `{_cell(desc)[:120]}`"
-            lines.append(line)
-        if truncated:
-            lines.append(f"_…{total - max_blacklist} more not shown._")
-
-    return '\n'.join(lines)
+        listed = {'paragraph': f"Blacklist entries ({len(shown)} of {len(blacklist)})", 'render': 'table', 'records': [{'fields': [
+            {'name': 'Source', 'value': entry.get('source') or entry.get('name') or '?'},
+            {'name': 'First Seen', 'value': entry.get('first_seen') or '-'},
+            {'name': 'Description', 'value': str(entry.get('description') or '-')[:120]},
+        ]} for entry in shown]}
+        if len(blacklist) > max_blacklist:
+            listed['raw_markdown'] = f"_…{len(blacklist) - max_blacklist} more not shown._"
+        sections.append(listed)
+    return {'source': 'Maltiverse', 'responses': sections}
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.SHA256)
@@ -209,7 +178,6 @@ def process(command, channel, username, params, files, conn):
     base = (cfg.get('url') or '').rstrip('/') + '/'
     max_tags = int(getattr(settings, 'MAX_TAGS', 15))
     max_blacklist = int(getattr(settings, 'MAX_BLACKLIST', 8))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not token or token.startswith('<'):
         return {'messages': [{'text': 'Maltiverse is not configured. Set `key` in `settings.py` (free token at https://maltiverse.com/).'}]}
@@ -242,7 +210,7 @@ def process(command, channel, username, params, files, conn):
     if resp.status_code == 429:
         return {'messages': [{'text': 'Maltiverse: rate-limited (HTTP 429). Free tier quota may be exhausted.'}]}
     if resp.status_code == 404:
-        return {'messages': [{'text': f"Maltiverse: no record for `{query}`."}]}
+        return {'messages': [{'text': f"Maltiverse: no record for `{_cell(query)}`."}]}
     if resp.status_code != 200:
         return {'messages': [{'text': f"Maltiverse returned HTTP {resp.status_code}."}]}
 
@@ -252,12 +220,7 @@ def process(command, channel, username, params, files, conn):
         log.exception("maltiverse returned non-JSON")
         return {'messages': [{'text': 'Maltiverse returned a non-JSON response.'}]}
 
-    text = _format(query, label, endpoint, payload, max_tags, max_blacklist)
-    if not text:
-        return {'messages': [{'text': f"Maltiverse: unrecognised response shape for `{query}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    result = _format(query, label, endpoint, payload, max_tags, max_blacklist)
+    if not result:
+        return {'messages': [{'text': f"Maltiverse: unrecognised response shape for `{_cell(query)}`."}]}
+    return result
