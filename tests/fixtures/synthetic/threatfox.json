@@ -1,0 +1,70 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its shape is ThreatFox's documented one (https://threatfox.abuse.ch/api/).",
+ "query": "192.0.2.1",
+ "answer": {
+  "query_status": "ok",
+  "data": [
+   {
+    "id": "1201",
+    "ioc": "192.0.2.1:443",
+    "threat_type": "botnet_cc",
+    "threat_type_desc": "Botnet C&C",
+    "ioc_type": "ip:port",
+    "ioc_type_desc": "ip:port combination that is used for botnet Command&control (C&C)",
+    "malware": "win.cobalt_strike",
+    "malware_printable": "Cobalt Strike",
+    "malware_alias": null,
+    "malware_malpedia": "https://malpedia.caad.fkie.fraunhofer.de/details/win.cobalt_strike",
+    "confidence_level": 75,
+    "first_seen": "2026-11-02 08:15:00 UTC",
+    "last_seen": null,
+    "reference": null,
+    "reporter": "abuse_ch",
+    "tags": [
+     "CobaltStrike",
+     "c2"
+    ],
+    "malware_samples": []
+   },
+   {
+    "id": "1187",
+    "ioc": "192.0.2.1:8080",
+    "threat_type": "botnet_cc",
+    "threat_type_desc": "Botnet C&C",
+    "ioc_type": "ip:port",
+    "ioc_type_desc": "ip:port combination that is used for botnet Command&control (C&C)",
+    "malware": "win.asyncrat",
+    "malware_printable": "AsyncRAT",
+    "malware_alias": null,
+    "malware_malpedia": "https://malpedia.caad.fkie.fraunhofer.de/details/win.asyncrat",
+    "confidence_level": 100,
+    "first_seen": "2026-10-20 12:00:00 UTC",
+    "last_seen": "2026-11-01 00:00:00 UTC",
+    "reference": null,
+    "reporter": "abuse_ch",
+    "tags": null,
+    "malware_samples": []
+   }
+  ]
+ },
+ "unreached": {
+  "data.0.id": "the IOC page is linked only for a numeric ID; not shown itself",
+  "data.0.ioc": "an IOC that does not hold the address asked is dropped, so text in its place is not shown",
+  "data.0.ioc_type": "picks the STIX type of the IOC; not shown itself",
+  "data.0.ioc_type_desc": "not shown: the IOC itself shows its type",
+  "data.0.malware": "shown only when malware_printable is missing",
+  "data.0.malware_malpedia": "not shown",
+  "data.0.reporter": "not shown",
+  "data.0.threat_type": "shown only when threat_type_desc is missing",
+  "data.1.id": "the IOC page is linked only for a numeric ID; not shown itself",
+  "data.1.ioc": "an IOC that does not hold the address asked is dropped, so text in its place is not shown",
+  "data.1.ioc_type": "picks the STIX type of the IOC; not shown itself",
+  "data.1.ioc_type_desc": "not shown: the IOC itself shows its type",
+  "data.1.last_seen": "not shown",
+  "data.1.malware": "shown only when malware_printable is missing",
+  "data.1.malware_malpedia": "not shown",
+  "data.1.reporter": "not shown",
+  "data.1.threat_type": "shown only when threat_type_desc is missing"
+ },
+ "reply": "**ThreatFox**\n\nThreatFox IOCs for `192.0.2.1`:\n\n| IOC | Malware | Threat | Confidence | First Seen | Tags | Reference |\n| :- | :- | :- | :- | :- | :- | :- |\n| `192.0.2.1:443` | `Cobalt Strike` | `Botnet C&C` | `75%` | `2026-11-02 08:15:00 UTC` | `CobaltStrike, c2` | [ThreatFox](https://threatfox.abuse.ch/ioc/1201/) |\n| `192.0.2.1:8080` | `AsyncRAT` | `Botnet C&C` | `100%` | `2026-10-20 12:00:00 UTC` | `-` | [ThreatFox](https://threatfox.abuse.ch/ioc/1187/) |\n**ThreatFox**\n\nThreatFox IOCs for `192.0.2.1`:\n- **IOC**: `192.0.2.1:443` · **Malware**: `Cobalt Strike` · **Threat**: `Botnet C&C` · **Confidence**: `75%` · **First Seen**: `2026-11-02 08:15:00 UTC` · **Tags**: `CobaltStrike, c2` · **Reference**: [ThreatFox](https://threatfox.abuse.ch/ioc/1201/)\n- **IOC**: `192.0.2.1:8080` · **Malware**: `AsyncRAT` · **Threat**: `Botnet C&C` · **Confidence**: `100%` · **First Seen**: `2026-10-20 12:00:00 UTC` · **Tags**: `-` · **Reference**: [ThreatFox](https://threatfox.abuse.ch/ioc/1187/)"
+}
