@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 from commands import cmdutils
+import datetime
 import ipaddress
 import re
 import requests
@@ -48,8 +49,9 @@ def _classify(raw):
     q = re.sub(r'^(?:https?|hxxps?)://', '', q)
     q = q.split('/', 1)[0]
     try:
-        ipaddress.ip_address(q)
-        return q, 'ip'
+        # Not with an IPv6 zone (fe80::1%eth0): that is any text, a backtick too, and no address on the internet.
+        if '%' not in q and ipaddress.ip_address(q):
+            return q, 'ip'
     except ValueError:
         pass
     if HOSTNAME_RE.match(q.lower()):
@@ -58,96 +60,105 @@ def _classify(raw):
 
 
 def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
 
 
-def _extract_records_buckets(payload):
-    """Validin's DNS-history shape has gone through several revisions; tolerate
-    both the top-level `records` map and the nested `data` variants."""
-    if not isinstance(payload, dict):
-        return None
-    records = payload.get('records')
-    if isinstance(records, dict):
-        return records
-    data = payload.get('data') or payload.get('result')
-    if isinstance(data, dict):
-        if isinstance(data.get('records'), dict):
-            return data['records']
-        # Direct map of type → list (older response shape).
-        if data and all(isinstance(v, list) for v in data.values()):
-            return data
-    return None
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
+# The types https://docs.validin.com/reference/getdnshistory lists, in that order; any other after them, NX last.
+_ORDER = ('A', 'AAAA', 'NS', 'NS_FOR', 'WAYWARD_NS')
+
+
+def _when(value):
+    """A time Validin gives in seconds since 1970 (its default), as a date; any other value as it is."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return datetime.datetime.fromtimestamp(value, datetime.timezone.utc).strftime('%Y-%m-%d')
+        except (OverflowError, OSError, ValueError):
+            pass
+    return value if value not in (None, '') else '-'
+
+
+def _by_shape(value):
+    """The stixtype of a name or an address, so the renderer defangs it."""
+    try:
+        return f"ipv{ipaddress.ip_address(str(value)).version}-addr"
+    except ValueError:
+        return 'domain-name' if HOSTNAME_RE.match(str(value)) else None
+
+
+def _field(name, value, stixtype):
+    field = {'name': name, 'value': value if value not in (None, '') else '-'}
+    if stixtype and value not in (None, ''):
+        field['stixtype'] = stixtype
+    return field
+
+
+def _record(item, named):
+    value = item.get('value')
+    fields = [_field('Name', item.get('key'), _by_shape(item.get('key')))] if named else []
+    return {'fields': fields + [
+        _field('Value', value, _by_shape(value)),
+        {'name': 'First Seen', 'value': _when(item.get('first_seen'))},
+        {'name': 'Last Seen', 'value': _when(item.get('last_seen'))}]}
+
+
+def _last_seen(item):
+    seen = item.get('last_seen')
+    return seen if isinstance(seen, (int, float)) and not isinstance(seen, bool) else 0
 
 
 def _format(target, target_kind, payload, max_per_type):
-    buckets = _extract_records_buckets(payload)
-    if not buckets:
+    """The card for Validin's answer, or None when it has no records."""
+    buckets = payload.get('records') if isinstance(payload, dict) else None
+    if not isinstance(buckets, dict):
         return None
-
-    lines = [f"Validin DNS history for `{target}` ({target_kind}):"]
-    rendered_any = False
-
-    # Render the common record types in a stable order.
-    type_order = ['A', 'AAAA', 'CNAME', 'NS', 'MX', 'TXT', 'SOA', 'PTR']
-    seen_types = set()
-    for rtype in type_order + sorted(buckets.keys()):
-        if rtype in seen_types:
-            continue
-        seen_types.add(rtype)
+    kinds = [k for k in _ORDER if k in buckets] + sorted(k for k in buckets if k not in _ORDER and k != 'NX')
+    sections = []
+    for rtype in kinds + (['NX'] if 'NX' in buckets else []):
         entries = buckets.get(rtype)
-        if not isinstance(entries, list) or not entries:
+        entries = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+        if not entries:
             continue
-
-        total = len(entries)
-        truncated = total > max_per_type
-        shown = entries[:max_per_type]
-
-        lines.append('')
-        # rtype is an external JSON dict key; wrap in inline-code so
-        # the bold header can't render @-mentions or markdown links
-        # if the upstream API returns an unexpected key shape.
-        lines.append(f"**`{_cell(rtype)}` ({len(shown)} of {total}):**")
-        lines.append('| Value | First seen | Last seen |')
-        lines.append('| :- | :- | :- |')
-        for r in shown:
-            if not isinstance(r, dict):
-                continue
-            value = r.get('value') or r.get('rdata') or r.get('answer') or ''
-            first = r.get('first_seen') or r.get('first_observed') or ''
-            last = r.get('last_seen') or r.get('last_observed') or ''
-            lines.append(f"| `{_cell(value)}` | `{_cell(first)}` | `{_cell(last)}` |")
-        if truncated:
-            lines.append(f"_…{total - max_per_type} more `{_cell(rtype)}` record(s) not shown._")
-        rendered_any = True
-
-    if not rendered_any:
+        # The name only when it is not the value asked about (a subdomain, or the name pointing at an address).
+        named = any(e.get('key') != target for e in entries)
+        shown = sorted(entries, key=_last_seen, reverse=True)[:max_per_type]
+        section = {'paragraph': f"`{_cell(rtype)}` ({len(shown)} of {len(entries)}), the latest first", 'render': 'table',
+                   'records': [_record(e, named) for e in shown]}
+        if len(entries) > max_per_type:
+            section['raw_markdown'] = f"_…{len(entries) - max_per_type} more `{_cell(rtype)}` record(s) not shown._"
+        sections.append(section)
+    if not sections:
         return None
-    return '\n'.join(lines)
+    if payload.get('limited') is True:
+        sections[-1]['raw_markdown'] = '\n\n'.join(filter(None, [
+            sections[-1].get('raw_markdown'), '_Validin cut the answer off at its limit: there are more records._']))
+    head = {'preamble': f"Validin DNS history for `{_cell(target)}` ({target_kind}):"}
+    return {'source': 'Validin', 'responses': [head] + sections}
 
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    messages = []
     if not params:
-        return {'messages': messages}
+        return {'messages': []}
 
     target, kind = _classify(params[0])
     if not target:
-        return {'messages': messages}
+        return {'messages': []}
 
     cfg = getattr(settings, 'APIURL', {}).get('validin', {})
     token = cfg.get('key') or ''
     base = (cfg.get('url') or '').rstrip('/') + '/'
     max_per_type = int(getattr(settings, 'MAX_RECORDS_PER_TYPE', 8))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not token or token.startswith('<'):
-        return {'messages': [{'text': 'Validin is not configured. Set `key` in `settings.py` (https://app.validin.com/).'}]}
+        return _text('Validin is not configured. Set `key` in `settings.py` (https://app.validin.com/).')
 
-    # /axon/domains/dns/history/<d>  or  /axon/ips/dns/history/<ip>
-    resource = 'domains' if kind == 'domain' else 'ips'
-    url = base + f"{resource}/dns/history/" + requests.utils.quote(target, safe='')
+    # https://docs.validin.com/reference/getdnshistory and getip_dnshistory: /domain/dns/history/<domain>, /ip/dns/history/<ip>
+    url = base + f"{kind}/dns/history/" + requests.utils.quote(target, safe='')
     headers = {
         'Authorization': f'Bearer {token}',
         'Accept': settings.CONTENTTYPE,
@@ -158,29 +169,32 @@ def process(command, channel, username, params, files, conn):
         resp = requests.get(url, headers=headers, allow_redirects=False, timeout=(10, 30))
     except requests.RequestException:
         log.exception("validin request failed")
-        return {'messages': [{'text': 'The Validin lookup failed; see the bot log for details.'}]}
+        return _text('The Validin lookup failed; see the bot log for details.')
 
-    if resp.status_code == 401 or resp.status_code == 403:
-        return {'messages': [{'text': 'Validin: authentication failed — check the bearer token.'}]}
+    if resp.status_code in (401, 403):
+        # Validin answers 403 to a key it does not take and to a value it does not, with the reason in `error`.
+        try:
+            error = resp.json().get('error')
+        except (ValueError, AttributeError):
+            error = None
+        why = f": `{_cell(str(error)[:200])}`" if isinstance(error, str) and error.strip() else ' — check the bearer token.'
+        return _text(f"Validin refused the lookup (HTTP {resp.status_code}){why}")
     if resp.status_code == 429:
-        return {'messages': [{'text': 'Validin: rate-limited (HTTP 429). Try again later.'}]}
+        return _text('Validin: rate-limited (HTTP 429). Try again later.')
     if resp.status_code == 404:
-        return {'messages': [{'text': f"Validin: no DNS history for `{target}` ({kind})."}]}
+        return _text(f"Validin: no DNS history for `{_cell(target)}` ({kind}).")
     if resp.status_code != 200:
-        return {'messages': [{'text': f"Validin returned HTTP {resp.status_code}."}]}
+        return _text(f"Validin returned HTTP {resp.status_code}.")
 
     try:
         payload = resp.json()
     except ValueError:
-        log.exception("validin returned non-JSON")
-        return {'messages': [{'text': 'Validin returned a non-JSON response.'}]}
+        log.warning("validin: the answer is not JSON")
+        return _text('Validin returned a non-JSON response.')
 
-    text = _format(target, kind, payload, max_per_type)
-    if not text:
-        return {'messages': [{'text': f"Validin: no DNS history records for `{target}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    try:
+        result = _format(target, kind, payload, max_per_type)
+    except Exception:
+        log.exception("validin: the answer could not be read")
+        return _text('The Validin lookup failed; see the bot log for details.')
+    return result or _text(f"Validin: no DNS history records for `{_cell(target)}`.")

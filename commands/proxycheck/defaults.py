@@ -13,6 +13,7 @@ CONTENTTYPE = 'application/json'
 HELP = {
     'DEFAULT': {
         'args': '<IP address> or <E-mail>',
-        'desc': 'Query the ProxyCheck API for an IP or email address.',
+        'desc': 'Query the ProxyCheck API for an IP or email address: its network, location, risk score, the '
+                'kinds of proxy or service it is flagged as, and the attacks seen from it.',
     },
 }

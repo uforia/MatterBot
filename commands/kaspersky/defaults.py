@@ -19,14 +19,14 @@ APIURL = {
 CONTENTTYPE = 'application/json'
 MAX_DETECTIONS = 10
 MAX_CATEGORIES = 10
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<IP|domain|URL|MD5|SHA1|SHA256>',
         'desc': (
             'Kaspersky OpenTIP community reputation lookup. Auto-detects '
             'resource type (IP / domain / URL / file hash) and returns the '
-            'verdict zone (Green / Yellow / Red / Grey) plus key metadata. '
+            'zone (Red, Orange, Yellow, Green or Grey), the general information '
+            'and categories, and for a file its detections. '
             'Requires a free Kaspersky OpenTIP account '
             '(https://opentip.kaspersky.com/).'
         ),
