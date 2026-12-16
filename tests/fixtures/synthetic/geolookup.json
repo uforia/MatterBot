@@ -1,12 +1,19 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded as a whole: the shape of Nominatim's answer for latitude 52.3731, longitude 4.8926, recorded on 2026-12-16, trimmed to the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "52.3731",
  "params": [
   "52.3731",
   "4.8926"
  ],
  "answer": {
-  "display_name": "Dam, Burgwallen-Oude Zijde, Amsterdam, Noord-Holland, Nederland, 1012 JS, Nederland"
+  "display_name": "Dam, Centrum, Amsterdam, Noord-Holland, Nederland, 1012 NP, Nederland",
+  "address": {
+   "country": "Nederland",
+   "country_code": "nl"
+  }
  },
- "reply": "Geographical address lookup for latitude `52.3731`, longitude `4.8926`: `Dam, Burgwallen-Oude Zijde, Amsterdam, Noord-Holland, Nederland, 1012 JS, Nederland`"
+ "reply": "**Geolookup**\n\nOpenStreetMap address for latitude `52.3731`, longitude `4.8926`:\n\n| Field | Value |\n| :- | :- |\n| **Address** | `Dam, Centrum, Amsterdam, Noord-Holland, Nederland, 1012 NP, Nederland` |\n| **Country** | :flag-nl: `Nederland` |\n| **Map** | [OpenStreetMap](https://www.openstreetmap.org/?mlat=52.3731&mlon=4.8926#map=17/52.3731/4.8926) |\n\n_Address data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)._\n**Geolookup**\n\nOpenStreetMap address for latitude `52.3731`, longitude `4.8926`:\n_Address data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)._\nAddress\n`Dam, Centrum, Amsterdam, Noord-Holland, Nederland, 1012 NP, Nederland`\nCountry\n:flag-nl: `Nederland`\nMap\n[OpenStreetMap](https://www.openstreetmap.org/?mlat=52.3731&mlon=4.8926#map=17/52.3731/4.8926)",
+ "unreached": {
+  "address.country_code": "shown only as a flag, for a two-letter code"
+ }
 }

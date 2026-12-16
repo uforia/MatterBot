@@ -5,10 +5,9 @@ CHANS = ['debug']
 APIURL = {
     'osmdata':    {'url': 'https://nominatim.openstreetmap.org/reverse?'},
 }
-CONTENTTYPE = 'application/json'
 HELP = {
     'DEFAULT': {
         'args': '<latitude> <longitude>',
-        'desc': 'Returns the geolocation, if available.',
+        'desc': 'Returns the address OpenStreetMap has for a latitude and longitude, typed as `52.3731 4.8926` or `52.3731,4.8926`.',
     },
 }
