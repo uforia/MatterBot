@@ -35,13 +35,19 @@
       },
       {
        "name": "botnet"
+      },
+      {
+       "name": "misp-galaxy:mitre-attack-pattern=\"Phishing - T1566\""
+      },
+      {
+       "name": "misp-galaxy:producer=\"Example CERT\""
       }
      ]
     }
    }
   ]
  },
- "reply": "**MISP**\n\nMISP search for `192.0.2.10`: 1 event(s):\n\n| Date | Event | Name | Category | IoC Type | Comment | Tags |\n| :- | :- | :- | :- | :- | :- | :- |\n| `2025-12-01T00:00:00Z` | [42](https://misp.probe.example/events/view/42) | `Phishing campaign` | `Network activity` | `ip-dst and port` | `C2 server` | `botnet, c2, malware, osint, phishing, tlp:green` |\n**MISP**\n\nMISP search for `192.0.2.10`: 1 event(s):\n- **Date**: `2025-12-01T00:00:00Z` · **Event**: [42](https://misp.probe.example/events/view/42) · **Name**: `Phishing campaign` · **Category**: `Network activity` · **IoC Type**: `ip-dst and port` · **Comment**: `C2 server` · **Tags**: `botnet, c2, malware, osint, phishing, tlp:green`",
+ "reply": "**MISP**\n\nMISP search for `192.0.2.10`: 1 event(s):\n\n| Field | Value |\n| :- | :- |\n| **Event** | [42](https://misp.probe.example/events/view/42) |\n| **Date** | `2025-12-01T00:00:00Z` |\n| **Name** | `Phishing campaign` |\n| **Category** | `Network activity` |\n| **IoC Type** | `ip-dst and port` |\n| **Comment** | `C2 server` |\n| **TLP** | `green` |\n| **Tags** | `botnet, c2, malware, osint, phishing` |\n| ***Galaxies*** |  |\n| **ATT&CK Techniques** | `T1566 Phishing` |\n| **Producer** | `Example CERT` |\n**MISP**\n\nMISP search for `192.0.2.10`: 1 event(s):\nEvent\n[42](https://misp.probe.example/events/view/42)\nDate\n`2025-12-01T00:00:00Z`\nName\n`Phishing campaign`\nCategory\n`Network activity`\nIoC Type\n`ip-dst and port`\nComment\n`C2 server`\nTLP\n`green`\nTags\n`botnet, c2, malware, osint, phishing`\nGalaxies\n\nATT&CK Techniques\n`T1566 Phishing`\nProducer\n`Example CERT`",
  "unreached": {
   "response.0.Event.Attribute.0.value": "compared with the query, not shown",
   "response.0.Event.id": "a link to the event only for a numeric ID: anything else leaves the name without one",
