@@ -19,9 +19,9 @@ NO_RESULTS = {"error": "No results found."}
 RATE_LIMITED = {"error": "Search limit exceeded. Please wait 5 seconds before attempting again."}
 URL = 'https://archive.4plebs.org/_/api/chan/search/'
 FAILED = 'Failed 4plebs search'
-FIRST_ROW = ('| 2021-06-10 00:48 | `>>325299469 >>325299469 consider mattermost. It is very nice, highly functional '
+FIRST_ROW = ('| `2021-06-10 00:48` | `>>325299469 >>325299469 consider mattermost. It is very nice, highly functional '
              'and secure. Gonna need wise management to keep the glowies and psychos at bay,` | '
-             'https://archive.4plebs.org/pol/thread/325267251/#325300288 |')
+             '[325300288](https://archive.4plebs.org/pol/thread/325267251/#325300288) |')
 
 
 def _found(*changes):
@@ -102,10 +102,11 @@ class AnswerTests(unittest.TestCase):
     def test_a_post_is_shown_with_its_date_an_excerpt_and_a_link(self):
         text = _run(['mattermost'])[0]
         lines = text.splitlines()
-        self.assertEqual(lines[0], '**4plebs archive search of 4chan /pol/ for:** `mattermost`')
-        self.assertIn('Posts found: 2, the newest 2 shown.', lines)
+        self.assertEqual(lines[:3], ['**4plebs**', '', 'Archive search of 4chan /pol/ for `mattermost`:'])
+        self.assertIn('_Posts found: 2, the newest 2 shown._', lines)
         self.assertIn(FIRST_ROW, lines)
-        self.assertIn('https://archive.4plebs.org/pol/thread/325233991/#325280635 |', _row(text, 'Rocketchat'))
+        self.assertTrue(_row(text, 'Rocketchat').endswith(
+            ' | [325280635](https://archive.4plebs.org/pol/thread/325233991/#325280635) |'))
 
     def test_names_tripcodes_emails_and_media_are_never_shown(self):
         answer = _found((0, 'name', 'NAMEZQ'), (0, 'trip', '!!TRIPZQ'), (0, 'email', 'EMAILZQ'),
@@ -123,12 +124,12 @@ class AnswerTests(unittest.TestCase):
         text = _run(['mattermost'], answer)[0]
         rows = [line for line in text.splitlines() if '/thread/' in line]
         self.assertEqual(len(rows), 5)
-        self.assertTrue(rows[0].endswith('#100 |'), rows[0])
+        self.assertTrue(rows[0].endswith('#100) |'), rows[0])
         self.assertIn('Posts found: 8, the newest 5 shown.', text)
 
     def test_a_long_post_is_cut_to_an_excerpt_around_the_search_term(self):
         comment = 'a' * 500 + ' the Mattermost leak ' + 'b' * 500
-        excerpt = _row(_run(['mattermost'], _found((1, 'comment', comment)))[0], '#325280635').split('`')[1]
+        excerpt = _row(_run(['mattermost'], _found((1, 'comment', comment)))[0], '#325280635').split(' | ')[1].strip('`')
         self.assertEqual(len(excerpt), 160 + 2)
         self.assertTrue(excerpt.startswith('…') and excerpt.endswith('…'), excerpt)
         self.assertIn('the Mattermost leak', excerpt)
@@ -138,7 +139,7 @@ class AnswerTests(unittest.TestCase):
                              ('timestamp', 10 ** 19)):
             with self.subTest(field=field, value=value):
                 row = _row(_run(['mattermost'], _found((0, field, value)))[0], '#325300288')
-                self.assertIn('| - |', row)
+                self.assertIn('| `-` |', row)
 
 
 class FailureTests(unittest.TestCase):
@@ -160,6 +161,11 @@ class FailureTests(unittest.TestCase):
                 text = _run(['mattermost'], FOUND, status)[0]
                 self.assertIn(FAILED, text)
                 self.assertNotIn('/thread/', text)
+
+    def test_an_error_status_with_a_body_that_is_not_json_is_a_failed_lookup(self):
+        for status in (403, 502):
+            with self.subTest(status=status):
+                self.assertIn(FAILED, _run(['mattermost'], ValueError('Expecting value'), status)[0])
 
     def test_the_rate_limit_answer_says_when_to_try_again(self):
         self.assertIn('limit reached', _run(['x'], RATE_LIMITED, 429)[0])
@@ -187,8 +193,8 @@ class HostileAnswerTests(unittest.TestCase):
     def test_post_text_cannot_leave_its_code_span(self):
         hostile = 'x` @all [p](https://evil.example/p) | y\nz w\r\n> q'
         text = _run(['mattermost'], _found((0, 'comment', hostile)))[0]
-        self.assertIn('| 2021-06-10 00:48 | `x @all [p](https://evil.example/p) / y z w > q` | '
-                      'https://archive.4plebs.org/pol/thread/325267251/#325300288 |', text.splitlines())
+        self.assertIn('| `2021-06-10 00:48` | `x @all [p](https://evil.example/p) / y z w > q` | '
+                      '[325300288](https://archive.4plebs.org/pol/thread/325267251/#325300288) |', text.splitlines())
 
     def test_a_link_needs_a_configured_board_and_ascii_post_numbers(self):
         for field, value in (('board', {'name': 'Random', 'shortname': 'b'}), ('board', {'shortname': 'pol/../x'}),
@@ -197,14 +203,14 @@ class HostileAnswerTests(unittest.TestCase):
                              ('thread_num', None)):
             with self.subTest(field=field, value=value):
                 text = _run(['mattermost'], _found((0, field, value)))[0]
-                self.assertTrue(_row(text, 'consider mattermost').endswith('| - |'))
+                self.assertTrue(_row(text, 'consider mattermost').endswith('| `-` |'))
                 self.assertNotIn('evil.example', text)
 
     def test_numbers_sent_as_strings_and_ghost_posts_get_a_link(self):
         text = _run(['mattermost'], _found((0, 'num', '325300288'), (0, 'thread_num', '325267251')))[0]
         self.assertIn(FIRST_ROW, text.splitlines())
         text = _run(['mattermost'], _found((0, 'subnum', 1)))[0]
-        self.assertTrue(_row(text, 'consider mattermost').endswith('/pol/thread/325267251/#325300288_1 |'))
+        self.assertTrue(_row(text, 'consider mattermost').endswith('/pol/thread/325267251/#325300288_1) |'))
 
 
 if __name__ == '__main__':

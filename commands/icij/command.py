@@ -36,11 +36,19 @@ FAILED = 'Failed ICIJ Offshore Leaks lookup, try again later ...'
 # The node id goes into a bare link, so it must be digits only.
 _NODE_ID_RE = re.compile(r'[0-9]{1,20}')
 
+_MARKDOWN = 'x-mb:markdown'
+
+
 def _cell(value):
     return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
 
-def _row(result):
-    """One table row for a match, or None when the match has no usable name."""
+
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
+def _record(result):
+    """One record for a match, or None when the match has no usable name."""
     if not isinstance(result, dict) or not result.get('name'):
         return None
     types = result.get('types')
@@ -48,51 +56,47 @@ def _row(result):
     score = result.get('score')
     score = f'{score:.0f}' if isinstance(score, (int, float)) and not isinstance(score, bool) else '-'
     node = str(result.get('id') or '')
-    link = settings.APIURL['icij']['node'] + node if _NODE_ID_RE.fullmatch(node) else '-'
-    kind = f"`{_cell(', '.join(kinds))}`" if kinds else '-'
-    source = f"`{_cell(result['description'])}`" if result.get('description') else '-'
-    return f"| `{_cell(result['name'])}` | {kind} | {source} | {score} | {link} |\n"
+    # The node id goes into a link, so it must be digits only.
+    link = _NODE_ID_RE.fullmatch(node)
+    return {'fields': [
+        {'name': 'Name', 'value': result['name']},
+        {'name': 'Type', 'value': ', '.join(map(str, kinds)) or '-'},
+        {'name': 'Source', 'value': result.get('description') or '-'},
+        {'name': 'Score', 'value': score},
+        {'name': 'Link', 'value': f"[{node}]({settings.APIURL['icij']['node']}{node})" if link else '-',
+         **({'stixtype': _MARKDOWN} if link else {})}]}
+
 
 def process(command, channel, username, params, files, conn):
-    messages = []
     query = ' '.join(params).strip() if params else ''
     if not query:
-        return {'messages': [{'text': 'You must specify a name to search for!'}]}
+        return _text('You must specify a name to search for!')
     if len(query) > MAX_QUERY:
-        return {'messages': [{'text': f'That name is too long (at most {MAX_QUERY} characters).'}]}
+        return _text(f'That name is too long (at most {MAX_QUERY} characters).')
     headers = {
-        'Accept': settings.CONTENTTYPE,
-        'Content-Type': settings.CONTENTTYPE,
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
         'User-Agent': 'MatterBot integration for ICIJ Offshore Leaks v1.0',
     }
     try:
         body = {'query': query, 'limit': settings.LIMIT}
         with requests.post(settings.APIURL['icij']['url'], json=body, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
             if response.status_code == 429:
-                messages.append({'text': 'ICIJ Offshore Leaks lookup limit reached, try again later ...'})
-                return {'messages': messages}
+                return _text('ICIJ Offshore Leaks lookup limit reached, try again later ...')
             # A search answers 201; a 200 is accepted as well.
             if response.status_code not in (200, 201):
-                messages.append({'text': FAILED})
-                return {'messages': messages}
+                return _text(FAILED)
             json_response = response.json()
         # "No match" is only said for an answer that carries a result list.
         if not isinstance(json_response, dict) or not isinstance(json_response.get('result'), list):
-            messages.append({'text': FAILED})
-            return {'messages': messages}
+            return _text(FAILED)
         shown = _cell(query)
-        rows = [row for row in map(_row, json_response['result'][:settings.LIMIT]) if row]
-        if not rows:
-            messages.append({'text': f'No match in the ICIJ Offshore Leaks Database for: `{shown}`'})
-            return {'messages': messages}
-        message = f"**ICIJ Offshore Leaks search for:** `{shown}`\n\n"
-        message += "| Name | Type | Source | Score | Link |\n"
-        message += "| :- | :- | :- | -: | :- |\n"
-        message += ''.join(rows)
-        message += "\n_Names are matched by similarity (score 0-100). A listing is not evidence of wrongdoing._\n"
-        messages.append({'text': message})
+        records = [record for record in map(_record, json_response['result'][:settings.LIMIT]) if record]
+        if not records:
+            return _text(f'No match in the ICIJ Offshore Leaks Database for: `{shown}`')
+        return {'source': 'ICIJ Offshore Leaks', 'responses': [{
+            'preamble': f"Search for `{shown}`:", 'render': 'table', 'records': records,
+            'raw_markdown': '_Names are matched by similarity (score 0-100). A listing is not evidence of wrongdoing._'}]}
     except Exception:
         log.exception("icij module error")
-        messages.append({'text': 'The ICIJ Offshore Leaks lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return _text('The ICIJ Offshore Leaks lookup failed; see the bot log for details.')

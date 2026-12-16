@@ -1,0 +1,32 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads, in the shape of its answer on 2026-12-16; one site, so one request. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example",
+ "settings": {
+  "DEFAULT_SITES": "telegram"
+ },
+ "answer": {
+  "created_key": "date",
+  "content_key": "message",
+  "hits": {
+   "total": {
+    "value": 1,
+    "relation": "eq"
+   },
+   "hits": [
+    {
+     "_source": {
+      "date": 1776459316,
+      "message": "A post about the example.",
+      "url": "https://example.org/channel/1"
+     }
+    }
+   ]
+  }
+ },
+ "reply": "**Open Measures**\n\nResults for `example` on `telegram`:\n\n- **Site**: `telegram`\n- **Date**: `2026-04-17 20:55 UTC`\n- **Post**: `A post about the example.`\n- **URL**: `hxxps://example[.]org/channel/1`\n\n_1 of the 1 posts found are shown._\n**Open Measures**\n\nResults for `example` on `telegram`:\n- **Site**: `telegram` · **Date**: `2026-04-17 20:55 UTC` · **Post**: `A post about the example.` · **URL**: `hxxps://example[.]org/channel/1`\n\n_1 of the 1 posts found are shown._",
+ "unreached": {
+  "content_key": "the name of the field with the post's text: hostile text names none",
+  "created_key": "the name of the field with the post's date: hostile text names none",
+  "hits.total.relation": "the module does not read it"
+ }
+}

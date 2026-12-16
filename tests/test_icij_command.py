@@ -39,9 +39,10 @@ class IcijTests(unittest.TestCase):
 
     def test_a_match_is_shown_with_type_source_score_and_link(self):
         text, _, _ = _run(['Mossack', 'Fonseca'], FOUND)
+        self.assertTrue(text.startswith('**ICIJ Offshore Leaks**\n\nSearch for `Mossack Fonseca`:'))
         self.assertIn('| `MOSSACK FONSECA & CO.` | `Intermediary` | '
-                      '`Intermediary node extracted from the Panama Papers data.` | 83 | '
-                      'https://offshoreleaks.icij.org/nodes/11011863 |', text)
+                      '`Intermediary node extracted from the Panama Papers data.` | `83` | '
+                      '[11011863](https://offshoreleaks.icij.org/nodes/11011863) |', text)
         self.assertIn('| `MOSSACK FONSECA LIMITED` | `Entity` |', text)
         self.assertIn('not evidence of wrongdoing', text)
 
@@ -52,6 +53,19 @@ class IcijTests(unittest.TestCase):
                 text = _run(['nobody'], payload)[0]
                 self.assertIn('Failed ICIJ Offshore Leaks lookup', text)
                 self.assertNotIn('No match', text)
+
+    def test_a_match_without_a_name_is_left_out(self):
+        nameless = [dict(FOUND['result'][0], name=value) for value in (None, '')] + ['x', 3]
+        text = _run(['Mossack'], {'result': nameless + [FOUND['result'][1]]})[0]
+        rows = [line for line in text.split('\n') if line.startswith('| ') and not line.startswith(('| Name', '| :-'))]
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith('| `MOSSACK FONSECA LIMITED` |'), rows[0])
+        self.assertIn('No match', _run(['Mossack'], {'result': nameless})[0])
+
+    def test_the_name_searched_for_cannot_leave_its_code_span(self):
+        for payload in (FOUND, NOT_FOUND):
+            with self.subTest(found=bool(payload['result'])):
+                self.assertIn('`ab @all`', _run(['a`b', '@all'], payload)[0])
 
     def test_an_error_status_is_a_failed_lookup_even_with_a_result_list(self):
         self.assertIn('Failed ICIJ Offshore Leaks lookup', _run(['nobody'], NOT_FOUND, status=500)[0])
@@ -80,7 +94,7 @@ class IcijTests(unittest.TestCase):
                 self.assertNotIn('/nodes/', text)
                 rows = [line for line in text.split('\n') if line.startswith('| `MOSSACK')]
                 self.assertEqual(len(rows), 1)
-                self.assertTrue(rows[0].endswith(' | - |'), rows[0])
+                self.assertTrue(rows[0].endswith(' | `-` |'), rows[0])
 
     def test_redirects_are_not_followed(self):
         source = (Path(__file__).resolve().parent.parent / 'commands' / 'icij' / 'command.py').read_text()
