@@ -1,46 +1,72 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The module asks three endpoints: the network, its exchanges and its facilities.",
- "query": "AS64500",
- "routes": true,
+ "note": "Not recorded as a whole: the shape of PeeringDB's answer to net?asn=15169&depth=2, recorded on 2026-12-16, trimmed to the fields the module reads, with four of its 266 exchange ports (their addresses replaced with documentation ones) and three of its 135 facilities. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "AS15169",
  "answer": {
-  "/netixlan": {
-   "data": [
-    {
-     "name": "AMS-IX",
-     "speed": 100000,
-     "ipaddr4": "80.249.208.1",
-     "ipaddr6": "2001:7f8:1::a506:4500:1"
-    }
-   ]
-  },
-  "/netfac": {
-   "data": [
-    {
-     "name": "Equinix AM5",
-     "city": "Amsterdam",
-     "country": "NL"
-    }
-   ]
-  },
-  "/net": {
-   "data": [
-    {
-     "id": 1,
-     "name": "Example Net",
-     "aka": "ExNet",
-     "org": {
-      "name": "Example BV"
+  "data": [
+   {
+    "name": "Google LLC",
+    "aka": "Google, YouTube (for Google Fiber see AS16591 record)",
+    "info_type": "Content",
+    "info_scope": "Global",
+    "info_ratio": "Mostly Outbound",
+    "irr_as_set": "RADB::AS-GOOGLE",
+    "policy_general": "Selective",
+    "info_prefixes4": 15000,
+    "info_prefixes6": 10000,
+    "website": "https://about.google/intl/en/",
+    "netixlan_set": [
+     {
+      "ix_id": 171,
+      "name": "IX.br (PTT.br) São Paulo: ATM/MPLA",
+      "speed": 800000,
+      "ipaddr4": "192.0.2.1",
+      "ipaddr6": "2001:db8::1"
      },
-     "info_type": "NSP",
-     "info_traffic": "1-5Tbps",
-     "info_scope": "Europe",
-     "info_ratio": "Balanced",
-     "irr_as_set": "AS-EXAMPLE",
-     "policy_general": "Open",
-     "website": "https://example.net"
-    }
-   ]
-  }
+     {
+      "ix_id": 171,
+      "name": "IX.br (PTT.br) São Paulo: ATM/MPLA",
+      "speed": 800000,
+      "ipaddr4": "192.0.2.2",
+      "ipaddr6": "2001:db8::2"
+     },
+     {
+      "ix_id": 177,
+      "name": "IX.br (PTT.br) Rio de Janeiro: ATM/MPLA",
+      "speed": 400000,
+      "ipaddr4": "192.0.2.3",
+      "ipaddr6": "2001:db8::3"
+     },
+     {
+      "ix_id": 31,
+      "name": "DE-CIX Frankfurt: DE-CIX Frankfurt Peering LAN",
+      "speed": 300000,
+      "ipaddr4": "192.0.2.4",
+      "ipaddr6": null
+     }
+    ],
+    "netfac_set": [
+     {
+      "name": "SmartHub Fujairah",
+      "city": "Fujairah",
+      "country": "AE"
+     },
+     {
+      "name": "Cirion Buenos Aires - BUE1",
+      "city": "Buenos Aires",
+      "country": "AR"
+     },
+     {
+      "name": "EdgeConneX Buenos Aires (EDCBUE01)",
+      "city": "Pilar",
+      "country": "AR"
+     }
+    ]
+   }
+  ],
+  "meta": {}
  },
- "reply": "PeeringDB record for `AS64500`:\n| Field | Value |\n| :- | :- |\n| **ASN** | `AS64500` |\n| **Network** | `Example Net` |\n| **Also known as** | `ExNet` |\n| **Organisation** | `Example BV` |\n| **Network type** | `NSP` |\n| **Traffic estimate** | `1-5Tbps` |\n| **Scope** | `Europe` |\n| **Traffic ratio** | `Balanced` |\n| **IRR AS-set** | `AS-EXAMPLE` |\n| **Peering policy** | `Open` |\n| **Website** | `https://example.net` |\n\n**Internet exchanges (1 of 1):**\n- `AMS-IX` · 100 Gbps · `80.249.208.1 / 2001:7f8:1::a506:4500:1`\n\n**Facilities (1 of 1):**\n- `Equinix AM5` — `Amsterdam, NL`\n\nReference: [PeeringDB AS64500](https://www.peeringdb.com/asn/64500)"
+ "reply": "**PeeringDB**\n\nPeeringDB record for `AS15169`:\n\n| Field | Value |\n| :- | :- |\n| **ASN** | `AS15169` |\n| **Name** | `Google LLC` |\n| **Also Known As** | `Google, YouTube (for Google Fiber see AS16591 record)` |\n| **Network Type** | `Content` |\n| **Scope** | `Global` |\n| **Ratio** | `Mostly Outbound` |\n| **IRR AS-set** | `RADB::AS-GOOGLE` |\n| **Peering Policy** | `Selective` |\n| **IPv4 Prefixes** | `15000` |\n| **IPv6 Prefixes** | `10000` |\n| **Website** | [https://about.google/intl/en/](https://about.google/intl/en/) |\n| **Reference** | [PeeringDB AS15169](https://www.peeringdb.com/asn/15169) |\n\n#### Internet exchanges, the most capacity first\n\n| Exchange | Ports | Speed | IPv4 | IPv6 |\n| :- | :- | :- | :- | :- |\n| `IX.br (PTT.br) São Paulo: ATM/MPLA` | `2` | `1600 Gbps` | `192.0.2.1, 192.0.2.2` | `2001:db8::1, 2001:db8::2` |\n| `IX.br (PTT.br) Rio de Janeiro: ATM/MPLA` | `1` | `400 Gbps` | `192.0.2.3` | `2001:db8::3` |\n| `DE-CIX Frankfurt: DE-CIX Frankfurt Peering LAN` | `1` | `300 Gbps` | `192.0.2.4` | `-` |\n\n#### Facilities\n\n| Facility | City | Country |\n| :- | :- | :- |\n| `SmartHub Fujairah` | `Fujairah` | `AE` |\n| `Cirion Buenos Aires - BUE1` | `Buenos Aires` | `AR` |\n| `EdgeConneX Buenos Aires (EDCBUE01)` | `Pilar` | `AR` |\n**PeeringDB**\n\nPeeringDB record for `AS15169`:\nASN\n`AS15169`\nName\n`Google LLC`\nAlso Known As\n`Google, YouTube (for Google Fiber see AS16591 record)`\nNetwork Type\n`Content`\nScope\n`Global`\nRatio\n`Mostly Outbound`\nIRR AS-set\n`RADB::AS-GOOGLE`\nPeering Policy\n`Selective`\nIPv4 Prefixes\n`15000`\nIPv6 Prefixes\n`10000`\nWebsite\n[https://about.google/intl/en/](https://about.google/intl/en/)\nReference\n[PeeringDB AS15169](https://www.peeringdb.com/asn/15169)\nInternet exchanges, the most capacity first\n- **Exchange**: `IX.br (PTT.br) São Paulo: ATM/MPLA` · **Ports**: `2` · **Speed**: `1600 Gbps` · **IPv4**: `192.0.2.1, 192.0.2.2` · **IPv6**: `2001:db8::1, 2001:db8::2`\n- **Exchange**: `IX.br (PTT.br) Rio de Janeiro: ATM/MPLA` · **Ports**: `1` · **Speed**: `400 Gbps` · **IPv4**: `192.0.2.3` · **IPv6**: `2001:db8::3`\n- **Exchange**: `DE-CIX Frankfurt: DE-CIX Frankfurt Peering LAN` · **Ports**: `1` · **Speed**: `300 Gbps` · **IPv4**: `192.0.2.4` · **IPv6**: `-`\nFacilities\n- **Facility**: `SmartHub Fujairah` · **City**: `Fujairah` · **Country**: `AE`\n- **Facility**: `Cirion Buenos Aires - BUE1` · **City**: `Buenos Aires` · **Country**: `AR`\n- **Facility**: `EdgeConneX Buenos Aires (EDCBUE01)` · **City**: `Pilar` · **Country**: `AR`",
+ "unreached": {
+  "data.0.netixlan_set.1.name": "the same exchange (ix_id) as port 0: its row shows the first port's name"
+ }
 }

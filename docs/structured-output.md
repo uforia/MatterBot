@@ -138,6 +138,9 @@ Ported so far:
 | `ripewhois` | registry keys read in any case, so ARIN's `Country` and RIPE's `country` both count; each value once over all records |
 | `vpndetection` | Detection flags, the Tor or relay details, Network and Location; `tone` warning for a VPN, Tor exit or relay |
 | `crtsh` | several records as a table, one line each in the card: the newest certificate per common name |
+| `peeringdb` | the network record from one request (`depth=2`), then a table with a row per internet exchange, the most capacity first, and a table of facilities; a note on the rows left out |
+| `phishstats` | the reports as a table, newest first, `tone` warning; each URL and address typed `url` or `ipv4-addr`/`ipv6-addr`, so the renderer defangs them |
+| `botscout` | one record: the verdict, and how often BotScout saw the value as each kind in a group; `tone` danger for a listed one |
 | `sslmate` | several records as a table, one line each in the card; a note on the older certificates not shown |
 | `onionlookup` | one record in two groups (Seen, Content); its recorded answers in `tests/fixtures/onionlookup/`, see below |
 | `cyberthreat` | a record per hit on an address, one per domain with its subdomains, one for an actor; `tone` warning for a hit; recorded answers without indicators, see below |

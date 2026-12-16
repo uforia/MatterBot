@@ -100,8 +100,9 @@ class ModuleTests(unittest.TestCase):
         self.addCleanup(logging.disable, logging.NOTSET)
 
     def _text(self, *params):
+        from matterbot_structured import to_legacy
         result = self.command.process(self.command.settings.BINDS[0], 'soc', 'alice', list(params), [], None)
-        return '\n'.join(message['text'] for message in result['messages'])
+        return '\n'.join(message['text'] for message in to_legacy(result)['messages'])
 
 
 class LoldriversTests(ModuleTests):
@@ -161,8 +162,8 @@ class PhishstatsTests(ModuleTests):
         self.assertEqual(url, 'https://api.phishstats.info/api/phishing')
         self.assertEqual(kwargs['params']['_where'], '(host,like,~paypal.com~)')
         self.assertFalse(kwargs['allow_redirects'])
-        self.assertIn('**PhishStats reports for `paypal.com` (1 most recent):**', text)
-        self.assertIn('`hxxps://payme-paypal.com/login`', text)
+        self.assertIn('PhishStats reports for host names containing `paypal.com`, newest first:', text)
+        self.assertIn('`hxxps://payme-paypal[.]com/login`', text)
 
     def test_the_redirect_of_the_old_address_is_reported_and_not_followed(self):
         self.get = lambda url, **kwargs: FakeResponse({}, 301)
