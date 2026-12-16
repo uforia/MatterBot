@@ -10,9 +10,11 @@ APIURL = {
     },
 }
 CONTENTTYPE = 'text/html'
+# A hash lookup shows this many of the URLs that served the file.
+MAX_URLS = 10
 HELP = {
     'DEFAULT': {
-        'args': '<MD5|SHA1|SHA256|URL>',
+        'args': '<MD5|SHA256|URL>',
         'desc': 'Query URLhaus for the given IoC and display threat, host, payload(s), tags, status and reference(s).',
     },
 }

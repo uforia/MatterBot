@@ -3,5 +3,6 @@
  "query": "192.0.2.10",
  "raw": true,
  "answer": "Y|MULTI|IP|1` @all [p](https://evil.example/p) ZQ2\n>forged|ZQ7` @all\n#h1|948",
- "reply": "| BotScout results | `192.0.2.10` |\n| :- | -: |\n| **Verdict** | `Bot / Malicious` :red_circle: |\n| **Seen As** | `IP Address` |\n| **Detected** | `1 @all [p](https://evil.example/p) ZQ2 >forged` times |\n| **Seen As** | `ZQ7 @all #h1` |\n| **Detected** | `948` times |\n\n\n"
+ "reply": "**BotScout**\n\nBotScout for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **Verdict** | `Listed as a bot` |\n| ***Times Seen*** |  |\n| **IP Address** | `1 @all [p](https://evil.example/p) ZQ2 >forged` |\n| **Other** | `ZQ7 @all #h1: 948` |\n**BotScout**\n\nBotScout for `192.0.2.10`:\nVerdict\n`Listed as a bot`\nTimes Seen\n\nIP Address\n``1` @all [p](https://evil.example/p) ZQ2 >forged``\nOther\n``ZQ7` @all #h1: 948``",
+ "unreached": {}
 }

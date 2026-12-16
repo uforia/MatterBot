@@ -1,14 +1,19 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded as a whole: the shape of PhishStats' answer to a search for hosts containing example.com, recorded on 2026-12-16, trimmed to the fields the module reads, its URL and IP address replaced with documentation values. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "example.com",
  "answer": [
   {
-   "date": "2026-12-01T00:00:00.000Z",
+   "date": "2026-12-08T22:01:15.000Z",
    "url": "https://login.example.com/verify",
-   "score": "7.5",
-   "countrycode": "US",
-   "title": "Sign in to your account"
+   "score": 4.6,
+   "countrycode": "FR",
+   "countryname": "France",
+   "ip": "192.0.2.10",
+   "title": "Strona w budowie"
   }
  ],
- "reply": "**PhishStats reports for `example.com` (1 most recent):**\n- `2026-12-01T00:00:00.000Z` | `hxxps://login.example.com/verify` | score=`7.5` | cc=`US` | title=`Sign in to your account`"
+ "reply": "**PhishStats**\n\nPhishStats reports for host names containing `example.com`, newest first:\n\n| Date | URL | Score | Country | IP | Title |\n| :- | :- | :- | :- | :- | :- |\n| `2026-12-08T22:01:15.000Z` | `hxxps://login[.]example.com/verify` | `4.6` | :flag-fr: `France` | `192[.]0.2.10` | `Strona w budowie` |\n**PhishStats**\n\nPhishStats reports for host names containing `example.com`, newest first:\n- **Date**: `2026-12-08T22:01:15.000Z` · **URL**: `hxxps://login[.]example.com/verify` · **Score**: `4.6` · **Country**: :flag-fr: `France` · **IP**: `192[.]0.2.10` · **Title**: `Strona w budowie`",
+ "unreached": {
+  "0.countrycode": "shown only as a flag, for a two-letter code"
+ }
 }

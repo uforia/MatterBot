@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 from commands import cmdutils
-import re
 import requests
 import urllib.parse
 
@@ -33,56 +32,61 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+_SOURCE = 'IPLocation'
+# The binds of this module's own: `@geo` and `@geolookup` are geolookup's too, which takes a latitude and longitude.
+_OWN_BINDS = ('@iplocation', '@il')
+
+
 def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
 
 
-def _code(value):
-    """A value from the API in a code span; nothing for an empty one, as `` is no code span."""
-    text = _cell(value).strip()
-    return f"`{text}`" if text else ''
+def _reply(text):
+    return {'messages': [{'text': text}]}
+
+
+def _known(value):
+    """A value as IPLocation.net sends it, or None for its placeholders: '', '-'."""
+    return str(value).strip() if value not in (None, '') and str(value).strip() not in ('', '-') else None
 
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        try:
-            messages = []
-            ip = params[0]
-            if not re.search(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-9]*)?$", ip) and \
-               not re.search(r"^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))", ip):
-                return
-            else:
-                with requests.get(settings.APIURL['iplocation']['url']+urllib.parse.quote(ip, safe=':'), timeout=(10, 30)) as response:
-                    data = response.json()
-                    message = f'**IPLocation lookup for {ip}**\n\n'
-                    fieldmap = {
-                        'ip': 'IP Address',
-                        'country_code2': 'Country',
-                        'isp': 'ISP',
-                    }
-                    for field in fieldmap:
-                        message += f'| {fieldmap[field]} '
-                    message += '|\n'
-                    for field in fieldmap:
-                        if field in ('ip','country_code2'):
-                            message += '| -: '
-                        else:
-                            message += '| :- '
-                    message += '|\n'
-                    for field in fieldmap:
-                        value = data[field]
-                        if field == 'country_code2' and re.fullmatch(r'[A-Za-z]{2}', str(value)):
-                            message += f'| :flag-{value}: '
-                        else:
-                            message += f'| {_code(value)} '
-                    message += '|\n'
-                    message += '\n\n'
-                    messages.append({'text': message})
-        except Exception:
-            log.exception("iplocation module error")
-            messages.append({'text': 'The IPLocation lookup failed; see the bot log for details.'})
-        finally:
-            return {'messages': messages}
+    value = str(params[0]).strip() if params else ''
+    query, itype = cmdutils.classify(value)
+    if itype not in (cmdutils.IP, cmdutils.IPV6):
+        if str(command).lower() in _OWN_BINDS:
+            return _reply(f"IPLocation: `{_cell(value)}` is not an IP address." if value else 'Give `@iplocation` an IP address.')
+        # Through `@geo`, a value that is no address is geolookup's to answer.
+        return {'messages': []}
+    shown = f"`{_cell(query)}`"
+    try:
+        with requests.get(settings.APIURL['iplocation']['url'] + urllib.parse.quote(query, safe=':'), timeout=(10, 30)) as response:
+            status = response.status_code
+            try:
+                answer = response.json()
+            except ValueError:
+                answer = None
+        if status != 200:
+            return _reply(f"IPLocation.net answered HTTP {status} to the lookup of {shown}.")
+        if not isinstance(answer, dict):
+            return _reply(f"IPLocation.net sent no JSON for {shown}.")
+        # It answers HTTP 200 for an error too, with the error in response_code and response_message.
+        if str(answer.get('response_code')) != '200':
+            message = _known(answer.get('response_message')) or f"response code {answer.get('response_code')}"
+            return _reply(f"IPLocation.net: `{_cell(message)}` for {shown}.")
+        fields = []
+        code, country = _known(answer.get('country_code2')), _known(answer.get('country_name'))
+        if code or country:
+            fields.append(cmdutils.country_field(code or '', country))
+        for name, key in (('ISP', 'isp'), ('IP Version', 'ip_version')):
+            if _known(answer.get(key)):
+                fields.append({'name': name, 'value': _known(answer.get(key))})
+        if not fields:
+            return _reply(f"IPLocation.net has no location for {shown}.")
+        return {'source': _SOURCE, 'responses': [{'preamble': f"IPLocation.net for {shown}:", 'records': [{'fields': fields}]}]}
+    except Exception:
+        log.exception("iplocation module error")
+        return _reply('The IPLocation lookup failed; see the bot log for details.')

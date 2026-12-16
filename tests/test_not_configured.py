@@ -12,14 +12,20 @@ import test_command_output_safety as harness  # noqa: E402
 
 CASES = {
     'dnsdumpster': (['example.org'], 'DNSDumpster is not configured. Set `key` in `settings.py` (https://dnsdumpster.com/).'),
+    'malwarebazaar': (['d41d8cd98f00b204e9800998ecf8427e'], 'MalwareBazaar is not configured. Set `key` in `settings.py`.'),
+    'urlhaus': (['d41d8cd98f00b204e9800998ecf8427e'], 'URLhaus is not configured. Set `key` in `settings.py`.'),
+    'malshare': (['d41d8cd98f00b204e9800998ecf8427e'], 'MalShare is not configured. Set `key` in `settings.py` (free registration at https://malshare.com/).'),
     'grayhat': (['confidential', 'pdf'], 'GrayHatWarfare is not configured. Set `key` in `settings.py` (https://grayhatwarfare.com/).'),
     'cyberthreat': (['192.0.2.1'], 'cyberthreat.nl is not configured. Set `apikey` in `settings.py` (https://cyberthreat.nl/).'),
+    'threatfox': (['192.0.2.1'], 'ThreatFox is not configured. Set `key` in `settings.py`.'),
+    'bssc': (['example.com'], 'Broadcom Symantec Security Cloud is not configured. Set `key` in `settings.py`.'),
     'opencve': (['cve', 'CVE-2021-44228'], 'OpenCVE is not configured. Set `url`, `token` in `settings.py`.'),
+    'misp': (['192.0.2.1'], 'MISP is not configured. Set `APIKEY` in `settings.py`.'),
 }
 
 
 class CannotImport(Exception):
-    """The module needs a library that is not installed here (grayhat: pandas, cyberthreat: tldextract)."""
+    """The module needs a library that is not installed here (cyberthreat: tldextract)."""
 
 
 def _run(module, params, configured):
@@ -58,7 +64,7 @@ class NotConfiguredTests(unittest.TestCase):
 
     def test_the_check_comes_before_the_lookup_starts(self):
         # Read from the source, so it also holds for the modules that cannot be imported here.
-        # In all four, everything that asks the API is inside the first `try:` of process().
+        # In each, everything that asks the API is inside the first `try:` of process().
         for module, (_, expected) in CASES.items():
             with self.subTest(module=module):
                 source = (REPO_ROOT / 'commands' / module / 'command.py').read_text()

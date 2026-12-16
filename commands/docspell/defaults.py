@@ -13,6 +13,8 @@ NAME="Docspell"
 # Number of pre- and postamble characters in highlights
 PREAMBLE=200
 POSTAMBLE=200
+# The search shows, and attaches the documents of, this many results, newest first.
+MAXRESULTS = 10
 CONTENTTYPE = 'application/json'
 HELP = {
     'DEFAULT': {

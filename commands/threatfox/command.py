@@ -32,64 +32,115 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
-# IP addresses are IPv4 only: the module validates them with a v4 regex, not IPv6.
-@cmdutils.handles(cmdutils.IP, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
+_MARKDOWN = 'x-mb:markdown'
+# An address as ThreatFox lists it, with its port: the address is what is asked.
+_IPV4_PORT = re.compile(r'(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}')
+# Answers for a value ThreatFox does not list: @ioc asks it about every value, so these get no reply.
+_NOT_FOUND = ('no_result', 'no_results')
+# The STIX types the renderer defangs: matterbot_formatting.defang_ioc().
+_STIX = {'url': 'url', 'domain': 'domain-name', 'ip:port': 'ipv4-addr'}
+_HASHES = (cmdutils.MD5, cmdutils.SHA256)
+
+
+def _cell(value):
+    """A value from the API, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
+
+
+def _field(name, value, stixtype=None):
+    field = {'name': name, 'value': str(value)}
+    if stixtype:
+        field['stixtype'] = stixtype
+    return field
+
+
+def _reply(text):
+    return {'messages': [{'text': text}]}
+
+
+def _parse(params):
+    """(the request body, the value asked, its type), or None for a value ThreatFox is not asked about."""
+    value = str(params[0]).strip() if params else ''
+    port = _IPV4_PORT.fullmatch(value)
+    query, itype = cmdutils.classify(port.group(1) if port else value)
+    if itype == cmdutils.IP:
+        # Addresses are listed with a port, so the search is ThreatFox's wildcard one; see _holds().
+        return {'query': 'search_ioc', 'search_term': query}, query, itype
+    if itype in (cmdutils.DOMAIN, cmdutils.URL):
+        return {'query': 'search_ioc', 'search_term': query, 'exact_match': True}, query, itype
+    if itype in _HASHES:
+        # The docs list MD5 and SHA256 for search_hash, not SHA1.
+        return {'query': 'search_hash', 'hash': query}, query, itype
+    return None
+
+
+def _holds(ioc, address):
+    """Whether an IOC holds the address as a whole, not as part of a longer one (1.2.3.4 in 11.2.3.45)."""
+    return re.search(r'(?<![\d.])' + re.escape(address) + r'(?!\d)', str(ioc or '')) is not None
+
+
+def _row(ioc):
+    tags = ioc.get('tags') if isinstance(ioc.get('tags'), list) else []
+    confidence = str(ioc.get('confidence_level'))
+    number = str(ioc.get('id') or '')
+    reference = _field('Reference', f"[ThreatFox](https://threatfox.abuse.ch/ioc/{number}/)", _MARKDOWN) \
+        if re.fullmatch(r'[0-9]+', number) else _field('Reference', '-')
+    return {'fields': [
+        _field('IOC', ioc.get('ioc') or '-', _STIX.get(str(ioc.get('ioc_type')))),
+        _field('Malware', ioc.get('malware_printable') or ioc.get('malware') or '-'),
+        _field('Threat', ioc.get('threat_type_desc') or ioc.get('threat_type') or '-'),
+        _field('Confidence', f"{confidence}%" if re.fullmatch(r'[0-9]{1,3}', confidence) else '-'),
+        _field('First Seen', ioc.get('first_seen') or '-'),
+        _field('Tags', ', '.join(str(tag) for tag in tags if tag) or '-'),
+        reference,
+    ]}
+
+
+@cmdutils.handles(cmdutils.IP, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA256)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    if len(params)>0:
-        messages = []
-        params = params[0].replace('[', '').replace(']', '').replace('hxxp','http')
-        headers = {
-            'Content-Type': settings.CONTENTTYPE,
-            'Auth-Key': settings.APIURL['threatfox']['key'],
-        }
-        message = 'ThreatFox search for `%s`:\n' % (params,)
-        try:
-            data = None
-            hash_algo = None
-            if re.search(r"^[A-Fa-f0-9]{32}$", params):
-                hash_algo = 'md5_hash'
-            elif re.search(r"^[A-Fa-f0-9]{40}$", params):
-                hash_algo = 'sha1_hash'
-            elif re.search(r"^[A-Fa-f0-9]{64}$", params):
-                hash_algo = 'sha256_hash'
-            elif re.search(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-9]*)?$", params):
-                data = {
-                    'query': 'search_ioc',
-                    'search_term': params.split(':')[0],
-                }
-            if hash_algo:
-                data = {
-                    'query': 'search_hash',
-                    'hash': params,
-                }
-            if data:
-                with requests.post(settings.APIURL['threatfox']['url'], json=data, headers=headers, timeout=(10, 30), allow_redirects=False) as response:
-                    if response.status_code in (401,):
-                        message = "Incorrect ThreatFox API key or not configured!"
-                    else:
-                        json_response = response.json()
-                        if json_response['query_status'] == 'ok':
-                            if 'data' in json_response:
-                                data = json_response['data']
-                                for sample in data:
-                                    id = sample['id']
-                                    ioc = sample['ioc']
-                                    threat = sample['threat_type_desc']
-                                    malware_printable = sample['malware_printable']
-                                    message += '- Threat: `%s`: `%s`' % (malware_printable, threat)
-                                    if 'tags' in sample:
-                                        if sample['tags']:
-                                            tags = sample['tags']
-                                            tags = '`, `'.join(tags) if isinstance(tags,list) else '`' + tags + '`'
-                                            message += ' | Tags: `' + tags + '`'
-                                    threatfox_reference = 'https://threatfox.abuse.ch/ioc/%s' % (id,)
-                                    message += ' | Reference: [ThreatFox ID %s](%s)' % (id, threatfox_reference)
-                                    message += '\n'
-                                if len(data)>0:
-                                    messages.append({'text': message.strip()})
-        except Exception:
-            log.exception("threatfox module error")
-            messages.append({'text': 'The ThreatFox lookup failed; see the bot log for details.'})
-        finally:
-            return {'messages': messages}
+    parsed = _parse(params)
+    if not parsed:
+        return {'messages': []}
+    body, query, itype = parsed
+    key = str(settings.APIURL['threatfox'].get('key') or '')
+    if not key or key.startswith('<'):
+        return _reply('ThreatFox is not configured. Set `key` in `settings.py`.')
+    shown = f"`{_cell(query)}`"
+    try:
+        with requests.post(settings.APIURL['threatfox']['url'], json=body, headers={'Auth-Key': key, 'Accept': 'application/json'},
+                           timeout=(10, 30), allow_redirects=False) as response:
+            status = response.status_code
+            try:
+                answer = response.json()
+            except ValueError:
+                answer = None
+        if status in (401, 403):
+            return _reply(f"ThreatFox refused the key (HTTP {status}).")
+        if status == 429:
+            return _reply("ThreatFox: rate-limited (HTTP 429).")
+        if not isinstance(answer, dict):
+            return _reply(f"ThreatFox sent no JSON for {shown} (HTTP {status}).")
+        state = answer.get('query_status')
+        if state in _NOT_FOUND:
+            return {'messages': []}
+        if state is None:
+            return _reply(f"ThreatFox answered HTTP {status} to the lookup of {shown}, without a query status.")
+        if state != 'ok':
+            return _reply(f"ThreatFox answered `{_cell(state)}` for {shown} (HTTP {status}).")
+        iocs = [ioc for ioc in answer.get('data') or [] if isinstance(ioc, dict)] if isinstance(answer.get('data'), list) else []
+        if itype == cmdutils.IP:
+            iocs = [ioc for ioc in iocs if _holds(ioc.get('ioc'), query)]
+        if not iocs:
+            return {'messages': []}
+        iocs.sort(key=lambda ioc: str(ioc.get('first_seen') or ''), reverse=True)
+        limit = max(1, int(settings.MAX_RESULTS))
+        what = 'the sample ' if itype in _HASHES else ''
+        section = {'preamble': f"ThreatFox IOCs for {what}{shown}:", 'render': 'table', 'tone': 'danger',
+                   'records': [_row(ioc) for ioc in iocs[:limit]]}
+        if len(iocs) > limit:
+            section['raw_markdown'] = f"_The newest {limit} of {len(iocs)} are shown._"
+        return {'source': 'ThreatFox', 'responses': [section]}
+    except Exception:
+        log.exception("threatfox module error")
+        return _reply('The ThreatFox lookup failed; see the bot log for details.')

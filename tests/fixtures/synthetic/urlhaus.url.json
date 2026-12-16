@@ -18,10 +18,8 @@
    "Mozi"
   ]
  },
- "reply": "URLhaus search for `https://example.com/a`:\n- Threat: `malware_download` | Tags: `exe`, `Mozi` | Payload(s): `a.exe`  | Status: `online` | Reference: [URLhaus ID 1](https://urlhaus.abuse.ch/url/1/)",
+ "reply": "**URLhaus**\n\nURLhaus search for `https://example.com/a`:\n\n| Field | Value |\n| :- | :- |\n| **Threat** | `malware_download` |\n| **Status** | `online` |\n| **Host** | `example.com` |\n| **Date Added** | `-` |\n| **Tags** | `exe, Mozi` |\n| **Payloads** | `a.exe` |\n| **Reference** | [URLhaus ID 1](https://urlhaus.abuse.ch/url/1/) |\n**URLhaus**\n\nURLhaus search for `https://example.com/a`:\nThreat\n`malware_download`\nStatus\n`online`\nHost\n`example.com`\nDate Added\n`-`\nTags\n`exe, Mozi`\nPayloads\n`a.exe`\nReference\n[URLhaus ID 1](https://urlhaus.abuse.ch/url/1/)",
  "unreached": {
-  "host": "not shown",
-  "query_status": "a status the module checks, not text it shows",
-  "urlhaus_reference": "a link only for a plain web address: anything else leaves the ID alone, in a code span"
+  "urlhaus_reference": "a link only for a plain web address: anything else leaves the ID alone, as data"
  }
 }

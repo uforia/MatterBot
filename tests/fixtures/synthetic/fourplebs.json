@@ -1,0 +1,29 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads, in the shape of its answer (tests/fixtures/commands/fourplebs.json). tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example",
+ "answer": {
+  "0": {
+   "posts": [
+    {
+     "num": 1001,
+     "subnum": 0,
+     "thread_num": 1000,
+     "timestamp": 1623286101,
+     "comment": "A post about the example.",
+     "board": {
+      "shortname": "pol",
+      "name": "Politically Incorrect"
+     }
+    }
+   ]
+  },
+  "meta": {
+   "total_found": 1
+  }
+ },
+ "reply": "**4plebs**\n\nArchive search of 4chan /pol/ for `example`:\n\n| Date (UTC) | Excerpt | Post |\n| :- | :- | :- |\n| `2021-06-10 00:48` | `A post about the example.` | [1001](https://archive.4plebs.org/pol/thread/1000/#1001) |\n\n_Posts found: 1, the newest 1 shown._\n**4plebs**\n\nArchive search of 4chan /pol/ for `example`:\n- **Date (UTC)**: `2021-06-10 00:48` · **Excerpt**: `A post about the example.` · **Post**: [1001](https://archive.4plebs.org/pol/thread/1000/#1001)\n\n_Posts found: 1, the newest 1 shown._",
+ "unreached": {
+  "0.posts.0.board.name": "the module does not show it",
+  "0.posts.0.board.shortname": "shown only in the link, for a board in BOARDS"
+ }
+}

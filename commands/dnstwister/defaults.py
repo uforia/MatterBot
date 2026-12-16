@@ -9,7 +9,6 @@ APIURL = {
             'key': None, # Not needed: the public API is free without a key, "as long as you don't abuse it"
         },
 }
-CONTENTTYPE = 'application/json'
 # Requests to dnstwister.report per command: 1 to generate the lookalikes, then 2 for
 # each lookalike checked (address and mail server), so 101 checks at most 50 of them.
 MAX_REQUESTS = 101

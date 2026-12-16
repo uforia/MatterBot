@@ -138,10 +138,12 @@ class CheckTests(unittest.TestCase):
                        mx={'example.net': (200, _mx('example.net', mx=True)),
                            'login-example.com': (200, _mx('login-example.com', mx=True))})
         text, _, _ = _run(table)
+        self.assertTrue(text.startswith('**dnstwister.report**\n\nLookalikes of `example.com`:\n\n| Lookalike | Fuzzer | Address | Mail server |'))
+        # The lookalikes and addresses are typed, so the renderer defangs them.
         self.assertEqual(_rows(text), [
-            '| `dxample.com` | `Bitsquatting` | `93.184.215.14` | no |',
-            '| `example.net` | `Common TLDs` | no | yes |',
-            '| `login-example.com` | - | no | yes |',
+            '| `dxample[.]com` | `Bitsquatting` | `93[.]184.215.14` | `no` |',
+            '| `example[.]net` | `Common TLDs` | `no` | `yes` |',
+            '| `login-example[.]com` | `-` | `no` | `yes` |',
         ])
         self.assertIn('Checked **4** of 4 lookalikes: 3 with an address or a mail server, 1 with neither.', text)
         self.assertNotIn('Not checked', text)
@@ -151,7 +153,7 @@ class CheckTests(unittest.TestCase):
         table = _table(ip={d: (200, _ip(d, error=True)) for d in LOOKALIKES},
                        mx={'example.net': (200, _mx('example.net', mx=True))})
         text, _, _ = _run(table)
-        self.assertEqual(_rows(text), ['| `example.net` | `Common TLDs` | failed | yes |'])
+        self.assertEqual(_rows(text), ['| `example[.]net` | `Common TLDs` | `failed` | `yes` |'])
         self.assertIn('Checked **1** of 4 lookalikes: 1 with an address or a mail server, 0 with neither.', text)
         self.assertIn('Not checked: 3 whose lookups failed.', text)
         self.assertIn('Lookups that failed: 4 for an address, 0 for a mail server.', text)
@@ -176,8 +178,22 @@ class CheckTests(unittest.TestCase):
         table = _table(ip={'dxample.com': (200, _ip('dxample.com', ip='2001:db8::1'))},
                        mx={'dxample.com': (500, {})})
         text, _, _ = _run(table)
-        self.assertIn('| `dxample.com` | `Bitsquatting` | `2001:db8::1` | failed |', text)
+        self.assertIn('| `dxample[.]com` | `Bitsquatting` | `2001:db8::1` | `failed` |', text)
         self.assertIn('Lookups that failed: 0 for an address, 1 for a mail server.', text)
+
+    def test_the_lookalike_and_its_address_are_typed_so_the_renderer_defangs_them(self):
+        table = _table(ip={'dxample.com': (200, _ip('dxample.com', ip='2001:db8::1')),
+                           'example.net': (200, _ip('example.net', ip='192.0.2.1'))},
+                       mx={'login-example.com': (200, _mx('login-example.com', mx=True))})
+        with _Isolated('dnstwister') as module:
+            _answer_by_url(module.wire, table)
+            result = module.command.process('@dnstwister', 'soc', 'alice', [QUERY], [], None)
+        types = [{field['name']: field.get('stixtype') for field in record['fields']}
+                 for record in result['responses'][0]['records']]
+        self.assertEqual(types, [
+            {'Lookalike': 'domain-name', 'Fuzzer': None, 'Address': 'ipv6-addr', 'Mail server': None},
+            {'Lookalike': 'domain-name', 'Fuzzer': None, 'Address': 'ipv4-addr', 'Mail server': None},
+            {'Lookalike': 'domain-name', 'Fuzzer': None, 'Address': None, 'Mail server': None}])
 
     def test_a_repeated_lookalike_is_checked_once(self):
         fuzz = _fuzz(ENTRIES + [_entry('dxample.com', 'Bitsquatting'), _entry('DXAMPLE.COM', 'Bitsquatting')])
@@ -324,7 +340,7 @@ class HostileAnswerTests(unittest.TestCase):
     def test_a_hostile_fuzzer_stays_in_its_code_span(self):
         entries = [_entry('dxample.com', harness.HOSTILE)] + ENTRIES[2:]
         text, _, _ = _run(_table(fuzz=_fuzz(entries), **self.FOUND))
-        self.assertIn('| `dxample.com` | `ZQ1 @all [p](https://evil.example/p) ZQ2/ZQ3 ZQ4` | `93.184.215.14` | no |',
+        self.assertIn('| `dxample[.]com` | `ZQ1 @all [p](https://evil.example/p) ZQ2¦ZQ3 ZQ4` | `93[.]184.215.14` | `no` |',
                       text.splitlines())
 
     def test_a_lookalike_that_is_not_a_domain_name_is_skipped_and_counted(self):

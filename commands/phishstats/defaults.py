@@ -14,10 +14,6 @@ MAX_RESULTS = 20
 # Request timeout in seconds.
 TIMEOUT = 30
 
-# Soft cap on the rendered message body. Mattermost rejects very large
-# messages; anything above this is truncated with a footer note.
-MAX_OUTPUT_CHARS = 6000
-
 # User-Agent — PhishStats does not require one but identifying ourselves
 # makes the operator reachable to PhishStats abuse handlers if a deploy
 # generates anomalous query volume.
@@ -26,9 +22,9 @@ USER_AGENT = "MatterBot-phishstats/1.0 (+https://github.com/uforia/MatterBot)"
 HELP = {
     "DEFAULT": {
         "args": "<domain|host>",
-        "desc": "Query PhishStats (https://phishstats.info) for recent phishing "
-        "reports matching a domain or hostname substring. Returns date, URL, "
-        "score, and page title for each hit. No API key required. "
-        "Example: `@phishstats example.com`",
+        "desc": "Query PhishStats (https://phishstats.info) for the newest phishing "
+        "reports whose host name contains the given domain (for a URL, its host name). "
+        "Shows the date, URL, score, country, IP address and page title of each, at most "
+        "MAX_RESULTS. No API key required. Example: `@phishstats example.com`",
     },
 }

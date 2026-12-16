@@ -1,18 +1,38 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded as a whole: the shape of EUVD's answer to search?text=CVE-2021-44228, recorded on 2026-12-16, trimmed to the fields the module reads, its references replaced with example.org links. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "CVE-2021-44228",
  "answer": {
-  "total": 1,
   "items": [
    {
-    "id": "EUVD-2021-28495",
-    "datePublished": "2021-12-10T10:15:09Z",
-    "dateUpdated": "2026-12-01T00:00:00Z",
-    "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.",
-    "epss": "94.36",
-    "baseScore": "10.0"
+    "id": "EUVD-2021-34768",
+    "description": "Apache Log4j2 2.0-beta9 through 2.15.0 (excluding security releases 2.12.2, 2.12.3, and 2.3.1) JNDI features used in configuration, log messages, and parameters do not protect against attacker controlled LDAP and other JNDI related endpoints. An attacker who can control log messages or log message parameters can execute arbitrary code loaded from LDAP servers when message lookup substitution is enabled. From log4j 2.15.0, this behavior has been disabled by default. From version 2.16.0 (along with 2.12.2, 2.12.3, and 2.3.1), this functionality has been completely removed. Note that this vulnerability is specific to log4j-core and does not affect log4net, log4cxx, or other Apache Logging Services projects.",
+    "datePublished": "Dec 10, 2021, 12:00:00 AM",
+    "dateUpdated": "Oct 21, 2025, 11:25:23 PM",
+    "baseScore": 10.0,
+    "baseScoreVersion": "3.1",
+    "baseScoreVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+    "references": "https://example.org/advisory/log4j\nhttps://example.org/lists/2021/12/10/1\nhttps://example.org/lists/2021/12/10/2\n",
+    "aliases": "GHSA-jfh8-c2jp-5v3q\nCVE-2021-44228\n",
+    "assigner": "apache",
+    "epss": 100.0,
+    "exploitedSince": "Dec 10, 2021, 12:00:00 AM",
+    "enisaIdProduct": [
+     {
+      "product": {
+       "name": "Apache Log4j2",
+       "vendor": {
+        "name": "Apache Software Foundation"
+       }
+      },
+      "product_version": "2.0-beta9 <log4j-core*"
+     }
+    ]
    }
-  ]
+  ],
+  "total": 1
  },
- "reply": "**EUVD results for `search CVE-2021-44228`: 2 found**\n\n| EUVD ID | Description | CVSS | EPSS | Created At | Last Update |\n| -: | :- | -: | -: | -: | -: |\n| [EUVD-2021-28495](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-28495) | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.` | `10.0` | `94.36%` | `2021-12-10T10:15:09Z` | `2026-12-01T00:00:00Z` |\n| [EUVD-2021-28495](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-28495) | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.` | `10.0` | `94.36%` | `2021-12-10T10:15:09Z` | `2026-12-01T00:00:00Z` |\n\n\n"
+ "reply": "**EUVD**\n\nEUVD record for `CVE-2021-44228`:\n\n| Field | Value |\n| :- | :- |\n| **EUVD ID** | [EUVD-2021-34768](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-34768) |\n| **Aliases** | `GHSA-jfh8-c2jp-5v3q, CVE-2021-44228` |\n| **CVSS** | `10.0 (CVSS 3.1)` |\n| **Vector** | `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` |\n| **EPSS** | `100.0%` |\n| **Exploited Since** | `Dec 10, 2021, 12:00:00 AM` |\n| **Assigner** | `apache` |\n| **Products** | `Apache Software Foundation Apache Log4j2 2.0-beta9 <log4j-core*` |\n| **Published** | `Dec 10, 2021, 12:00:00 AM` |\n| **Updated** | `Oct 21, 2025, 11:25:23 PM` |\n| **Description** | `Apache Log4j2 2.0-beta9 through 2.15.0 (excluding security releases 2.12.2, 2.12.3, and 2.3.1) JNDI features used in configuration, log messages, and parameters do not protect against attacker controlled LDAP and other JNDI related endpoints. An attacker who can control log messages or log message parameters can execute arbitrary code loaded from LDAP servers when message lookup substitution is enabled. From log4j 2.15.0, this behavior has been disabled by default. From version 2.16.0 (along with 2.12.2, 2.12.3, and 2.3.1), this functionality has been completely removed. Note that this vulnerability is specific to log4j-core and does not affect log4net, log4cxx, or other Apache Logging Services projects.` |\n\n#### References\n\n- **Link**: [https://example.org/advisory/log4j](https://example.org/advisory/log4j)\n\n- **Link**: [https://example.org/lists/2021/12/10/1](https://example.org/lists/2021/12/10/1)\n\n- **Link**: [https://example.org/lists/2021/12/10/2](https://example.org/lists/2021/12/10/2)\n**EUVD**\n\nEUVD record for `CVE-2021-44228`:\nEUVD ID\n[EUVD-2021-34768](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-34768)\nAliases\n`GHSA-jfh8-c2jp-5v3q, CVE-2021-44228`\nCVSS\n`10.0 (CVSS 3.1)`\nVector\n`CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H`\nEPSS\n`100.0%`\nExploited Since\n`Dec 10, 2021, 12:00:00 AM`\nAssigner\n`apache`\nProducts\n`Apache Software Foundation Apache Log4j2 2.0-beta9 <log4j-core*`\nPublished\n`Dec 10, 2021, 12:00:00 AM`\nUpdated\n`Oct 21, 2025, 11:25:23 PM`\nDescription\n`Apache Log4j2 2.0-beta9 through 2.15.0 (excluding security releases 2.12.2, 2.12.3, and 2.3.1) JNDI features used in configuration, log messages, and parameters do not protect against attacker controlled LDAP and other JNDI related endpoints. An attacker who can control log messages or log message parameters can execute arbitrary code loaded from LDAP servers when message lookup substitution is enabled. From log4j 2.15.0, this behavior has been disabled by default. From version 2.16.0 (along with 2.12.2, 2.12.3, and 2.3.1), this functionality has been completely removed. Note that this vulnerability is specific to log4j-core and does not affect log4net, log4cxx, or other Apache Logging Services projects.`\nReferences\n- **Link**: [https://example.org/advisory/log4j](https://example.org/advisory/log4j)\n- **Link**: [https://example.org/lists/2021/12/10/1](https://example.org/lists/2021/12/10/1)\n- **Link**: [https://example.org/lists/2021/12/10/2](https://example.org/lists/2021/12/10/2)",
+ "unreached": {
+  "items.0.aliases": "picks the records that have the CVE asked as an alias: text in its place leaves none to show"
+ }
 }

@@ -96,7 +96,7 @@ read the text, which is the same either way.
 | a section rendered as `table` or `list` | one line per record in the attachment's text, its fields side by side; a card never holds a table |
 | `paragraph` | the attachment's title |
 | `tone` | the colour of the left border: `danger` red, `warning` amber, `good` green; absent is Mattermost's default |
-| `uploads` | files on the post, as before |
+| `uploads` | files on the post, as before; past 10, the most one post can carry, the rest on posts of their own, 10 each |
 
 - The message keeps the source and the first preamble because Mattermost does
   not search attachments. A lookup stays findable by its indicator when the
@@ -129,29 +129,56 @@ Ported so far:
 | :- | :- |
 | `netapi` | one record as a field/value table; a verdict and a validated link as `x-mb:markdown` |
 | `urlscan` | several records as a table; one section per hostname; links kept only when they are on the configured API host with the expected path |
+| `d3fend` | one record for the technique, its links built from the validated ID; the countermeasures as a table, by tactic in D3FEND's order, a row per countermeasure with its artifacts merged; a link only for an ID and a name of the D3FEND ontology |
+| `malapi` | one record read from the API's page (no JSON); a label of the page is a field's name only when it is words, else it is data under Other; the addresses of the documentation and the sample stay data, not links |
 | `alienvault` | several endpoints merged into one record, in a fixed order, without repeated rows; a count of the endpoints that did not answer |
 | `virustotal` | one record per indicator type, its fields in groups (DNS, Certificate, Verdict); a second section from a second request (ATT&CK) that may fail without costing the first; links built from a validated id, never taken from the answer; an upload |
+| `unprotectit` | the techniques that match as a table, at most `MAX_TECHNIQUES`, a page linked only for a key that is a slug; the matching detection rules and code snippets as uploads, which pass 10 and go on posts of their own; a cache rebuild said in the reply's note |
 | `mwdb` | a module moved from a vendor library to `requests` so the harness can drive it; the kind of record chosen by the `type` in the answer; an id from the answer checked before it goes into the next request's path |
 | `ip2locationio` | one record in three groups (Location, Network, Detection); a country flag outside the code span, shown only when the code and the name pass a check, as `x-mb:markdown` |
+| `asnwhois` | one record from CAIDA ASRank (name, country with its flag, registry, rank, peers, providers, customers, customer cone, coordinates) and the address OpenStreetMap has for its coordinates, with OpenStreetMap's attribution |
+| `geolookup` | one record: the address, the country with its flag, and a link to the place on the map, with OpenStreetMap's attribution |
+| `macvendors` | one record with the vendor; the address shown as `00:11:22:33:44:55`, however it was typed |
 | `yaraify` | the file in groups (File, Seen, Detection) and the matched rules as a second section, one line per rule in the card; values collected over all scans and shown once |
+| `fourplebs` | several posts as a table, newest first: date, an excerpt around the search term, a link built only from a configured board and ASCII post numbers; names, tripcodes and media never shown |
+| `icij` | several matches as a table, the API's order: name, type, source, score, a link only for a node id of digits; the note that a listing is not evidence of wrongdoing |
+| `openmeasures` | a request per site, its posts as a list (site, date in UTC when the site gives a time zone, text on one line, address typed `url` so it is defanged); a site that fails is a note, and costs only its own posts |
 | `ipwhois` | one record in two groups (Location, Network); the ISP left out when it is the organisation again |
 | `ripewhois` | registry keys read in any case, so ARIN's `Country` and RIPE's `country` both count; each value once over all records |
+| `threatfox` | the IOCs ThreatFox lists as a table (IOC, malware, threat, confidence, first seen, tags, a link to the IOC's page), newest first and at most `MAX_RESULTS`, `tone` danger; an address is matched as a whole, a domain or URL exactly |
+| `bssc` | one record with only the fields the answer has, Targeted Countries with flags through `cmdutils.country_field()`, `tone` danger for a `BAD` reputation; the associated references as a table, each linked only for a plain web address |
 | `vpndetection` | Detection flags, the Tor or relay details, Network and Location; `tone` warning for a VPN, Tor exit or relay |
 | `crtsh` | several records as a table, one line each in the card: the newest certificate per common name |
+| `peeringdb` | the network record from one request (`depth=2`), then a table with a row per internet exchange, the most capacity first, and a table of facilities; a note on the rows left out |
+| `phishstats` | the reports as a table, newest first, `tone` warning; each URL and address typed `url` or `ipv4-addr`/`ipv6-addr`, so the renderer defangs them |
+| `botscout` | one record: the verdict, and how often BotScout saw the value as each kind in a group; `tone` danger for a listed one |
 | `sslmate` | several records as a table, one line each in the card; a note on the older certificates not shown |
 | `onionlookup` | one record in two groups (Seen, Content); its recorded answers in `tests/fixtures/onionlookup/`, see below |
 | `reversinglabs` | an A1000 sample as a card row, the A1000 answer attached as JSON and the sample as the A1000 sends it (downloaded last, within `SAMPLE_SECONDS`), and TitaniumCloud's malware presence as a card; an address, domain or URL as a card with its top threats and DNS records as tables |
 | `cyberthreat` | a record per hit on an address, one per domain with its subdomains, one for an actor; `tone` warning for a hit; recorded answers without indicators, see below |
 | `honeydb` | one record for the threat info, `tone` warning when the honeypots saw the address; the per-day history as a table with a link under it |
+| `euvd` | a record for an EUVD or CVE ID, `tone` danger for an exploited or critical one and warning for a high one, its references as a list; a search as a table of the 10 most recently updated, at most `MAX_PAGES` pages read, all of them in an attached CSV |
+| `iplocation` | one record: the country with its flag, the ISP and the IP version; a value that is no address left to geolookup under the binds they share |
+| `tweetfeed` | the IOCs that match as a table, newest first, at most `LIMIT`; only those that match in the attached JSON |
 | `metadefender` | one record for the file, address or domain, `tone` danger for an infected file and warning for any detection; the engines or sources that detected it as a second section, as a table |
 | `threatrip` | one record from whichever of its known field names the answer uses; no `tone`, as ThreatRip's severity words are not documented |
 | `wayback` | one record, its newest and oldest snapshots in groups; a link only for a plain web address |
+| `chainabuse` | the address's reports summed up in a card (count, categories, chains), the newest reports as a table |
+| `maltiverse` | the record as a card, `tone` from its classification; its blacklist entries as a table |
+| `pulsedive` | the indicator as a card (its dates, risk and risk factors), `tone` from its risk; threats and feeds as tables |
 | `abuseipdb` | one record for an address (its Network in a group) or a range; `tone` warning from a 25% abuse confidence and danger from 75%, AbuseIPDB's own thresholds for its blacklist |
 | `ipinfo` | one record in two groups (Location, Network); the token in an `Authorization` header, and none when it is not set |
 | `circlpdns` | several records as a table, newest first, one line each in the card; a note on the records left out |
+| `malwarebazaar` | each sample of the hash as a card row, its MalwareBazaar page a link (`x-mb:markdown`) |
+| `urlhaus` | a URL as a card; a payload hash as a table of the URLs that served it (at most `MAX_URLS`), each URLhaus page a link |
+| `malshare` | the sample's record as a card, its sources defanged in a list |
 | `bootloaders` | one section per matching entry (at most `MAX_ENTRIES`), its Samples and Links in groups; detection rules and resources as links, not downloads |
 | `variot` | a vulnerability or an exploit as one record (an exploit's code attached), `tone` from the CVSS v3 rating; a search as a table, a CVE looked up as a CVE |
+| `dnstwister` | a table of the lookalikes that resolve or have a mail server: lookalike typed `domain-name` and address typed by its version, so both are defanged; the counts (checked, with neither, failed, over the request limit) as notes |
 | `malpedia` | a section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group; malware families as a table; a sample attached as a zip |
+| `docspell` | search results as a table, newest first, the highlights as `x-mb:markdown` with the document's text in code spans; each result's document attached; uploads as a table |
+| `grayhat` | the newest file of each bucket as a table, newest first (at most `MAX_BUCKETS`); every file attached as CSV |
+| `misp` | the events as a table, the event's ID as a link to it on the instance (`x-mb:markdown`) |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot

@@ -1,9 +1,8 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The shape is ChainAbuse's documented ReportsResponse: {\"reports\", \"count\"} (https://chainabuse.readme.io/reference/reports-1).",
  "query": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
  "answer": {
-  "count": 2,
-  "results": [
+  "reports": [
    {
     "scamCategory": "PHISHING",
     "createdAt": "2026-11-01T10:00:00Z",
@@ -12,7 +11,9 @@
      {
       "chain": "BTC"
      }
-    ]
+    ],
+    "id": "report-1",
+    "trusted": true
    },
    {
     "scamCategory": "RANSOMWARE",
@@ -22,9 +23,16 @@
      {
       "chain": "BTC"
      }
-    ]
+    ],
+    "id": "report-2",
+    "trusted": false
    }
-  ]
+  ],
+  "count": 2
  },
- "reply": "ChainAbuse reports for `bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh` — **2** reports:\n| Field | Value |\n| :- | :- |\n| **Categories** | `PHISHING (1), RANSOMWARE (1)` |\n| **Chains** | `BTC` |\n| Reference | [ChainAbuse address page](https://www.chainabuse.com/address/bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh) |\n\n**Recent reports (first 2):**\n- `PHISHING` · `2026-11-01T10:00:00Z` — `Fake exchange login page asked for the seed phrase.`\n- `RANSOMWARE` · `2026-10-01T10:00:00Z` — `Ransom note named this address.`"
+ "reply": "**ChainAbuse**\n\nChainAbuse reports for `bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh`:\n\n| Field | Value |\n| :- | :- |\n| **Reports** | `2` |\n| **Categories** | `PHISHING (1), RANSOMWARE (1)` |\n| **Chains** | `BTC` |\n| **Reference** | [ChainAbuse address page](https://www.chainabuse.com/address/bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh) |\n\n#### Recent reports (2 of 2)\n\n| Category | Created | Trusted | Description |\n| :- | :- | :- | :- |\n| `PHISHING` | `2026-11-01T10:00:00Z` | `yes` | `Fake exchange login page asked for the seed phrase.` |\n| `RANSOMWARE` | `2026-10-01T10:00:00Z` | `no` | `Ransom note named this address.` |\n**ChainAbuse**\n\nChainAbuse reports for `bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh`:\nReports\n`2`\nCategories\n`PHISHING (1), RANSOMWARE (1)`\nChains\n`BTC`\nReference\n[ChainAbuse address page](https://www.chainabuse.com/address/bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh)\nRecent reports (2 of 2)\n- **Category**: `PHISHING` · **Created**: `2026-11-01T10:00:00Z` · **Trusted**: `yes` · **Description**: `Fake exchange login page asked for the seed phrase.`\n- **Category**: `RANSOMWARE` · **Created**: `2026-10-01T10:00:00Z` · **Trusted**: `no` · **Description**: `Ransom note named this address.`",
+ "unreached": {
+  "reports.0.id": "the report ID is not shown",
+  "reports.1.id": "the report ID is not shown"
+ }
 }

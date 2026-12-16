@@ -44,9 +44,9 @@ SHA256_RE = re.compile(r'^[A-Fa-f0-9]{64}$')
 
 
 def _is_ip(value):
+    # Not with an IPv6 zone (fe80::1%eth0): that is any text, a backtick too, and no address on the internet.
     try:
-        ipaddress.ip_address(value)
-        return True
+        return '%' not in value and bool(ipaddress.ip_address(value))
     except ValueError:
         return False
 
@@ -85,89 +85,69 @@ def _classify(raw):
 
 
 def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value from the API, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
+
+
+_TONES = {'critical': 'danger', 'high': 'danger', 'medium': 'warning'}
+
+
+def _items(payload, key):
+    value = payload.get(key)
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _table(title, items, limit, columns, what):
+    shown = items[:limit]
+    section = {'paragraph': f"{title} ({len(shown)} of {len(items)})", 'render': 'table',
+               'records': [{'fields': [{'name': name, 'value': read(item) or '-'} for name, read in columns]} for item in shown]}
+    if len(items) > limit:
+        section['raw_markdown'] = f"_…{len(items) - limit} more {what}(s) not shown._"
+    return section
 
 
 def _format(indicator, indicator_type, payload, max_threats, max_feeds):
+    """The card for Pulsedive's indicator, a not-found text, or None when the answer is not one."""
     if not isinstance(payload, dict):
         return None
-
-    # "Not found" detection — PulseDive returns an `error` field when the
-    # indicator hasn't been observed.
+    # "Not found": Pulsedive answers {"error": "Indicator not found."}.
     err = payload.get('error')
     if err and not payload.get('iid'):
-        return f"PulseDive: `{indicator}` not found in the dataset (`{_cell(err)}`)."
+        return f"PulseDive: `{_cell(indicator)}` not found in the dataset (`{_cell(err)}`)."
 
-    rows = []
-    rows.append(('Indicator', indicator))
     detected_type = payload.get('type')
-    if detected_type and detected_type != indicator_type:
-        rows.append(('Type', f"{detected_type} (queried as {indicator_type})"))
-    else:
-        rows.append(('Type', detected_type or indicator_type))
+    fields = [{'name': 'Type', 'value': f"{detected_type} (queried as {indicator_type})"
+               if detected_type and detected_type != indicator_type else detected_type or indicator_type}]
     risk = payload.get('risk_recommended') or payload.get('risk')
-    if risk:
-        rows.append(('Risk', risk))
-    first = payload.get('stamp_seen') or payload.get('stamp_added')
-    if first:
-        rows.append(('First seen', first))
-    updated = payload.get('stamp_updated')
-    if updated:
-        rows.append(('Last updated', updated))
-    manualrisk = payload.get('manualrisk') or payload.get('risk_manual')
-    if manualrisk:
-        rows.append(('Manual risk', manualrisk))
-
-    lines = [f"PulseDive lookup for `{indicator}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
-
+    for name, value in (('Risk', risk), ('Manual risk', payload.get('manualrisk') or payload.get('risk_manual')),
+                        ('Added', payload.get('stamp_added')), ('Last seen', payload.get('stamp_seen')),
+                        ('Last updated', payload.get('stamp_updated'))):
+        if value:
+            fields.append({'name': name, 'value': value})
+    factors = [str(factor.get('description')) for factor in _items(payload, 'riskfactors') if factor.get('description')]
+    if factors:
+        fields.append({'name': 'Risk factors', 'value': ', '.join(factors)})
     iid = payload.get('iid')
     if iid:
-        # A link only for PulseDive's numeric indicator ID; anything else in a code span.
+        # A link only for Pulsedive's numeric indicator ID; anything else as data.
         if re.fullmatch(r'[0-9]+', str(iid)):
-            lines.append(f"| Reference | [PulseDive indicator {iid}](https://pulsedive.com/indicator/?iid={iid}) |")
+            fields.append({'name': 'Reference', 'stixtype': 'x-mb:markdown',
+                           'value': f"[PulseDive indicator {iid}](https://pulsedive.com/indicator/?iid={iid})"})
         else:
-            lines.append(f"| Reference | `{_cell(iid)}` |")
-
-    threats = payload.get('threats') or []
-    if isinstance(threats, list) and threats:
-        total = len(threats)
-        truncated = total > max_threats
-        shown = threats[:max_threats]
-        lines.append('')
-        lines.append(f"**Threats ({len(shown)} of {total}):**")
-        for t in shown:
-            if not isinstance(t, dict):
-                continue
-            name = t.get('name') or '?'
-            cat = t.get('category') or ''
-            risk = t.get('risk') or ''
-            extra = ' · '.join(filter(None, [cat, risk]))
-            lines.append(f"- `{_cell(name)}`" + (f" — `{_cell(extra)}`" if extra else ''))
-        if truncated:
-            lines.append(f"_…{total - max_threats} more threat(s) not shown._")
-
-    feeds = payload.get('feeds') or []
-    if isinstance(feeds, list) and feeds:
-        total = len(feeds)
-        truncated = total > max_feeds
-        shown = feeds[:max_feeds]
-        lines.append('')
-        lines.append(f"**Feeds ({len(shown)} of {total}):**")
-        for f in shown:
-            if not isinstance(f, dict):
-                continue
-            name = f.get('name') or '?'
-            org = f.get('organization') or f.get('org') or ''
-            extra = org
-            lines.append(f"- `{_cell(name)}`" + (f" — `{_cell(extra)}`" if extra else ''))
-        if truncated:
-            lines.append(f"_…{total - max_feeds} more feed(s) not shown._")
-
-    return '\n'.join(lines)
+            fields.append({'name': 'Reference', 'value': iid})
+    section = {'preamble': f"PulseDive lookup for `{_cell(indicator)}`:", 'records': [{'fields': fields}]}
+    tone = _TONES.get(str(risk).lower())
+    if tone:
+        section['tone'] = tone
+    sections = [section]
+    threats, feeds = _items(payload, 'threats'), _items(payload, 'feeds')
+    if threats:
+        sections.append(_table('Threats', threats, max_threats, (
+            ('Name', lambda t: t.get('name')), ('Category', lambda t: t.get('category')), ('Risk', lambda t: t.get('risk'))), 'threat'))
+    if feeds:
+        sections.append(_table('Feeds', feeds, max_feeds, (
+            ('Name', lambda f: f.get('name')), ('Organization', lambda f: f.get('organization') or f.get('org'))), 'feed'))
+    return {'source': 'PulseDive', 'responses': sections}
 
 
 @cmdutils.handles(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL, cmdutils.MD5, cmdutils.SHA1, cmdutils.SHA256)
@@ -188,13 +168,12 @@ def process(command, channel, username, params, files, conn):
     base = (cfg.get('url') or '').rstrip('/') + '/'
     max_threats = int(getattr(settings, 'MAX_THREATS', 12))
     max_feeds = int(getattr(settings, 'MAX_FEEDS', 12))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
 
     if not key or key.startswith('<'):
         return {'messages': [{'text': 'PulseDive is not configured. Set `key` in `settings.py` (https://pulsedive.com/).'}]}
 
-    # /info.php is the read endpoint that doesn't queue a new scan.
-    url = base + 'info.php'
+    # The documented lookup by value (https://docs.pulsedive.com/); it does not queue a new scan.
+    url = base + 'indicator.php'
     try:
         resp = requests.get(
             url,
@@ -216,7 +195,7 @@ def process(command, channel, username, params, files, conn):
     if resp.status_code == 429:
         return {'messages': [{'text': 'PulseDive: rate-limited (HTTP 429). Free tier limits apply.'}]}
     if resp.status_code == 404:
-        return {'messages': [{'text': f"PulseDive: no record for `{indicator}`."}]}
+        return {'messages': [{'text': f"PulseDive: no record for `{_cell(indicator)}`."}]}
     if resp.status_code != 200:
         return {'messages': [{'text': f"PulseDive returned HTTP {resp.status_code}."}]}
 
@@ -226,12 +205,9 @@ def process(command, channel, username, params, files, conn):
         log.exception("pulsedive returned non-JSON")
         return {'messages': [{'text': 'PulseDive returned a non-JSON response.'}]}
 
-    text = _format(indicator, indicator_type, payload, max_threats, max_feeds)
-    if not text:
-        return {'messages': [{'text': f"PulseDive: unrecognised response shape for `{indicator}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    result = _format(indicator, indicator_type, payload, max_threats, max_feeds)
+    if not result:
+        return {'messages': [{'text': f"PulseDive: unrecognised response shape for `{_cell(indicator)}`."}]}
+    if isinstance(result, str):
+        return {'messages': [{'text': result}]}
+    return result

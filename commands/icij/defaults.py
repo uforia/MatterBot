@@ -10,7 +10,6 @@ APIURL = {
             'key': None, # Not needed: the reconciliation API is public
         },
 }
-CONTENTTYPE = 'application/json'
 LIMIT = 10 # Matches shown per search
 HELP = {
     'DEFAULT': {

@@ -10,7 +10,6 @@ APIURL = {
             'key': None, # Not needed: the search API is public, but allows only a few requests a minute
         },
 }
-CONTENTTYPE = 'application/json'
 BOARDS = ['pol'] # Board short names searched, e.g. ['pol', 'x']; see https://archive.4plebs.org/_/articles/faq/
 LIMIT = 5 # Posts shown per search
 EXCERPT = 160 # Characters of each post shown

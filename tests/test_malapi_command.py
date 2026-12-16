@@ -12,6 +12,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.append(str(REPO_ROOT))
 
+from matterbot_structured import to_legacy  # noqa: E402
+
 # https://malapi.io/winapi/CreateRemoteThread as served on 2026-12-13.
 PAGE = (REPO_ROOT / 'tests' / 'fixtures' / 'malapi' / 'CreateRemoteThread.html').read_text()
 # The texts and link addresses of the page that reach the reply. Not reached, as meant: the breadcrumb's
@@ -53,7 +55,8 @@ def _text(html, status_code=200, api='CreateRemoteThread'):
     sys.modules.pop('commands.malapi.command', None)
     try:
         command = importlib.import_module('commands.malapi.command')
-        return command.process('@malapi', 'soc', 'alice', [api], [], None)['messages'][0]['text'], sent
+        result = command.process('@malapi', 'soc', 'alice', [api], [], None)
+        return '\n'.join(m['text'] for m in to_legacy(result)['messages']), sent
     finally:
         sys.modules.pop('commands.malapi.command', None)
         if real is not None:
@@ -67,10 +70,12 @@ class PageTests(unittest.TestCase):
         text, sent = _text(PAGE)
         self.assertEqual(sent[0][0], 'https://malapi.io/winapi/CreateRemoteThread')
         self.assertEqual(sent[0][1]['Accept'], 'text/html')
-        self.assertIn('MalAPI record for `CreateRemoteThread`:', text)
-        self.assertIn('> `CreateRemoteThread is used to create a thread that runs in the virtual address space', text)
+        self.assertTrue(text.startswith('**MalAPI**\n\nMalAPI record for `CreateRemoteThread`:'))
         for row in ('| **API** | `CreateRemoteThread` |', '| **Library** | `Kernel32.dll` |',
                     '| **Techniques** | `Injection` |',
+                    '| **Description** | `CreateRemoteThread is used to create a thread that runs in the virtual address space of '
+                    'another process. Classic DLL injection and shellcode injection use it to start the injected code in the target.` |',
+                    '| **MalAPI** | [CreateRemoteThread on MalAPI](https://malapi.io/winapi/CreateRemoteThread) |',
                     '| **Reference** | `https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/'
                     'nf-processthreadsapi-createremotethread` |',
                     '| **Original contributor** | `mr.d0x @mrd0x` |', '| **Most recent update** | `2026-12-02` |'):
@@ -81,6 +86,22 @@ class PageTests(unittest.TestCase):
         page = PAGE.replace('<span class="tag">Injection</span>',
                             '<span class="tag">Injection</span> <span class="tag">Evasion</span>')
         self.assertIn('| **Techniques** | `Injection, Evasion` |', _text(page)[0])
+
+    def test_past_the_limit_how_many_more_there_are(self):
+        tags = ''.join(f'<span class="tag">T{n}</span> ' for n in range(14))
+        text = _text(PAGE.replace('<span class="tag">Injection</span>', tags))[0]
+        self.assertIn('| **Techniques** | `' + ', '.join(f'T{n}' for n in range(12)) + ' and 2 more` |', text)
+
+    def test_a_long_description_is_trimmed(self):
+        text = _text(PAGE.replace('Classic DLL injection', 'x' * 700))[0]
+        row = next(line for line in text.split('\n') if line.startswith('| **Description**'))
+        self.assertTrue(row.endswith('xxx…` |'))
+        self.assertEqual(len(row), len('| **Description** | `` |') + 600)
+
+    def test_a_label_that_is_not_words_is_data(self):
+        text = _text(PAGE.replace('<dt>Most recent update</dt>', '<dt>Updated (UTC)</dt>'))[0]
+        self.assertIn('| **Other** | `Updated (UTC): 2026-12-02` |', text)
+        self.assertNotIn('**Updated', text)
 
     def test_text_from_the_page_stays_in_its_cell(self):
         page = PAGE.replace('Kernel32.dll', 'K` @all [x](https://evil.example/) |y').replace(
@@ -114,6 +135,11 @@ class PageTests(unittest.TestCase):
         for html in ('', '<html><body><h1>Elsewhere</h1></body></html>', '{"library": "Kernel32.dll"}'):
             with self.subTest(html=html):
                 self.assertIn('is not laid out as this module expects', _text(html)[0])
+
+    def test_a_value_that_is_no_api_name_stays_in_its_code_span(self):
+        text, sent = _text(PAGE, api='a`b @here|x')
+        self.assertEqual(sent, [])
+        self.assertEqual(text, 'MalAPI: `ab @here/x` is not a valid Windows API identifier.')
 
     def test_an_api_the_site_does_not_have(self):
         self.assertEqual(_text('<main><h1>Not found</h1></main>', 404, 'NoSuchApi')[0],

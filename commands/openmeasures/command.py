@@ -64,18 +64,30 @@ def _cell(value):
 
 
 def _trim(value, n):
-    s = str(value or '')
+    s = ' '.join(str(value or '').split())
     return s if len(s) <= n else s[:n - 1].rstrip() + '…'
 
 
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
 def _when(value):
-    # Telegram and Gettr give seconds since 1970, the others a date string.
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        try:
-            return datetime.datetime.fromtimestamp(value, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
-        except (OverflowError, OSError, ValueError):
-            return str(value)
-    return str(value or '')
+    """A post's date as YYYY-MM-DD HH:MM UTC: Telegram and Gettr give seconds since 1970, the others an ISO date."""
+    try:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            when = datetime.datetime.fromtimestamp(value, datetime.timezone.utc)
+        elif isinstance(value, str) and value.strip():
+            when = datetime.datetime.fromisoformat(value.strip())
+            if not when.tzinfo:
+                # No time zone given: the time as sent, without claiming it is UTC.
+                return when.strftime('%Y-%m-%d %H:%M')
+            when = when.astimezone(datetime.timezone.utc)
+        else:
+            return ''
+        return when.strftime('%Y-%m-%d %H:%M UTC')
+    except (OverflowError, OSError, ValueError):
+        return str(value)
 
 
 def _hits(payload):
@@ -91,47 +103,50 @@ def _hits(payload):
     return inner['hits'], total, payload.get('created_key'), payload.get('content_key')
 
 
-def _format(query, answers, keyed):
+def _record(site, post, created_key, content_key):
+    """One record for a post, or None when it has no _source."""
+    source = post.get('_source') if isinstance(post, dict) else None
+    if not isinstance(source, dict):
+        return None
+    when = _when(source.get(created_key)) if isinstance(created_key, str) else ''
+    text = source.get(content_key) if isinstance(content_key, str) else ''
+    url = source.get('url') or source.get('link')
+    return {'fields': [
+        {'name': 'Site', 'value': site},
+        {'name': 'Date', 'value': when or '-'},
+        {'name': 'Post', 'value': _trim(text, 300) or '-'},
+        # Typed, so the renderer defangs it: a fringe domain is not auto-linked in the channel.
+        {'name': 'URL', 'value': url, 'stixtype': 'url'} if isinstance(url, str) and url.strip() else {'name': 'URL', 'value': '-'}]}
+
+
+def _sites(names):
+    return ', '.join(f'`{_cell(name)}`' for name in names)
+
+
+def _result(query, answers, failed, keyed):
     """`answers` is [(site, posts, total, date field, text field)], in the order the sites were asked."""
-    sites = ', '.join(site for site, *_ in answers)
-    shown = sum(len(posts) for _, posts, *_ in answers)
-    if not shown:
-        lines = [f"Open Measures: no results for `{_cell(query)}` (sites: `{_cell(sites)}`)."]
-    else:
-        total = sum(total for _, _, total, *_ in answers)
-        lines = [f"Open Measures results for `{_cell(query)}` on `{_cell(sites)}` — showing {shown} of {total}:", '']
-        number = 0
-        for site, posts, _, created_key, content_key in answers:
-            for post in posts:
-                source = post.get('_source') if isinstance(post, dict) else None
-                if not isinstance(source, dict):
-                    continue
-                number += 1
-                when = _when(source.get(created_key)) if isinstance(created_key, str) else ''
-                text = source.get(content_key) if isinstance(content_key, str) else ''
-                url = source.get('url') or source.get('link') or ''
-                lines.append(f"**{number}. `{_cell(site)}`** · `{_cell(when) or '?'}`")
-                if text:
-                    # Wrap in inline-code so upstream post text can't inject
-                    # @-mentions or markdown links via the blockquote.
-                    lines.append(f"> `{_trim(_cell(text), 300)}`")
-                if url and isinstance(url, str):
-                    # Defanged and in a code span: a fringe domain is not auto-linked in the channel.
-                    lines.append(f"  ↳ `{_cell(url.replace('http://', 'hxxp://').replace('https://', 'hxxps://'))}`")
-                lines.append('')
+    records = [record for site, posts, _, created_key, content_key in answers for record in
+               (_record(site, post, created_key, content_key) for post in posts) if record]
+    notes = [f"_No answer from {_sites([site])}: {why}._" for site, why in failed]
     if not keyed:
-        lines.extend(['' if lines[-1] else None, _FREE_TIER])
-    return '\n'.join(line for line in lines if line is not None).rstrip()
+        notes.append(_FREE_TIER)
+    asked = _sites(site for site, *_ in answers)
+    if not records:
+        return _text('\n\n'.join([f"Open Measures: no results for `{_cell(query)}` on {asked}."] + notes))
+    total = sum(total for _, _, total, *_ in answers)
+    return {'source': 'Open Measures', 'responses': [{
+        'preamble': f"Results for `{_cell(query)}` on {asked}:", 'render': 'list', 'records': records,
+        'raw_markdown': '\n\n'.join([f"_{len(records)} of the {total} posts found are shown._"] + notes)}]}
 
 
 def process(command, channel, username, params, files, conn):
     if not params:
-        return {'messages': [{'text': "Usage: `@openmeasures <search term>`."}]}
+        return _text("Usage: `@openmeasures <search term>`.")
 
     raw = ' '.join(params)
     query = _normalize_query(raw)
     if not query:
-        return {'messages': [{'text': "Open Measures: query rejected (1-200 printable chars)."}]}
+        return _text("Open Measures: query rejected (1-200 printable chars).")
 
     cfg = getattr(settings, 'APIURL', {}).get('openmeasures', {})
     base = (cfg.get('url') or '').rstrip('/') + '/'
@@ -139,18 +154,18 @@ def process(command, channel, username, params, files, conn):
     keyed = bool(key) and not key.startswith('<')
     sites = _normalize_sites(getattr(settings, 'DEFAULT_SITES', '')) or ['telegram']
     max_results = int(getattr(settings, 'MAX_RESULTS', 8))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
     # The API takes one site per request, so the results are shared between the sites.
     per_site = max(1, max_results // len(sites))
 
     headers = {
-        'Accept': settings.CONTENTTYPE,
+        'Accept': 'application/json',
         'User-Agent': 'MatterBot Open Measures module',
     }
     if keyed:
         headers['X-API-KEY'] = key
 
-    answers = []
+    # A site that fails costs only its own results.
+    answers, failed = [], []
     for site in sites:
         try:
             resp = requests.get(
@@ -161,28 +176,35 @@ def process(command, channel, username, params, files, conn):
                 timeout=(10, 30),
             )
         except requests.RequestException:
-            log.exception("openmeasures request failed")
-            return {'messages': [{'text': 'The Open Measures lookup failed; see the bot log for details.'}]}
+            log.exception(f"openmeasures request for {site} failed")
+            failed.append((site, 'the request failed (see the bot log)'))
+            continue
 
-        if resp.status_code == 401 or resp.status_code == 403:
-            return {'messages': [{'text': 'Open Measures: authentication failed — clear `key` for free tier or set a valid paid key.'}]}
+        if resp.status_code in (401, 403):
+            return _text('Open Measures: authentication failed — clear `key` for free tier or set a valid paid key.')
         if resp.status_code == 429:
-            return {'messages': [{'text': 'Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.'}]}
+            # The other sites would be refused as well.
+            if not answers:
+                return _text('Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.')
+            failed.extend((name, 'not asked, rate-limited (HTTP 429)') for name in sites[sites.index(site):])
+            break
         if resp.status_code != 200:
-            return {'messages': [{'text': f"Open Measures returned HTTP {resp.status_code}."}]}
-
+            failed.append((site, f"HTTP {resp.status_code}"))
+            continue
         try:
-            payload = resp.json()
+            found = _hits(resp.json())
         except ValueError:
-            log.exception("openmeasures returned non-JSON")
-            return {'messages': [{'text': 'Open Measures returned a non-JSON response.'}]}
-
-        found = _hits(payload)
+            log.warning(f"openmeasures: the answer for {site} is not JSON")
+            found = None
         if found is None:
-            return {'messages': [{'text': f"Open Measures: unrecognised response shape for `{_cell(query)}`."}]}
+            failed.append((site, 'an answer the module cannot read'))
+            continue
         answers.append((site, found[0][:per_site]) + found[1:])
 
-    text = _format(query, answers, keyed)
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-    return {'messages': [{'text': text}]}
+    if not answers:
+        return _text(f"Open Measures: no answer for `{_cell(query)}`. " + '; '.join(f"{site}: {why}" for site, why in failed) + '.')
+    try:
+        return _result(query, answers, failed, keyed)
+    except Exception:
+        log.exception("openmeasures: the answer could not be read")
+        return _text('The Open Measures lookup failed; see the bot log for details.')

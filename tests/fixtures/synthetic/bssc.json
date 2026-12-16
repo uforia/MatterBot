@@ -1,0 +1,52 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Its shape is the documented Threat Intel Insight answer (https://apidocs.securitycloud.symantec.com/, insight_api.md); one answer serves both requests, so it also holds the token answer's fields.",
+ "query": "example.com",
+ "answer": {
+  "access_token": "synthetic-token",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "network": "example.com",
+  "firstSeen": "2025-03-01",
+  "lastSeen": "2026-12-01",
+  "reputation": "BAD",
+  "reputationConfidence": 90,
+  "prevalence": "Low",
+  "prevalenceBand": "LessThanFifty",
+  "targetOrgs": {
+   "topCountries": [
+    "US",
+    "NL"
+   ],
+   "topIndustries": [
+    "Government",
+    "Financial Services"
+   ]
+  },
+  "actors": [
+   "Example Actor"
+  ],
+  "associatedReferences": [
+   {
+    "url": "https://example.org/report",
+    "description": "A public report"
+   }
+  ],
+  "threatRiskLevel": {
+   "level": 9
+  },
+  "categorization": {
+   "categories": [
+    {
+     "id": 43,
+     "name": "Malicious Sources/Malnets"
+    }
+   ]
+  }
+ },
+ "unreached": {
+  "access_token": "the token answer: sent back as a header, never shown",
+  "token_type": "the token answer: not shown",
+  "network": "the API's echo of the value asked; the value asked is shown"
+ },
+ "reply": "**Broadcom Symantec Security Cloud**\n\nBroadcom Symantec Security Cloud for `example.com`:\n\n| Field | Value |\n| :- | :- |\n| **Reputation** | `BAD (confidence 90)` |\n| **Threat Risk Level** | `9` |\n| **Categories** | `Malicious Sources/Malnets` |\n| **First Seen** | `2025-03-01` |\n| **Last Seen** | `2026-12-01` |\n| **Prevalence** | `Low` |\n| **Prevalence Band** | `LessThanFifty` |\n| **Targeted Countries** | :flag-us: `US`, :flag-nl: `NL` |\n| **Targeted Industries** | `Government, Financial Services` |\n| **Threat Actors** | `Example Actor` |\n\n#### Associated references\n\n| Description | Link |\n| :- | :- |\n| `A public report` | [Open](https://example.org/report) |\n**Broadcom Symantec Security Cloud**\n\nBroadcom Symantec Security Cloud for `example.com`:\nReputation\n`BAD (confidence 90)`\nThreat Risk Level\n`9`\nCategories\n`Malicious Sources/Malnets`\nFirst Seen\n`2025-03-01`\nLast Seen\n`2026-12-01`\nPrevalence\n`Low`\nPrevalence Band\n`LessThanFifty`\nTargeted Countries\n:flag-us: `US`, :flag-nl: `NL`\nTargeted Industries\n`Government, Financial Services`\nThreat Actors\n`Example Actor`\nAssociated references\n- **Description**: `A public report` · **Link**: [Open](https://example.org/report)"
+}

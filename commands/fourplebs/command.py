@@ -38,6 +38,7 @@ NO_RESULTS = {'error': 'No results found.'}
 # Board names and post numbers go into a bare link, so they must be plain ASCII.
 _BOARD_RE = re.compile(r'[a-z0-9]{1,10}')
 _NUMBER_RE = re.compile(r'[0-9]{1,20}')
+_MARKDOWN = 'x-mb:markdown'
 
 def _cell(value):
     return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
@@ -66,8 +67,8 @@ def _excerpt(comment, query):
             break
     return ('…' if start else '') + text[start:start + size] + ('…' if start + size < len(text) else '')
 
-def _row(post, boards, query):
-    """One table row for a post, or None when the post is not an object."""
+def _record(post, boards, query):
+    """One record for a post, or None when the post is not an object."""
     if not isinstance(post, dict):
         return None
     when = '-'
@@ -79,30 +80,36 @@ def _row(post, boards, query):
             pass
     comment = post.get('comment')
     excerpt = _excerpt(comment, query) if isinstance(comment, str) else ''
-    excerpt = f'`{excerpt}`' if excerpt else '-'
     board = post.get('board')
     board = board.get('shortname') if isinstance(board, dict) else None
     num, thread, subnum = (_number(post.get(field)) for field in ('num', 'thread_num', 'subnum'))
-    link = '-'
+    link = None
     if board in boards and num and thread:
         anchor = num if subnum in (None, '0') else f'{num}_{subnum}'
-        link = f"{settings.APIURL['fourplebs']['archive']}{board}/thread/{thread}/#{anchor}"
-    return f"| {when} | {excerpt} | {link} |\n"
+        link = f"[{anchor}]({settings.APIURL['fourplebs']['archive']}{board}/thread/{thread}/#{anchor})"
+    return {'fields': [
+        {'name': 'Date (UTC)', 'value': when},
+        {'name': 'Excerpt', 'value': excerpt or '-'},
+        {'name': 'Post', 'value': link or '-', **({'stixtype': _MARKDOWN} if link else {})}]}
+
+
+def _text(text):
+    return {'messages': [{'text': text}]}
+
 
 def process(command, channel, username, params, files, conn):
-    messages = []
     query = ' '.join(params).strip() if params else ''
     if not query:
-        return {'messages': [{'text': 'You must specify text to search the 4plebs archive for, for example `@4plebs mattermost`!'}]}
+        return _text('You must specify text to search the 4plebs archive for, for example `@4plebs mattermost`!')
     if len(query) > MAX_QUERY:
-        return {'messages': [{'text': f'That search text is too long (at most {MAX_QUERY} characters).'}]}
+        return _text(f'That search text is too long (at most {MAX_QUERY} characters).')
     boards = _boards()
     if not boards:
-        return {'messages': [{'text': 'No 4plebs boards to search: set BOARDS to board short names such as `pol`.'}]}
+        return _text('No 4plebs boards to search: set BOARDS to board short names such as `pol`.')
     where = ', '.join(f'/{board}/' for board in boards)
     shown = _cell(query)
     headers = {
-        'Accept': settings.CONTENTTYPE,
+        'Accept': 'application/json',
         'User-Agent': 'MatterBot integration for 4plebs v1.0 (+https://github.com/uforia/MatterBot)',
     }
     try:
@@ -111,38 +118,30 @@ def process(command, channel, username, params, files, conn):
             if response.status_code == 429:
                 seconds = _number(response.headers.get('Retry-After'))
                 wait = f'in {seconds} seconds' if seconds else 'later'
-                messages.append({'text': f'4plebs search limit reached (a few searches a minute), try again {wait} ...'})
-                return {'messages': messages}
+                return _text(f'4plebs search limit reached (a few searches a minute), try again {wait} ...')
             # 4plebs documents "no results" as HTTP 500; the live API answers it with 200.
             if response.status_code not in (200, 500):
                 log.warning(f"4plebs search answered HTTP {response.status_code}")
-                messages.append({'text': FAILED})
-                return {'messages': messages}
+                return _text(FAILED)
             status, json_response = response.status_code, response.json()
         if json_response == NO_RESULTS:
-            messages.append({'text': f'No posts in the 4plebs archive of 4chan {where} contain: `{shown}`'})
-            return {'messages': messages}
+            return _text(f'No posts in the 4plebs archive of 4chan {where} contain: `{shown}`')
         page = json_response.get('0') if isinstance(json_response, dict) else None
         posts = page.get('posts') if isinstance(page, dict) else None
         # Only the API's own "No results found." answer may say that nothing was found.
         if status != 200 or not isinstance(posts, list):
             if status != 200:
                 log.warning(f"4plebs search answered HTTP {status}")
-            messages.append({'text': FAILED})
-            return {'messages': messages}
-        rows = [row for row in (_row(post, boards, query) for post in posts) if row][:settings.LIMIT]
-        if not rows:
-            messages.append({'text': FAILED})
-            return {'messages': messages}
+            return _text(FAILED)
+        records = [record for record in (_record(post, boards, query) for post in posts) if record][:settings.LIMIT]
+        if not records:
+            return _text(FAILED)
         meta = json_response.get('meta')
         total = _number(meta.get('total_found')) if isinstance(meta, dict) else None
-        message = f"**4plebs archive search of 4chan {where} for:** `{shown}`\n\n"
-        message += f"Posts found: {total}, the newest {len(rows)} shown.\n\n" if total else f"The newest {len(rows)} posts found.\n\n"
-        message += "| Date (UTC) | Excerpt | Post |\n"
-        message += "| :- | :- | :- |\n"
-        message += ''.join(rows)
-        messages.append({'text': message})
+        found = f"_Posts found: {total}, the newest {len(records)} shown._" if total else f"_The newest {len(records)} posts found._"
+        return {'source': '4plebs', 'responses': [{
+            'preamble': f"Archive search of 4chan {where} for `{shown}`:", 'render': 'table', 'records': records,
+            'raw_markdown': found}]}
     except Exception:
         log.exception("fourplebs module error")
-        messages.append({'text': 'The 4plebs search failed; see the bot log for details.'})
-    return {'messages': messages}
+        return _text('The 4plebs search failed; see the bot log for details.')

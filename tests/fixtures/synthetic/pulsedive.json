@@ -23,7 +23,7 @@
    }
   ]
  },
- "reply": "PulseDive lookup for `evil-hosting.example`:\n| Field | Value |\n| :- | :- |\n| **Indicator** | `evil-hosting.example` |\n| **Type** | `domain` |\n| **Risk** | `high` |\n| **First seen** | `2025-03-02 10:11:12` |\n| **Last updated** | `2026-11-30 08:00:00` |\n| Reference | [PulseDive indicator 57](https://pulsedive.com/indicator/?iid=57) |\n\n**Threats (1 of 1):**\n- `Zloader` — `malware · high`\n\n**Feeds (1 of 1):**\n- `Zloader C2 Feed` — `abuse.ch`",
+ "reply": "**PulseDive**\n\nPulseDive lookup for `evil-hosting.example`:\n\n| Field | Value |\n| :- | :- |\n| **Type** | `domain` |\n| **Risk** | `high` |\n| **Added** | `2025-03-02 10:11:12` |\n| **Last updated** | `2026-11-30 08:00:00` |\n| **Reference** | [PulseDive indicator 57](https://pulsedive.com/indicator/?iid=57) |\n\n#### Threats (1 of 1)\n\n| Name | Category | Risk |\n| :- | :- | :- |\n| `Zloader` | `malware` | `high` |\n\n#### Feeds (1 of 1)\n\n| Name | Organization |\n| :- | :- |\n| `Zloader C2 Feed` | `abuse.ch` |\n**PulseDive**\n\nPulseDive lookup for `evil-hosting.example`:\nType\n`domain`\nRisk\n`high`\nAdded\n`2025-03-02 10:11:12`\nLast updated\n`2026-11-30 08:00:00`\nReference\n[PulseDive indicator 57](https://pulsedive.com/indicator/?iid=57)\nThreats (1 of 1)\n- **Name**: `Zloader` · **Category**: `malware` · **Risk**: `high`\nFeeds (1 of 1)\n- **Name**: `Zloader C2 Feed` · **Organization**: `abuse.ch`",
  "unreached": {
   "risk": "`risk_recommended` is shown in its place"
  }

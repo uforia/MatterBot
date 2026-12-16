@@ -1,0 +1,26 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads, in the shape of its answer (tests/fixtures/commands/icij.json). tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "Example Holdings",
+ "answer": {
+  "result": [
+   {
+    "id": "12345",
+    "name": "EXAMPLE HOLDINGS LIMITED",
+    "description": "Entity node extracted from the Example Papers data.",
+    "match": false,
+    "score": 80.0,
+    "types": [
+     {
+      "id": "https://offshoreleaks.icij.org/schema/oldb/entity",
+      "name": "Entity"
+     }
+    ]
+   }
+  ]
+ },
+ "reply": "**ICIJ Offshore Leaks**\n\nSearch for `Example Holdings`:\n\n| Name | Type | Source | Score | Link |\n| :- | :- | :- | :- | :- |\n| `EXAMPLE HOLDINGS LIMITED` | `Entity` | `Entity node extracted from the Example Papers data.` | `80` | [12345](https://offshoreleaks.icij.org/nodes/12345) |\n\n_Names are matched by similarity (score 0-100). A listing is not evidence of wrongdoing._\n**ICIJ Offshore Leaks**\n\nSearch for `Example Holdings`:\n- **Name**: `EXAMPLE HOLDINGS LIMITED` · **Type**: `Entity` · **Source**: `Entity node extracted from the Example Papers data.` · **Score**: `80` · **Link**: [12345](https://offshoreleaks.icij.org/nodes/12345)\n\n_Names are matched by similarity (score 0-100). A listing is not evidence of wrongdoing._",
+ "unreached": {
+  "result.0.id": "shown only as the link, for a node id of digits",
+  "result.0.types.0.id": "the module does not show it"
+ }
+}

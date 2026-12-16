@@ -1,0 +1,10 @@
+{
+ "note": "Not recorded from the site: a page laid out as malapi.io's (tests/fixtures/malapi/CreateRemoteThread.html), built from what the module reads. tests/test_command_render.py feeds hostile text through it; tests/test_malapi_command.py does so for each text and link of the recorded page.",
+ "query": "VirtualAllocEx",
+ "raw": true,
+ "answer": "<html><body><main class=\"narrow\"><p class=\"dim\"><a href=\"/apis\">APIs</a> / Kernel32.dll</p><h1 class=\"mono\">VirtualAllocEx</h1><p style=\"margin-top: 16px\"><span class=\"tag\">Injection</span> <span class=\"tag\">Evasion</span></p><p>VirtualAllocEx allocates memory in another process.</p><dl class=\"facts\"><dt>Reference</dt><dd><a href=\"https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualallocex\">Microsoft documentation</a></dd><dt>Most recent update</dt><dd>2026-12-02</dd></dl><p class=\"actions-inline\"><a href=\"/contribute?edit=VirtualAllocEx\">Suggest an edit</a></p></main></body></html>",
+ "reply": "**MalAPI**\n\nMalAPI record for `VirtualAllocEx`:\n\n| Field | Value |\n| :- | :- |\n| **API** | `VirtualAllocEx` |\n| **Library** | `Kernel32.dll` |\n| **Techniques** | `Injection, Evasion` |\n| **Description** | `VirtualAllocEx allocates memory in another process.` |\n| **Reference** | `https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualallocex` |\n| **Most recent update** | `2026-12-02` |\n| **MalAPI** | [VirtualAllocEx on MalAPI](https://malapi.io/winapi/VirtualAllocEx) |\n**MalAPI**\n\nMalAPI record for `VirtualAllocEx`:\nAPI\n`VirtualAllocEx`\nLibrary\n`Kernel32.dll`\nTechniques\n`Injection, Evasion`\nDescription\n`VirtualAllocEx allocates memory in another process.`\nReference\n`https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualallocex`\nMost recent update\n`2026-12-02`\nMalAPI\n[VirtualAllocEx on MalAPI](https://malapi.io/winapi/VirtualAllocEx)",
+ "unreached": {
+  "": "hostile text in place of the whole page is no page laid out as the module expects: it gets the module's own reply. tests/test_malapi_command.py puts it in each text and link of the recorded page."
+ }
+}

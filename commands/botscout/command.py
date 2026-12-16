@@ -84,52 +84,55 @@ def _ask(url, query, headers):
 
 
 def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+    """A value, safe in a code span: no backtick, pipe or line break."""
+    return ' '.join(str(value).replace('`', '').replace('|', '/').split())
+
+
+def _reply(text):
+    return {'messages': [{'text': text}]}
+
+
+def _card(query, verdict, seen):
+    fields = [{'name': 'Verdict', 'value': 'Listed as a bot' if verdict == 'y' else 'Not listed'}]
+    # How often BotScout saw the value, as each kind of value it was seen as. A field's name is
+    # Markdown, so only a kind this module names is one; any other kind is data.
+    fields += [{'name': kind, 'value': str(hits), 'group': 'Times Seen'} if kind in FIELDS.values()
+               else {'name': 'Other', 'value': f"{kind}: {hits}", 'group': 'Times Seen'} for kind, hits in seen]
+    section = {'preamble': f"BotScout for `{_cell(query)}`:", 'records': [{'fields': fields}]}
+    if verdict == 'y':
+        section['tone'] = 'danger'
+    return {'source': 'BotScout', 'responses': [section]}
 
 
 @cmdutils.ai_accepts(cmdutils.IP)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    stripchars = '`\n\r\'\"'
-    regex = re.compile('[%s]' % stripchars)
-    messages = []
+    regex = re.compile('[`\n\r\'"]')
     headers = {
         'User-Agent': 'MatterBot integration for BotScout v1.0',
     }
-    if len(params):
-        query = regex.sub('',params[0])
-        try:
-            url = settings.APIURL['botscout']['url']
-            status, body = _ask(url, query, headers)
-            if status == 200 and not body and url.endswith('all='):
-                # `all=` answers some values with an empty body that the parameter for
-                # their own kind does answer (seen for an e-mail address), so ask that.
-                status, body = _ask(url[:-len('all=')] + _specific(query) + '=', query, headers)
-            if status != 200:
-                messages.append({'text': f"BotScout did not answer the lookup (HTTP {status})."})
-            else:
-                verdict, seen = _read(body)
-                if verdict is None:
-                    # Neither Y nor N is not "safe": say what came back and give no verdict.
-                    reason = f"it said: `{regex.sub('', body)[:200]}`" if body else 'its answer was empty'
-                    messages.append({'text': f"BotScout gave no verdict for `{query}`: {reason}."})
-                else:
-                    message = f"| BotScout results | `{query}` |\n"
-                    message += "| :- | -: |\n"
-                    message += "| **Verdict** "
-                    message += "| `Bot / Malicious` :red_circle: |\n" if verdict == 'y' else "| `Not listed` :white_circle: |\n"
-                    for kind, hits in seen:
-                        message += f"| **Seen As** | `{_cell(kind)}` |\n"
-                        message += f"| **Detected** | `{_cell(hits)}` times |\n"
-                    message += "\n\n"
-                    messages.append({'text': message})
-        except Exception:
-            # Never interpolate str(e) into a channel message: for this module the
-            # API key is in the request URL, and an HTTP error's string carries that
-            # URL, so str(e) leaks the key into the channel. The traceback is logged
-            # server-side above; the channel gets a flat, credential-free line.
-            log.exception("botscout module error")
-            messages.append({'text': 'The BotScout lookup failed; see the bot log for details.'})
-        finally:
-            return {'messages': messages}
+    query = regex.sub('', str(params[0])).strip() if params else ''
+    if not query:
+        return _reply('Give `@botscout` an IP address, an e-mail address or a name.')
+    try:
+        url = settings.APIURL['botscout']['url']
+        status, body = _ask(url, query, headers)
+        if status == 200 and not body and url.endswith('all='):
+            # `all=` answers some values with an empty body that the parameter for
+            # their own kind does answer (seen for an e-mail address), so ask that.
+            status, body = _ask(url[:-len('all=')] + _specific(query) + '=', query, headers)
+        if status != 200:
+            return _reply(f"BotScout did not answer the lookup (HTTP {status}).")
+        verdict, seen = _read(body)
+        if verdict is None:
+            # Neither Y nor N is not "safe": say what came back and give no verdict.
+            reason = f"it said: `{_cell(body[:200])}`" if body else 'its answer was empty'
+            return _reply(f"BotScout gave no verdict for `{_cell(query)}`: {reason}.")
+        return _card(query, verdict, seen)
+    except Exception:
+        # Never interpolate str(e) into a channel message: for this module the
+        # API key is in the request URL, and an HTTP error's string carries that
+        # URL, so str(e) leaks the key into the channel. The traceback is logged
+        # server-side; the channel gets a flat, credential-free line.
+        log.exception("botscout module error")
+        return _reply('The BotScout lookup failed; see the bot log for details.')

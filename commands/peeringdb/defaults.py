@@ -11,13 +11,13 @@ APIURL = {
         'key': '',
     },
 }
-CONTENTTYPE = 'application/json'
-MAX_IX = 10
-MAX_FAC = 10
-MAX_OUTPUT_CHARS = 8000
+MAX_IX = 10  # Internet exchanges shown, the most capacity first
+MAX_FAC = 10  # Facilities shown
 HELP = {
     'DEFAULT': {
         'args': '<ASN | AS<number>>',
-        'desc': 'Look up network info on PeeringDB for an autonomous system: organisation, network type, IRR AS-set, traffic estimate, IXPs and facilities. No auth required.',
+        'desc': 'Look up an autonomous system on PeeringDB: its network record (type, scope, traffic ratio, '
+                'IRR AS-set, peering policy, prefixes), its ports at internet exchanges and its facilities. '
+                'No key needed.',
     },
 }

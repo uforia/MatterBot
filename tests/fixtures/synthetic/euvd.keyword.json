@@ -1,0 +1,42 @@
+{
+ "note": "Not recorded as a whole: the shape of EUVD's answer to search?text=log4j&size=3, recorded on 2026-12-16, trimmed to the fields its results table shows. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "search log4j",
+ "params": [
+  "search",
+  "log4j"
+ ],
+ "answer": {
+  "items": [
+   {
+    "id": "EUVD-2026-157313",
+    "aliases": "GHSA-frw2-76c8-crq3\nCVE-2026-153082\n",
+    "baseScore": 8.5,
+    "baseScoreVersion": "4.0",
+    "epss": 0.0,
+    "dateUpdated": "Dec 15, 2026, 10:22:40 PM",
+    "description": "Uncontrolled search path element in the optional Linux Log4j, Spring4Shell and Apache Commons Text scans of Cyberwatch Vulnerability Manager and Compliance Manager 11.0.2 before 16.3.0 allows a local unprivileged user of a monitored Linux asset to execute arbitrary code as root, when one of these scans runs through the Cyberwatch agent in its default configuration or through an SSH agentless connection whose account can use sudo, via a Python module placed in the shared /tmp directory, from which the scan started its Python program."
+   },
+   {
+    "id": "EUVD-2026-144864",
+    "aliases": "GHSA-jgwp-9v94-4596\nCVE-2026-135760\n",
+    "baseScore": 8.6,
+    "baseScoreVersion": "4.0",
+    "epss": 0.7,
+    "dateUpdated": "Dec 7, 2026, 4:07:11 PM",
+    "description": "External control of a file path in Revenera FlexNet Publisher lmadmin versions 11.19.10 and prior allows a remote authenticated administrator to inject a Log4j FileAppender path through the system configuration endpoint. When the service restarts, it creates an arbitrary file, such as an executable script, at a location the attacker chooses. This vulnerability can be chained with CVE-2026-19572."
+   },
+   {
+    "id": "EUVD-2025-211117",
+    "aliases": "GHSA-h7jm-p2j6-phjf\nCVE-2025-7203\n",
+    "baseScore": 4.9,
+    "baseScoreVersion": "3.1",
+    "epss": 0.15,
+    "dateUpdated": "Oct 20, 2026, 7:33:23 PM",
+    "description": "The Management Console and product files expose sensitive data, including remote log server credentials, truststore passwords, and keystore passwords, in plain text. This occurs because the system does not sufficiently protect or obscure these credentials when the remote logging feature is enabled.\n\nAn attacker with administrative access to the Management Console or direct access to product files can retrieve these sensitive credentials. This allows for potential manipulation of log entries and compromise of the integrity and confidentiality of the remote log server."
+   }
+  ],
+  "total": 3
+ },
+ "reply": "**EUVD**\n\nEUVD results for `log4j`: 3 found.\n\n| EUVD ID | Aliases | CVSS | EPSS | Updated | Description |\n| :- | :- | :- | :- | :- | :- |\n| [EUVD-2026-157313](https://euvd.enisa.europa.eu/vulnerability/EUVD-2026-157313) | `GHSA-frw2-76c8-crq3, CVE-2026-153082` | `8.5 (CVSS 4.0)` | `0.0%` | `Dec 15, 2026, 10:22:40 PM` | `Uncontrolled search path element in the optional Linux Log4j, Spring4Shell and Apache Commons Text scans of Cyberwatch Vulnerability Manager and Compliance Manager 11.0.2 before 16.3.0 allows a local unprivileged user of a monitored Linux asset to execute arbitrary code as root, when one of these scans runs through the Cyberwatch agent in its default configuration or through an SSH agentless connection whose account can use sudo, via a Python module placed in the shared /tmp directory, from which the scan started its Python program.` |\n| [EUVD-2026-144864](https://euvd.enisa.europa.eu/vulnerability/EUVD-2026-144864) | `GHSA-jgwp-9v94-4596, CVE-2026-135760` | `8.6 (CVSS 4.0)` | `0.7%` | `Dec 7, 2026, 4:07:11 PM` | `External control of a file path in Revenera FlexNet Publisher lmadmin versions 11.19.10 and prior allows a remote authenticated administrator to inject a Log4j FileAppender path through the system configuration endpoint. When the service restarts, it creates an arbitrary file, such as an executable script, at a location the attacker chooses. This vulnerability can be chained with CVE-2026-19572.` |\n| [EUVD-2025-211117](https://euvd.enisa.europa.eu/vulnerability/EUVD-2025-211117) | `GHSA-h7jm-p2j6-phjf, CVE-2025-7203` | `4.9 (CVSS 3.1)` | `0.15%` | `Oct 20, 2026, 7:33:23 PM` | `The Management Console and product files expose sensitive data, including remote log server credentials, truststore passwords, and keystore passwords, in plain text. This occurs because the system does not sufficiently protect or obscure these credentials when the remote logging feature is enabled.  An attacker with administrative access to the Management Console or direct access to product files can retrieve these sensitive credentials. This allows for potential manipulation of log entries and compromise of the integrity and confidentiality of the remote log server.` |\n**EUVD**\n\nEUVD results for `log4j`: 3 found.\n- **EUVD ID**: [EUVD-2026-157313](https://euvd.enisa.europa.eu/vulnerability/EUVD-2026-157313) · **Aliases**: `GHSA-frw2-76c8-crq3, CVE-2026-153082` · **CVSS**: `8.5 (CVSS 4.0)` · **EPSS**: `0.0%` · **Updated**: `Dec 15, 2026, 10:22:40 PM` · **Description**: `Uncontrolled search path element in the optional Linux Log4j, Spring4Shell and Apache Commons Text scans of Cyberwatch Vulnerability Manager and Compliance Manager 11.0.2 before 16.3.0 allows a local unprivileged user of a monitored Linux asset to execute arbitrary code as root, when one of these scans runs through the Cyberwatch agent in its default configuration or through an SSH agentless connection whose account can use sudo, via a Python module placed in the shared /tmp directory, from which the scan started its Python program.`\n- **EUVD ID**: [EUVD-2026-144864](https://euvd.enisa.europa.eu/vulnerability/EUVD-2026-144864) · **Aliases**: `GHSA-jgwp-9v94-4596, CVE-2026-135760` · **CVSS**: `8.6 (CVSS 4.0)` · **EPSS**: `0.7%` · **Updated**: `Dec 7, 2026, 4:07:11 PM` · **Description**: `External control of a file path in Revenera FlexNet Publisher lmadmin versions 11.19.10 and prior allows a remote authenticated administrator to inject a Log4j FileAppender path through the system configuration endpoint. When the service restarts, it creates an arbitrary file, such as an executable script, at a location the attacker chooses. This vulnerability can be chained with CVE-2026-19572.`\n- **EUVD ID**: [EUVD-2025-211117](https://euvd.enisa.europa.eu/vulnerability/EUVD-2025-211117) · **Aliases**: `GHSA-h7jm-p2j6-phjf, CVE-2025-7203` · **CVSS**: `4.9 (CVSS 3.1)` · **EPSS**: `0.15%` · **Updated**: `Oct 20, 2026, 7:33:23 PM` · **Description**: `The Management Console and product files expose sensitive data, including remote log server credentials, truststore passwords, and keystore passwords, in plain text. This occurs because the system does not sufficiently protect or obscure these credentials when the remote logging feature is enabled.  An attacker with administrative access to the Management Console or direct access to product files can retrieve these sensitive credentials. This allows for potential manipulation of log entries and compromise of the integrity and confidentiality of the remote log server.`",
+ "unreached": {}
+}
