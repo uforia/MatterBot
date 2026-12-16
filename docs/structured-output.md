@@ -175,13 +175,13 @@ Ported so far:
 | `bootloaders` | one section per matching entry (at most `MAX_ENTRIES`), its Samples and Links in groups; detection rules and resources as links, not downloads |
 | `variot` | a vulnerability or an exploit as one record (an exploit's code attached), `tone` from the CVSS v3 rating; a search as a table, a CVE looked up as a CVE |
 | `dnstwister` | a table of the lookalikes that resolve or have a mail server: lookalike typed `domain-name` and address typed by its version, so both are defanged; the counts (checked, with neither, failed, over the request limit) as notes |
+| `kaspersky` | the zone with its documented meaning (`tone` from it) and the general information as a card, addresses and names typed so they are defanged, the categories read from the general information; a file's detections as a table, the description a link only to a page on threats.kaspersky.com |
+| `proxycheck` | one record in three groups (Network, Location, Detections): the risk score as a number with its `tone`, the kinds of service it is flagged and not flagged as, the attacks seen; the country by `cmdutils.country_field()` |
+| `validin` | a table per record type in the documented order, NX last, the latest first (at most `MAX_RECORDS_PER_TYPE`), times as dates, addresses and names typed by their shape; the name only when it is not the value asked about |
 | `malpedia` | a section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group; malware families as a table; a sample attached as a zip |
 | `docspell` | search results as a table, newest first, the highlights as `x-mb:markdown` with the document's text in code spans; each result's document attached; uploads as a table |
 | `grayhat` | the newest file of each bucket as a table, newest first (at most `MAX_BUCKETS`); every file attached as CSV |
 | `misp` | the events as a table, the event's ID as a link to it on the instance (`x-mb:markdown`) |
-| `kaspersky` | the zone with its documented meaning (`tone` from it) and the general information as a card, addresses and names typed so they are defanged, the categories read from the general information; a file's detections as a table, the description a link only to a page on threats.kaspersky.com |
-| `proxycheck` | one record in three groups (Network, Location, Detections): the risk score as a number with its `tone`, the kinds of service it is flagged and not flagged as, the attacks seen; the country by `cmdutils.country_field()` |
-| `validin` | a table per record type in the documented order, NX last, the latest first (at most `MAX_RECORDS_PER_TYPE`), times as dates, addresses and names typed by their shape; the name only when it is not the value asked about |
 
 A flag next to a country is the module's Markdown, so `cmdutils.country_field()`
 builds it: with the flag only when the code is two letters and the name cannot
