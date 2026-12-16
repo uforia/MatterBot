@@ -8,34 +8,22 @@ APIURL = {
             'url': 'https://euvdservices.enisa.europa.eu/api/',
         },
 }
-CONTENTTYPE = 'application/json'
-SEVERITIES = {
-    'low': 4.0,
-    'medium': 7.0,
-    'high': 9.0,
-    'critical': 10,
-}
+# The most pages of 100 results one search reads; EUVD has tens of thousands for a word such as `linux`.
+MAX_PAGES = 5
 HELP = {
     'DEFAULT': {
-        'args': None,
-        'desc': 'Query the EUVD API for various types of information. This module '
-                'will include a valid JSON response for CVE details. Possible subcommands '
-                'are `search`, `cve`.',
+        'args': '<CVE ID>',
+        'desc': 'Query ENISA\'s EU Vulnerability Database. A CVE ID shows its EUVD record; the subcommands '
+                'are `search` and `euvd`.',
     },
     'search': {
-        'args': '<keyword1,keyword2,...,keyword#> [cvss:<low,medium,high,critical>]',
-        'desc': 'Search through the EUVD database for vulnerabilities that include '
-                'all of <keyword1>, <keyword2>, etc., optionally limiting the search '
-                'by CVSS severity. If there are more than 10 results, the 10 most '
-                'recently updated CVEs will be displayed, and the complete result set '
-                'will be included as a CSV download.',
+        'args': '<keyword> [<keyword> ...] [cvss:<low|medium|high|critical>]',
+        'desc': 'Search the EUVD for vulnerabilities that match the keywords, optionally only those of at least the '
+                'given CVSS rating. The 10 most recently updated are shown; with more, every result read is attached '
+                'as a CSV. At most MAX_PAGES pages of 100 are read.',
     },
     'euvd': {
         'args': '<EUVD ID>',
-        'desc': 'Grab the detailed description for the given EUVD-ID. Output will '
-                'include a JSON download.',
+        'desc': 'Show the EUVD record for the given EUVD ID, such as `EUVD-2021-34768`.',
     },
 }
-
-# Note: if you use the public EUVD API, you may end up being blocked if you overuse
-# the API or otherwise hit the rate limits.

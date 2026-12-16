@@ -1,17 +1,32 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "euvd EUVD-2021-28495",
+ "note": "Not recorded as a whole: the shape of EUVD's answer to enisaid?id=EUVD-2021-1046, recorded on 2026-12-16, trimmed to the fields the module reads, its references replaced with example.org links. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "euvd EUVD-2021-1046",
  "params": [
   "euvd",
-  "EUVD-2021-28495"
+  "EUVD-2021-1046"
  ],
  "answer": {
-  "id": "EUVD-2021-28495",
-  "datePublished": "2021-12-10T10:15:09Z",
-  "dateUpdated": "2026-12-01T00:00:00Z",
-  "description": "Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.",
-  "epss": "94.36",
-  "baseScore": "10.0"
+  "id": "EUVD-2021-1046",
+  "description": "HashiCorp Nomad and Nomad Enterprise up to 0.10.2 incorrectly validated role/region associated with TLS certificates used for mTLS RPC, and were susceptible to privilege escalation. Fixed in 0.10.3.",
+  "datePublished": "Jan 31, 2020, 12:43:52 PM",
+  "dateUpdated": "Aug 4, 2024, 9:48:24 AM",
+  "baseScore": null,
+  "references": "https://example.org/advisory/nomad\nhttps://example.org/issues/7003\n",
+  "aliases": "CVE-2020-7956\nGHSA-cj2h-ww36-v932\n",
+  "assigner": "mitre",
+  "epss": 0.98,
+  "enisaIdProduct": [
+   {
+    "product": {
+     "name": "n/a",
+     "vendor": {
+      "name": "n/a"
+     }
+    },
+    "product_version": "n/a"
+   }
+  ]
  },
- "reply": "**EUVD results for `euvd EUVD-2021-28495`: 1 found**\n\n| EUVD ID | Description | CVSS | EPSS | Created At | Last Update |\n| -: | :- | -: | -: | -: | -: |\n| [EUVD-2021-28495](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-28495) | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.` | `10.0` | `94.36%` | `2021-12-10T10:15:09Z` | `2026-12-01T00:00:00Z` |\n\n\n"
+ "reply": "**EUVD**\n\nEUVD record `EUVD-2021-1046`:\n\n| Field | Value |\n| :- | :- |\n| **EUVD ID** | [EUVD-2021-1046](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-1046) |\n| **Aliases** | `CVE-2020-7956, GHSA-cj2h-ww36-v932` |\n| **EPSS** | `0.98%` |\n| **Assigner** | `mitre` |\n| **Published** | `Jan 31, 2020, 12:43:52 PM` |\n| **Updated** | `Aug 4, 2024, 9:48:24 AM` |\n| **Description** | `HashiCorp Nomad and Nomad Enterprise up to 0.10.2 incorrectly validated role/region associated with TLS certificates used for mTLS RPC, and were susceptible to privilege escalation. Fixed in 0.10.3.` |\n\n#### References\n\n- **Link**: [https://example.org/advisory/nomad](https://example.org/advisory/nomad)\n\n- **Link**: [https://example.org/issues/7003](https://example.org/issues/7003)\n**EUVD**\n\nEUVD record `EUVD-2021-1046`:\nEUVD ID\n[EUVD-2021-1046](https://euvd.enisa.europa.eu/vulnerability/EUVD-2021-1046)\nAliases\n`CVE-2020-7956, GHSA-cj2h-ww36-v932`\nEPSS\n`0.98%`\nAssigner\n`mitre`\nPublished\n`Jan 31, 2020, 12:43:52 PM`\nUpdated\n`Aug 4, 2024, 9:48:24 AM`\nDescription\n`HashiCorp Nomad and Nomad Enterprise up to 0.10.2 incorrectly validated role/region associated with TLS certificates used for mTLS RPC, and were susceptible to privilege escalation. Fixed in 0.10.3.`\nReferences\n- **Link**: [https://example.org/advisory/nomad](https://example.org/advisory/nomad)\n- **Link**: [https://example.org/issues/7003](https://example.org/issues/7003)",
+ "unreached": {}
 }

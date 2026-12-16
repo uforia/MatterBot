@@ -142,6 +142,9 @@ Ported so far:
 | `onionlookup` | one record in two groups (Seen, Content); its recorded answers in `tests/fixtures/onionlookup/`, see below |
 | `cyberthreat` | a record per hit on an address, one per domain with its subdomains, one for an actor; `tone` warning for a hit; recorded answers without indicators, see below |
 | `honeydb` | one record for the threat info, `tone` warning when the honeypots saw the address; the per-day history as a table with a link under it |
+| `euvd` | a record for an EUVD or CVE ID, `tone` danger for an exploited or critical one and warning for a high one, its references as a list; a search as a table of the 10 most recently updated, at most `MAX_PAGES` pages read, all of them in an attached CSV |
+| `iplocation` | one record: the country with its flag, the ISP and the IP version; a value that is no address left to geolookup under the binds they share |
+| `tweetfeed` | the IOCs that match as a table, newest first, at most `LIMIT`; only those that match in the attached JSON |
 | `metadefender` | one record for the file, address or domain, `tone` danger for an infected file and warning for any detection; the engines or sources that detected it as a second section, as a table |
 | `threatrip` | one record from whichever of its known field names the answer uses; no `tone`, as ThreatRip's severity words are not documented |
 | `wayback` | one record, its newest and oldest snapshots in groups; a link only for a plain web address |

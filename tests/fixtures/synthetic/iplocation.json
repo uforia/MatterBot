@@ -1,10 +1,22 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded as a whole: the shape of IPLocation.net's answer for 8.8.8.8, recorded on 2026-12-16, trimmed to the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "8.8.8.8",
  "answer": {
   "ip": "8.8.8.8",
+  "ip_number": "134744072",
+  "ip_version": 4,
+  "country_name": "United States of America",
   "country_code2": "US",
-  "isp": "Google LLC"
+  "isp": "Google LLC",
+  "response_code": "200",
+  "response_message": "OK"
  },
- "reply": "**IPLocation lookup for 8.8.8.8**\n\n| IP Address | Country | ISP |\n| -: | -: | :- |\n| `8.8.8.8` | :flag-US: | `Google LLC` |\n\n\n"
+ "reply": "**IPLocation**\n\nIPLocation.net for `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| **Country** | :flag-us: `United States of America` |\n| **ISP** | `Google LLC` |\n| **IP Version** | `4` |\n**IPLocation**\n\nIPLocation.net for `8.8.8.8`:\nCountry\n:flag-us: `United States of America`\nISP\n`Google LLC`\nIP Version\n`4`",
+ "unreached": {
+  "country_code2": "shown only as a flag, for a two-letter code",
+  "ip": "the API's echo of the address asked; the address asked is shown",
+  "ip_number": "not shown",
+  "response_code": "a status the module checks, not text it shows",
+  "response_message": "shown only with a response code other than 200"
+ }
 }
