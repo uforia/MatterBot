@@ -66,13 +66,14 @@ class LookupTests(unittest.TestCase):
         self.assertEqual((url, kwargs['json']), ('https://threatfox-api.abuse.ch/api/v1/', {'query': 'search_ioc', 'search_term': '192.0.2.1'}))
         self.assertEqual(kwargs['headers']['Auth-Key'], 'k3y')
         self.assertIs(kwargs['allow_redirects'], False)
-        self.assertIn('| `192.0.2.1:443` | `Cobalt Strike` | `Botnet C&C` | `75%` | `2026-11-01 00:00:00 UTC` | `c2` | '
+        # The renderer defangs each IOC by its STIX type.
+        self.assertIn('| `192[.]0.2.1:443` | `Cobalt Strike` | `Botnet C&C` | `75%` | `2026-11-01 00:00:00 UTC` | `c2` | '
                       '[ThreatFox](https://threatfox.abuse.ch/ioc/3/) |', text)
-        self.assertIn('`http://192.0.2.1/gate.php`', text)
-        self.assertNotIn('192.0.2.10', text)
-        self.assertNotIn('11.192.0.2.1', text)
+        self.assertIn('`hxxp://192[.]0.2.1/gate.php`', text)
+        shown = [record['fields'][0]['value'] for record in result['responses'][0]['records']]
+        self.assertEqual(shown, ['192.0.2.1:443', 'http://192.0.2.1/gate.php'])
         self.assertEqual(result['responses'][0]['tone'], 'danger')
-        self.assertEqual(result['responses'][0]['records'][1]['fields'][0]['stixtype'], 'url:value')
+        self.assertEqual([record['fields'][0]['stixtype'] for record in result['responses'][0]['records']], ['ipv4-addr', 'url'])
 
     def test_an_address_with_its_port(self):
         self.assertEqual(_run(['192.0.2.1:443'])[2][0][1]['json'], {'query': 'search_ioc', 'search_term': '192.0.2.1'})
@@ -90,7 +91,7 @@ class LookupTests(unittest.TestCase):
                 _, text, asked = _run([value], payload=answer)
                 self.assertEqual(asked[0][1]['json'], {'query': 'search_hash', 'hash': value.lower()})
                 self.assertIn(f'ThreatFox IOCs for the sample `{value.lower()}`:', text)
-                self.assertIn('`http://example.com/gate.php`', text)
+                self.assertIn('`hxxp://example[.]com/gate.php`', text)
         # On main a SHA1 went to search_hash, which the docs list for MD5 and SHA256 only.
         self.assertEqual(_run([SHA1])[0:3:2], ({'messages': []}, []))
 

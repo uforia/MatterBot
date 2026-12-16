@@ -37,7 +37,8 @@ _MARKDOWN = 'x-mb:markdown'
 _IPV4_PORT = re.compile(r'(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}')
 # Answers for a value ThreatFox does not list: @ioc asks it about every value, so these get no reply.
 _NOT_FOUND = ('no_result', 'no_results')
-_STIX = {'url': 'url:value', 'domain': 'domain-name:value'}
+# The STIX types the renderer defangs: matterbot_formatting.defang_ioc().
+_STIX = {'url': 'url', 'domain': 'domain-name', 'ip:port': 'ipv4-addr'}
 _HASHES = (cmdutils.MD5, cmdutils.SHA256)
 
 
