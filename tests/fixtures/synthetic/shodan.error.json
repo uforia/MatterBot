@@ -1,8 +1,9 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of Shodan's API documentation (https://developer.shodan.io/api) and banner specification (https://datapedia.shodan.io), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The docs give an error as a non-200 status with an `error` message; they do not name the status of a refused key, so 401 here is the test's choice.",
+ "query": "192.0.2.10",
+ "status": 401,
  "answer": {
   "error": "Invalid API key"
  },
- "reply": "An error occurred searching Shodan: `Invalid API key`"
+ "reply": "Shodan refused the host lookup (HTTP 401): `Invalid API key`"
 }

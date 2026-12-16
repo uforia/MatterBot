@@ -1,11 +1,18 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: the example of GreyNoise's Community Response data dictionary (https://docs.greynoise.io/docs/community-response), field for field. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "8.8.8.8",
  "answer": {
   "ip": "8.8.8.8",
   "noise": false,
   "riot": true,
+  "classification": "benign",
+  "name": "Google Public DNS",
+  "link": "https://viz.greynoise.io/riot/8.8.8.8",
+  "last_seen": "2021-11-24",
   "message": "Success"
  },
- "reply": "\n| **GreyNoise** Lookup Type | `community` |\n| :- | :- |\n| **IP Address** | `8.8.8.8` |\n| **Noise** | `False` |\n| **RIOT** | `True` |\n| **Context** | `Success` |\n\n"
+ "unreached": {
+  "link": "a link only to https://viz.greynoise.io/: hostile text is no such link"
+ },
+ "reply": "**GreyNoise**\n\nGreyNoise community lookup for `8.8.8.8`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `8[.]8.8.8` |\n| **Noise** | `no` |\n| **RIOT** | `yes` |\n| **Classification** | `benign` |\n| **Name** | `Google Public DNS` |\n| **Last Seen** | `2021-11-24` |\n| **Message** | `Success` |\n| **Link** | [GreyNoise Visualizer](https://viz.greynoise.io/riot/8.8.8.8) |\n**GreyNoise**\n\nGreyNoise community lookup for `8.8.8.8`:\nIP Address\n`8[.]8.8.8`\nNoise\n`no`\nRIOT\n`yes`\nClassification\n`benign`\nName\n`Google Public DNS`\nLast Seen\n`2021-11-24`\nMessage\n`Success`\nLink\n[GreyNoise Visualizer](https://viz.greynoise.io/riot/8.8.8.8)"
 }

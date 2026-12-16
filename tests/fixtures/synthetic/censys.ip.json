@@ -1,78 +1,151 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of the Censys Platform API reference (https://docs.censys.com/reference/v3-globaldata-asset-host and the certificate, search and credits pages), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
   "result": {
    "resource": {
-    "ip": "8.8.8.8",
+    "ip": "192.0.2.10",
     "autonomous_system": {
-     "asn": 15169,
-     "name": "GOOGLE"
+     "asn": 64496,
+     "name": "EXAMPLE-NET",
+     "description": "Example Net B.V.",
+     "bgp_prefix": "192.0.2.0/24",
+     "country_code": "NL"
     },
     "location": {
-     "city": "Mountain View",
-     "country": "United States"
+     "city": "Example City",
+     "country": "Netherlands",
+     "country_code": "NL",
+     "continent": "Europe",
+     "province": "North Holland",
+     "postal_code": "1000",
+     "timezone": "Europe/Amsterdam",
+     "coordinates": {
+      "latitude": 52.37,
+      "longitude": 4.89
+     }
     },
     "operating_system": {
-     "vendor": "Linux",
-     "product": "Linux",
-     "version": "5.x"
+     "vendor": "Canonical",
+     "product": "Ubuntu",
+     "version": "24.04",
+     "source": "recog"
     },
     "labels": [
      {
-      "value": "remote-access"
-     }
-    ],
-    "services": [
-     {
-      "port": 53,
-      "transport_protocol": "udp",
-      "protocol": "DNS",
-      "software": [
-       {
-        "product": "bind",
-        "version": "9.18"
-       }
-      ],
-      "threats": [
-       {
-        "name": "Open resolver"
-       }
-      ],
-      "banner": "dns.google resolver"
-     },
-     {
-      "port": 443,
-      "transport_protocol": "tcp",
-      "protocol": "HTTP",
-      "tls": {
-       "version_selected": "TLSv1_3"
-      },
-      "software": [
-       {
-        "product": "gws"
-       }
-      ],
-      "banner": "HTTP/1.1 200 OK"
+      "value": "REMOTE_ACCESS",
+      "source": "censys"
      }
     ],
     "dns": {
+     "names": [
+      "www.example.org"
+     ],
      "forward_dns": {
-      "dns.google": {
-       "record_type": "A"
+      "www.example.org": {
+       "name": "www.example.org",
+       "record_type": "a",
+       "resolve_time": "2026-12-01T00:00:00Z",
+       "server": "192.0.2.53"
       }
      },
      "reverse_dns": {
       "names": [
-       "dns.google"
-      ]
+       "host-10.example.net"
+      ],
+      "resolve_time": "2026-12-01T00:00:00Z",
+      "server": "192.0.2.53"
      }
-    }
-   }
+    },
+    "service_count": 2,
+    "services": [
+     {
+      "port": 22,
+      "protocol": "SSH",
+      "transport_protocol": "tcp",
+      "banner": "SSH-2.0-OpenSSH_8.2p1",
+      "software": [
+       {
+        "vendor": "OpenBSD",
+        "product": "OpenSSH",
+        "version": "8.2",
+        "source": "recog"
+       }
+      ],
+      "vulns": [
+       {
+        "id": "CVE-2023-38408",
+        "name": "An example vulnerability",
+        "severity": "critical",
+        "source": "censys",
+        "risk_source": "cve"
+       }
+      ],
+      "scan_time": "2026-12-01T00:00:00Z"
+     },
+     {
+      "port": 443,
+      "protocol": "HTTP",
+      "transport_protocol": "tcp",
+      "banner": "HTTP/1.1 200 OK",
+      "tls": {
+       "version_selected": "tlsv1_3",
+       "cipher_selected": "TLS_AES_128_GCM_SHA256"
+      },
+      "software": [
+       {
+        "vendor": "F5",
+        "product": "nginx",
+        "version": "1.27",
+        "source": "recog"
+       }
+      ],
+      "threats": [
+       {
+        "id": "example-threat",
+        "name": "Example Threat",
+        "source": "censys",
+        "type": "c2"
+       }
+      ],
+      "scan_time": "2026-12-01T00:00:00Z"
+     }
+    ]
+   },
+   "extensions": {}
   }
  },
- "reply": "Censys `ip` search for `8.8.8.8`:\n\n**AS**: `AS15169` `GOOGLE`\n**Location**: `Mountain View, United States`\n**OS**: `Linux Linux 5.x`\n**Labels**: `remote-access`\n\n| Port | Proto | Service | SSL/TLS | Product | Banner |\n| -:| -:| -:| -:|:- |:- |\n| 53 | udp | `DNS` | - | `bind 9.18` :warning: `Open resolver` | `dns.google resolver` |\n| 443 | tcp | `HTTP` | TLSv1_3 | `gws` | `HTTP/1.1 200 OK` |\n\n\n---\n\n**Associated DNS records**: `dns.google` (A)\n**Reverse DNS names**: `dns.google`\n\nCensys JSON output:",
  "unreached": {
-  "result.resource.ip": "the address shown is the one asked for"
- }
+  "result.resource.autonomous_system.bgp_prefix": "the record shows the AS number and name; the prefix is in the JSON file",
+  "result.resource.autonomous_system.country_code": "the record shows the host's own country, from its location",
+  "result.resource.autonomous_system.description": "shown only for an AS without a name",
+  "result.resource.dns.forward_dns.www.example.org.name": "the map's key is the name shown",
+  "result.resource.dns.forward_dns.www.example.org.record_type": "only the documented `a` and `aaaa` are shown, in the name of the field",
+  "result.resource.dns.forward_dns.www.example.org.resolve_time": "when and where Censys resolved the name: in the JSON file",
+  "result.resource.dns.forward_dns.www.example.org.server": "when and where Censys resolved the name: in the JSON file",
+  "result.resource.dns.names.0": "shown only for a host without forward_dns",
+  "result.resource.dns.reverse_dns.resolve_time": "when and where Censys resolved the name: in the JSON file",
+  "result.resource.dns.reverse_dns.server": "when and where Censys resolved the name: in the JSON file",
+  "result.resource.labels.0.source": "who gave the label: in the JSON file",
+  "result.resource.location.continent": "the record shows the city and the country",
+  "result.resource.location.postal_code": "the record shows the city and the country",
+  "result.resource.location.province": "the record shows the city and the country",
+  "result.resource.location.timezone": "the record shows the city and the country",
+  "result.resource.location.country_code": "with the country named, the code is only its flag, and only when it is two letters",
+  "result.resource.operating_system.source": "who recognised the software: in the JSON file",
+  "result.resource.services.0.software.0.source": "who recognised the software: in the JSON file",
+  "result.resource.services.1.software.0.source": "who recognised the software: in the JSON file",
+  "result.resource.services.0.software.0.vendor": "the table shows the product and its version",
+  "result.resource.services.1.software.0.vendor": "the table shows the product and its version",
+  "result.resource.services.0.scan_time": "when Censys scanned the service: in the JSON file",
+  "result.resource.services.1.scan_time": "when Censys scanned the service: in the JSON file",
+  "result.resource.services.0.vulns.0.name": "the host record lists each vulnerability's ID and severity",
+  "result.resource.services.0.vulns.0.risk_source": "the host record lists each vulnerability's ID and severity",
+  "result.resource.services.0.vulns.0.source": "the host record lists each vulnerability's ID and severity",
+  "result.resource.services.1.threats.0.id": "the table names each threat",
+  "result.resource.services.1.threats.0.source": "the table names each threat",
+  "result.resource.services.1.threats.0.type": "the table names each threat",
+  "result.resource.services.1.tls.cipher_selected": "the table shows the TLS version"
+ },
+ "reply": "**Censys**\n\nCensys host record for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| **ASN** | `AS64496` |\n| **AS Name** | `EXAMPLE-NET` |\n| **Country** | :flag-nl: `Netherlands` |\n| **City** | `Example City` |\n| **OS** | `Canonical Ubuntu 24.04` |\n| **Labels** | `REMOTE_ACCESS` |\n| **DNS Name (A)** | `www[.]example.org` |\n| **Reverse DNS** | `host-10[.]example.net` |\n| **Vulnerabilities** | `CVE-2023-38408 (critical)` |\n\n#### Services (2 of 2)\n\n| Port | Proto | Service | TLS | Product | Threats | Vulns | Banner |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `22` | `tcp` | `SSH` | `-` | `OpenSSH 8.2` | `-` | `1` | `SSH-2.0-OpenSSH_8.2p1` |\n| `443` | `tcp` | `HTTP` | `TLSv1.3` | `nginx 1.27` | `Example Threat` | `-` | `HTTP/1.1 200 OK` |\n**Censys**\n\nCensys host record for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nASN\n`AS64496`\nAS Name\n`EXAMPLE-NET`\nCountry\n:flag-nl: `Netherlands`\nCity\n`Example City`\nOS\n`Canonical Ubuntu 24.04`\nLabels\n`REMOTE_ACCESS`\nDNS Name (A)\n`www[.]example.org`\nReverse DNS\n`host-10[.]example.net`\nVulnerabilities\n`CVE-2023-38408 (critical)`\nServices (2 of 2)\n- **Port**: `22` · **Proto**: `tcp` · **Service**: `SSH` · **TLS**: `-` · **Product**: `OpenSSH 8.2` · **Threats**: `-` · **Vulns**: `1` · **Banner**: `SSH-2.0-OpenSSH_8.2p1`\n- **Port**: `443` · **Proto**: `tcp` · **Service**: `HTTP` · **TLS**: `TLSv1.3` · **Product**: `nginx 1.27` · **Threats**: `Example Threat` · **Vulns**: `-` · **Banner**: `HTTP/1.1 200 OK`"
 }

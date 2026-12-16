@@ -19,7 +19,9 @@ HELP = {
     },
     'community': {
         'args': '<ip address>',
-        'desc': 'Do a GreyNoise Community IP lookup. This is the default behaviour.',
+        'desc': 'Do a GreyNoise Community IP lookup. This is the default behaviour. The card shows whether GreyNoise saw the '
+                'address scanning (noise) or knows it as a business service (RIOT), its classification, name, last '
+                'sighting and a link to the GreyNoise Visualizer, red for malicious, amber for suspicious, green for benign.',
     },
     'ipcontext': {
         'args': '<ip address>',

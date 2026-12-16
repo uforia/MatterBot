@@ -1,0 +1,299 @@
+{
+ "note": "Not recorded from the API: the shape of the answer to GET /v3/ip/<address> in tests/fixtures/greynoise/v3-ip-scanner.json, which the maintainer recorded with a key, with values reserved for documentation, made-up tags, and the scan data the recording's plan left empty filled in. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "ipcontext 192.0.2.10",
+ "params": [
+  "ipcontext",
+  "192.0.2.10"
+ ],
+ "answer": {
+  "ip": "192.0.2.10",
+  "business_service_intelligence": {
+   "found": null,
+   "category": "",
+   "name": "",
+   "description": "",
+   "explanation": "",
+   "last_updated": "",
+   "reference": "",
+   "trust_level": ""
+  },
+  "internet_scanner_intelligence": {
+   "first_seen": "2026-11-01",
+   "last_seen": "2026-12-09",
+   "found": true,
+   "tags": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "slug": "example-exploit-attempt",
+     "name": "Example Exploit Attempt",
+     "description": "IP addresses with this tag have been observed attempting an example exploit.",
+     "category": "activity",
+     "intention": "malicious",
+     "references": [
+      "https://example.com/advisory"
+     ],
+     "cves": [
+      "CVE-2024-0001"
+     ],
+     "recommend_block": true,
+     "created": "",
+     "updated_at": "2026-10-15T18:48:12Z"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "slug": "web-crawler",
+     "name": "Web Crawler",
+     "description": "IP addresses with this tag have been seen crawling HTTP(S) servers around the Internet.",
+     "category": "protocol",
+     "intention": "unknown",
+     "references": [
+      "https://example.com/rfc"
+     ],
+     "cves": [],
+     "recommend_block": false,
+     "created": "",
+     "updated_at": "2026-01-30T22:14:54Z"
+    }
+   ],
+   "tag_volumes": [
+    {
+     "tag_id": "00000000-0000-4000-8000-000000000001",
+     "session_count": 10
+    },
+    {
+     "tag_id": "00000000-0000-4000-8000-000000000002",
+     "session_count": 10
+    }
+   ],
+   "actor": "Example Scanner Project",
+   "spoofable": false,
+   "classification": "malicious",
+   "cves": [
+    "CVE-2024-0001"
+   ],
+   "callback_ips": [],
+   "vpn": false,
+   "vpn_service": "",
+   "tor": false,
+   "metadata": {
+    "asn": "AS64496",
+    "asn_subnet": "",
+    "source_country": "Netherlands",
+    "source_country_code": "NL",
+    "source_city": "Example City",
+    "domain": "example.com",
+    "rdns_parent": "",
+    "rdns_validated": false,
+    "organization": "Example Org",
+    "category": "hosting",
+    "rdns": "scanner.example.com",
+    "os": "",
+    "sensor_count": 0,
+    "sensor_hits": 0,
+    "region": "North Holland",
+    "mobile": false,
+    "single_destination": false,
+    "destination_countries": [
+     "Germany",
+     "Netherlands"
+    ],
+    "destination_country_codes": [
+     "DE",
+     "NL"
+    ],
+    "destination_asns": [],
+    "destination_cities": [],
+    "carrier": "",
+    "datacenter": "",
+    "longitude": 0,
+    "latitude": 0
+   },
+   "raw_data": {
+    "scan": [
+     {
+      "port": 443,
+      "protocol": "TCP"
+     }
+    ],
+    "ja3": [
+     {
+      "fingerprint": "0123456789abcdef0123456789abcdef",
+      "port": 443
+     }
+    ],
+    "hassh": [
+     {
+      "fingerprint": "fedcba9876543210fedcba9876543210",
+      "port": 22
+     }
+    ],
+    "http": {
+     "md5": [],
+     "cookie_keys": [],
+     "ja4h": [],
+     "request_authorization": [],
+     "request_cookies": [],
+     "request_header": [],
+     "method": [],
+     "path": [
+      "/.env"
+     ],
+     "request_origin": [],
+     "useragent": [
+      "Mozilla/5.0 (example)"
+     ]
+    },
+    "source": {
+     "bytes": 0,
+     "sessions": 70
+    },
+    "tls": {
+     "cipher": [],
+     "ja4": []
+    },
+    "ssh": {
+     "key": [],
+     "ja4ssh": []
+    },
+    "tcp": {
+     "ja4t": [],
+     "ja4l": []
+    }
+   },
+   "last_seen_timestamp": "2026-12-09 22:13:07",
+   "last_seen_malicious": "2026-12-09T22:13:07Z",
+   "last_seen_suspicious": "2026-12-09T22:13:07Z",
+   "last_seen_benign": ""
+  },
+  "request_metadata": {
+   "restricted_fields": [
+    "asn_subnet",
+    "body_md5_hash",
+    "business_service_intelligence",
+    "bytes",
+    "cipher",
+    "cookie_keys",
+    "cve",
+    "cve.product",
+    "cve.vendor",
+    "destination_asns",
+    "destination_cities",
+    "first_seen",
+    "hassh_fingerprint",
+    "hassh_port",
+    "ja3_fingerprint",
+    "ja3_port",
+    "ja4",
+    "ja4h",
+    "ja4l",
+    "ja4ssh",
+    "ja4t",
+    "key",
+    "os",
+    "product",
+    "profile_ids",
+    "profiles",
+    "request_authorization_header",
+    "request_cookies",
+    "request_header_values",
+    "request_method",
+    "request_origin_header",
+    "scan_ports",
+    "scan_protocols",
+    "sensor_counts",
+    "sensor_hits",
+    "source_latitude",
+    "source_longitude",
+    "tags.product",
+    "tags.vendor",
+    "target.product",
+    "target.vendor",
+    "user_agent",
+    "vendor",
+    "web_paths"
+   ]
+  }
+ },
+ "unreached": {
+  "business_service_intelligence.category": "this answer's plan leaves the business service out (`found` is null, and it is in restricted_fields): none is shown",
+  "business_service_intelligence.description": "this answer's plan leaves the business service out (`found` is null, and it is in restricted_fields): none is shown",
+  "business_service_intelligence.explanation": "this answer's plan leaves the business service out (`found` is null, and it is in restricted_fields): none is shown",
+  "business_service_intelligence.last_updated": "this answer's plan leaves the business service out (`found` is null, and it is in restricted_fields): none is shown",
+  "business_service_intelligence.name": "this answer's plan leaves the business service out (`found` is null, and it is in restricted_fields): none is shown",
+  "business_service_intelligence.reference": "this answer's plan leaves the business service out (`found` is null, and it is in restricted_fields): none is shown",
+  "business_service_intelligence.trust_level": "this answer's plan leaves the business service out (`found` is null, and it is in restricted_fields): none is shown",
+  "internet_scanner_intelligence.last_seen_benign": "the card shows `last_seen`",
+  "internet_scanner_intelligence.last_seen_malicious": "the card shows `last_seen`",
+  "internet_scanner_intelligence.last_seen_suspicious": "the card shows `last_seen`",
+  "internet_scanner_intelligence.last_seen_timestamp": "the card shows `last_seen`",
+  "internet_scanner_intelligence.metadata.asn_subnet": "the card shows the ASN, organisation, category, reverse DNS, OS, country and city",
+  "internet_scanner_intelligence.metadata.carrier": "the card shows the ASN, organisation, category, reverse DNS, OS, country and city",
+  "internet_scanner_intelligence.metadata.datacenter": "the card shows the ASN, organisation, category, reverse DNS, OS, country and city",
+  "internet_scanner_intelligence.metadata.destination_country_codes.0": "the card names the target countries, from `destination_countries`",
+  "internet_scanner_intelligence.metadata.destination_country_codes.1": "the card names the target countries, from `destination_countries`",
+  "internet_scanner_intelligence.metadata.domain": "the card shows the ASN, organisation, category, reverse DNS, OS, country and city",
+  "internet_scanner_intelligence.metadata.rdns_parent": "the card shows the ASN, organisation, category, reverse DNS, OS, country and city",
+  "internet_scanner_intelligence.metadata.region": "the card shows the ASN, organisation, category, reverse DNS, OS, country and city",
+  "internet_scanner_intelligence.metadata.source_country_code": "with the country named, the code is only its flag, and only when it is two letters",
+  "internet_scanner_intelligence.tag_volumes.0.tag_id": "the card lists the tags, not their volumes",
+  "internet_scanner_intelligence.tag_volumes.1.tag_id": "the card lists the tags, not their volumes",
+  "internet_scanner_intelligence.tags.0.created": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.0.cves.0": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.0.description": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.0.id": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.0.references.0": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.0.slug": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.0.updated_at": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.1.created": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.1.description": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.1.id": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.1.references.0": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.1.slug": "the tags table shows each tag's name, intention and category",
+  "internet_scanner_intelligence.tags.1.updated_at": "the tags table shows each tag's name, intention and category",
+  "request_metadata.restricted_fields.0": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.1": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.10": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.11": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.12": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.13": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.14": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.15": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.16": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.17": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.18": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.19": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.2": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.20": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.21": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.22": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.23": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.24": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.25": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.26": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.27": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.28": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.29": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.3": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.30": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.31": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.32": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.33": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.34": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.35": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.36": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.37": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.38": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.39": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.4": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.40": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.41": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.42": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.43": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.5": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.6": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.7": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.8": "names of the fields the key's plan leaves out: the module only checks for the business service",
+  "request_metadata.restricted_fields.9": "names of the fields the key's plan leaves out: the module only checks for the business service"
+ },
+ "reply": "**GreyNoise**\n\nGreyNoise `ipcontext` lookup for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| ***Internet Scanner*** |  |\n| **Noise** | `yes` |\n| **Classification** | `malicious` |\n| **Actor** | `Example Scanner Project` |\n| **First Seen** | `2026-11-01` |\n| **Last Seen** | `2026-12-09` |\n| **Spoofable** | `no` |\n| **VPN** | `no` |\n| **Tor Exit Node** | `no` |\n| ***Network*** |  |\n| **ASN** | `AS64496` |\n| **Organisation** | `Example Org` |\n| **Category** | `hosting` |\n| **Reverse DNS** | `scanner[.]example.com` |\n| **Country** | :flag-nl: `Netherlands` |\n| **City** | `Example City` |\n| **Target Countries** | `Germany, Netherlands` |\n| ***Business Service*** |  |\n| **RIOT** | `not included in the plan of this API key` |\n\n#### Tags (2 of 2)\n\n| Tag | Intention | Category |\n| :- | :- | :- |\n| `Example Exploit Attempt` | `malicious` | `activity` |\n| `Web Crawler` | `unknown` | `protocol` |\n\n#### Seen scanning\n\n| Field | Value |\n| :- | :- |\n| **CVEs** | `CVE-2024-0001` |\n| **Ports Scanned** | `443/tcp` |\n| **Web Paths** | `/.env` |\n| **User Agents** | `Mozilla/5.0 (example)` |\n| **JA3** | `0123456789abcdef0123456789abcdef` |\n| **HASSH** | `fedcba9876543210fedcba9876543210` |\n**GreyNoise**\n\nGreyNoise `ipcontext` lookup for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nInternet Scanner\n\nNoise\n`yes`\nClassification\n`malicious`\nActor\n`Example Scanner Project`\nFirst Seen\n`2026-11-01`\nLast Seen\n`2026-12-09`\nSpoofable\n`no`\nVPN\n`no`\nTor Exit Node\n`no`\nNetwork\n\nASN\n`AS64496`\nOrganisation\n`Example Org`\nCategory\n`hosting`\nReverse DNS\n`scanner[.]example.com`\nCountry\n:flag-nl: `Netherlands`\nCity\n`Example City`\nTarget Countries\n`Germany, Netherlands`\nBusiness Service\n\nRIOT\n`not included in the plan of this API key`\nTags (2 of 2)\n- **Tag**: `Example Exploit Attempt` · **Intention**: `malicious` · **Category**: `activity`\n- **Tag**: `Web Crawler` · **Intention**: `unknown` · **Category**: `protocol`\nSeen scanning\nCVEs\n`CVE-2024-0001`\nPorts Scanned\n`443/tcp`\nWeb Paths\n`/.env`\nUser Agents\n`Mozilla/5.0 (example)`\nJA3\n`0123456789abcdef0123456789abcdef`\nHASSH\n`fedcba9876543210fedcba9876543210`"
+}
