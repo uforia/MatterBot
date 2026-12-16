@@ -28,7 +28,7 @@
    "mx": true
   }
  },
- "reply": "**dnstwister.report lookalikes of:** `example.com`\n\nChecked **2** of 2 lookalikes: 2 with an address or a mail server, 0 with neither.\n\n| Lookalike | Fuzzer | Address | Mail server |\n| :- | :- | :- | :- |\n| `examp1e.com` | `homoglyph` | `93.184.215.14` | yes |\n| `exampel.com` | `transposition` | `93.184.215.14` | yes |\n",
+ "reply": "**dnstwister.report**\n\nLookalikes of `example.com`:\n\n| Lookalike | Fuzzer | Address | Mail server |\n| :- | :- | :- | :- |\n| `examp1e[.]com` | `homoglyph` | `93[.]184.215.14` | `yes` |\n| `exampel[.]com` | `transposition` | `93[.]184.215.14` | `yes` |\n\nChecked **2** of 2 lookalikes: 2 with an address or a mail server, 0 with neither.\n**dnstwister.report**\n\nLookalikes of `example.com`:\n- **Lookalike**: `examp1e[.]com` · **Fuzzer**: `homoglyph` · **Address**: `93[.]184.215.14` · **Mail server**: `yes`\n- **Lookalike**: `exampel[.]com` · **Fuzzer**: `transposition` · **Address**: `93[.]184.215.14` · **Mail server**: `yes`\n\nChecked **2** of 2 lookalikes: 2 with an address or a mail server, 0 with neither.",
  "unreached": {
   "/fuzz/.fuzzy_domains.0.domain": "the entry for the query itself is left out; a lookalike that is not a domain name is skipped and counted",
   "/fuzz/.fuzzy_domains.0.fuzzer": "the entry for the query itself is left out",
