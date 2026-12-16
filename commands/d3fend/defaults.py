@@ -10,16 +10,15 @@ APIURL = {
         'key': '',
     },
 }
-CONTENTTYPE = 'application/json'
-MAX_COUNTERS = 15
-MAX_OUTPUT_CHARS = 8000
+MAX_COUNTERS = 15   # countermeasures shown, by tactic; a note says how many there are
 HELP = {
     'DEFAULT': {
         'args': '<ATT&CK technique ID>',
         'desc': (
-            'Look up defensive D3FEND counter-techniques for a given '
-            'ATT&CK technique (e.g. `@d3fend T1055`, `@d3fend T1055.012`). '
-            'Companion to the @attackmatrix command. No auth required.'
+            'Look up the D3FEND countermeasures to an ATT&CK technique '
+            '(e.g. `@d3fend T1055`, `@d3fend T1055.012`): the technique, and each '
+            'countermeasure with its tactic and the artifacts it acts on, by tactic, '
+            'linked to its page on D3FEND. Companion to the @attackmatrix command. No key needed.'
         ),
     },
 }

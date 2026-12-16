@@ -12,17 +12,14 @@ APIURL = {
         'key': '',
     },
 }
-CONTENTTYPE = 'application/json'
-MAX_TECHNIQUES = 12
-MAX_OUTPUT_CHARS = 8000
+MAX_TECHNIQUES = 12   # techniques named; past it, how many more there are
 HELP = {
     'DEFAULT': {
         'args': '<Windows API name>',
         'desc': (
-            'Look up a Windows API on malapi.io. Returns the owning library, '
-            'a short description, the malware techniques the API is used '
-            'for, and the links to its documentation and a sample. No auth '
-            'required.'
+            'Look up a Windows API on malapi.io: the library it is in, the malware '
+            'techniques it is used for, a short description, the addresses of its '
+            'documentation and a sample, and a link to its page. No key needed.'
         ),
     },
 }
