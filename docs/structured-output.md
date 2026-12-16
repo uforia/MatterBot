@@ -142,7 +142,7 @@ Ported so far:
 | `yaraify` | the file in groups (File, Seen, Detection) and the matched rules as a second section, one line per rule in the card; values collected over all scans and shown once |
 | `fourplebs` | several posts as a table, newest first: date, an excerpt around the search term, a link built only from a configured board and ASCII post numbers; names, tripcodes and media never shown |
 | `icij` | several matches as a table, the API's order: name, type, source, score, a link only for a node id of digits; the note that a listing is not evidence of wrongdoing |
-| `openmeasures` | a request per site, its posts as a list (site, date in UTC when the site gives a time zone, text on one line, address typed `url` so it is defanged); a site that fails is a note, and costs only its own posts |
+| `openmeasures` | a request per site, all at once, its posts as a list (site, date in UTC when the site gives a time zone, text on one line, address typed `url` so it is defanged); a site that fails, or has not answered within `DEADLINE` seconds, is a note, and costs only its own posts |
 | `ipwhois` | one record in two groups (Location, Network); the ISP left out when it is the organisation again |
 | `ripewhois` | registry keys read in any case, so ARIN's `Country` and RIPE's `country` both count; each value once over all records |
 | `threatfox` | the IOCs ThreatFox lists as a table (IOC, malware, threat, confidence, first seen, tags, a link to the IOC's page), newest first and at most `MAX_RESULTS`, `tone` danger; an address is matched as a whole, a domain or URL exactly |

@@ -1,8 +1,10 @@
-"""openmeasures searches fringe platforms through Open Measures, a request per site, and shows the posts as a card."""
+"""openmeasures searches fringe platforms through Open Measures, a request per site, all at once, and shows the posts as a card."""
 
 import copy
 import importlib
 import sys
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -46,6 +48,7 @@ class _Answer:
 def _run(params, answers=None, settings=None):
     """process() with each site answering (status, payload) from `answers`, by default 200 and an empty answer.
 
+    A payload that is a function is called first, in the request's thread, and its return value is the payload.
     Returns (the result, its text, the requests made as (url, params, headers)).
     """
     answers = answers or {}
@@ -58,6 +61,8 @@ def _run(params, answers=None, settings=None):
         def get(url, params=None, headers=None, **kwargs):
             asked.append((url, dict(params or {}), dict(headers or {})))
             status, payload = answers.get(params['site'], (200, EMPTY))
+            if callable(payload):
+                payload = payload()
             if payload == 'raise':
                 raise command.requests.RequestException('refused')
             return _Answer(status, payload)
@@ -75,13 +80,14 @@ class RequestTests(unittest.TestCase):
     def test_a_request_per_site_with_the_results_shared_between_them(self):
         _, _, asked = _run(['mattermost'])
         self.assertEqual([url for url, _, _ in asked], [URL] * 4)
-        self.assertEqual([params for _, params, _ in asked],
+        self.assertEqual(sorted((params for _, params, _ in asked), key=lambda params: SITES.index(params['site'])),
                          [{'term': 'mattermost', 'site': site, 'limit': 2, 'sortdesc': 'true'} for site in SITES])
         self.assertNotIn('X-API-KEY', asked[0][2])
 
     def test_the_sites_are_the_ones_the_api_knows_each_once(self):
-        _, _, asked = _run(['x'], settings={'DEFAULT_SITES': 'Gab, nosuchsite, gab,telegram'})
-        self.assertEqual([params['site'] for _, params, _ in asked], ['gab', 'telegram'])
+        _, text, asked = _run(['x'], settings={'DEFAULT_SITES': 'Gab, nosuchsite, gab,telegram'})
+        self.assertEqual(sorted(params['site'] for _, params, _ in asked), ['gab', 'telegram'])
+        self.assertTrue(text.startswith('Open Measures: no results for `x` on `gab`, `telegram`.'))
         _, _, asked = _run(['x'], settings={'DEFAULT_SITES': 'nosuchsite'})
         self.assertEqual([params['site'] for _, params, _ in asked], ['telegram'])
 
@@ -159,13 +165,18 @@ class FailureTests(unittest.TestCase):
                 _, text, _ = _run(['x'], {'telegram': (200, TELEGRAM), 'gab': (200, payload)})
                 self.assertIn('_No answer from `gab`: an answer the module cannot read._', text)
 
-    def test_rate_limited_stops_asking(self):
-        _, text, asked = _run(['x'], {'telegram': (429, {})})
-        self.assertEqual((text, len(asked)), ('Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.', 1))
-        _, text, asked = _run(['x'], {'telegram': (200, TELEGRAM), 'gab': (429, {})})
-        self.assertEqual(len(asked), 2)
-        for site in ('gab', 'gettr', 'bitchute_video'):
-            self.assertIn(f'_No answer from `{site}`: not asked, rate-limited (HTTP 429)._', text)
+    def test_rate_limited(self):
+        limited = 'Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.'
+        _, text, asked = _run(['x'], {site: (429, {}) for site in SITES})
+        self.assertEqual((text, len(asked)), (limited, 4))
+        # A site that failed in another way is no answer either.
+        _, text, _ = _run(['x'], {'telegram': (500, {}), 'gab': (429, {}), 'gettr': (429, {}), 'bitchute_video': (429, {})})
+        self.assertEqual(text, limited)
+        # With an answer from another site, a rate-limited site is a note.
+        _, text, _ = _run(['x'], {'telegram': (200, TELEGRAM), 'gab': (429, {}), 'gettr': (429, {})})
+        for site in ('gab', 'gettr'):
+            self.assertIn(f'_No answer from `{site}`: rate-limited (HTTP 429)._', text)
+        self.assertNotIn('`bitchute_video`: rate-limited', text)
 
     def test_a_refused_key(self):
         for status in (401, 403):
@@ -177,6 +188,47 @@ class FailureTests(unittest.TestCase):
         _, text, _ = _run(['a`b'], {site: (500, {}) for site in SITES})
         self.assertEqual(text, 'Open Measures: no answer for `ab`. telegram: HTTP 500; gab: HTTP 500; gettr: HTTP 500; '
                                'bitchute_video: HTTP 500.')
+
+
+class DeadlineTests(unittest.TestCase):
+    def setUp(self):
+        self.release = threading.Event()
+        self.addCleanup(self.release.set)
+
+    def _slow(self, payload):
+        """A payload sent only when the test ends."""
+        def later():
+            self.release.wait(10)
+            return payload
+        return later
+
+    def test_the_sites_are_asked_at_once(self):
+        # Each request waits until all four are in flight: asked one after another, none gets past the barrier.
+        barrier = threading.Barrier(len(SITES), timeout=5)
+
+        def together():
+            barrier.wait()
+            return TELEGRAM
+        result, _, asked = _run(['x'], {site: (200, together) for site in SITES})
+        self.assertEqual((len(asked), [post['Site'] for post in _posts(result)]),
+                         (4, [site for site in SITES for _ in range(2)]))
+
+    def test_a_slow_site_costs_only_its_own_posts(self):
+        started = time.monotonic()
+        result, text, asked = _run(['mattermost'], {'telegram': (200, self._slow(TELEGRAM)), 'gab': (200, GAB)},
+                                   settings={'DEADLINE': 0.5})
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(len(asked), 4)
+        self.assertTrue(text.startswith('**Open Measures**\n\nResults for `mattermost` on `gab`, `gettr`, `bitchute_video`:'))
+        self.assertEqual([post['Site'] for post in _posts(result)], ['gab'])
+        self.assertIn('_No answer from `telegram`: timed out after 0.5 seconds._', text)
+
+    def test_no_site_answers_in_time(self):
+        started = time.monotonic()
+        _, text, _ = _run(['x'], {site: (200, self._slow(TELEGRAM)) for site in SITES}, settings={'DEADLINE': 0.2})
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(text, 'Open Measures: no answer for `x`. ' + '; '.join(
+            f'{site}: timed out after 0.2 seconds' for site in SITES) + '.')
 
 
 if __name__ == '__main__':
