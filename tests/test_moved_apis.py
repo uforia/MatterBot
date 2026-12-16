@@ -182,10 +182,13 @@ class OpenmeasuresTests(ModuleTests):
     def test_every_site_is_asked_on_its_own_at_the_address_that_answers(self):
         self._text('ransomware')
         self.assertEqual({url for url, _ in self.sent}, {'https://api.openmeasures.io/content'})
-        self.assertEqual([kwargs['params'] for _, kwargs in self.sent], [
-            {'term': 'ransomware', 'site': site, 'limit': 2, 'sortdesc': 'true'}
-            for site in ('telegram', 'gab', 'gettr', 'bitchute_video')])
+        # The sites are asked at once, so the requests come in any order.
+        sites = ('telegram', 'gab', 'gettr', 'bitchute_video')
+        self.assertEqual(sorted((kwargs['params'] for _, kwargs in self.sent), key=lambda params: sites.index(params['site'])), [
+            {'term': 'ransomware', 'site': site, 'limit': 2, 'sortdesc': 'true'} for site in sites])
         self.assertTrue(all(kwargs['allow_redirects'] is False for _, kwargs in self.sent))
+        # A request gives up when the lookup stops waiting for it.
+        self.assertTrue(all(kwargs['timeout'] == (10, 20) for _, kwargs in self.sent))
         self.assertTrue(all('X-API-KEY' not in kwargs['headers'] for _, kwargs in self.sent))
 
     def test_the_default_sites_are_names_the_api_takes(self):
@@ -230,7 +233,7 @@ class OpenmeasuresTests(ModuleTests):
         self.sent = []
         self.get = lambda url, **kwargs: FakeResponse({}, 429)
         self.assertEqual(self._text('ransomware'), 'Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.')
-        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(len(self.sent), 4)
 
     def test_a_request_that_raises_gets_a_reply_without_the_exception_text(self):
         def get(url, **kwargs):

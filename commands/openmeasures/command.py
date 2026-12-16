@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import concurrent.futures
 import datetime
 import re
 import requests
@@ -139,6 +140,49 @@ def _result(query, answers, failed, keyed):
         'raw_markdown': '\n\n'.join([f"_{len(records)} of the {total} posts found are shown._"] + notes)}]}
 
 
+def _ask(base, headers, query, site, limit, timeout):
+    """One site's answer: ('posts', (posts, total, date field, text field)), ('auth', None), ('limited', None) or ('failed', why)."""
+    try:
+        resp = requests.get(
+            base + 'content',
+            params={'term': query, 'site': site, 'limit': limit, 'sortdesc': 'true'},
+            headers=headers,
+            allow_redirects=False,
+            timeout=timeout,
+        )
+    except requests.RequestException:
+        log.exception(f"openmeasures request for {site} failed")
+        return 'failed', 'the request failed (see the bot log)'
+    if resp.status_code in (401, 403):
+        return 'auth', None
+    if resp.status_code == 429:
+        return 'limited', None
+    if resp.status_code != 200:
+        return 'failed', f"HTTP {resp.status_code}"
+    try:
+        found = _hits(resp.json())
+    except ValueError:
+        log.warning(f"openmeasures: the answer for {site} is not JSON")
+        found = None
+    if found is None:
+        return 'failed', 'an answer the module cannot read'
+    return 'posts', (found[0][:limit],) + found[1:]
+
+
+def _ask_all(sites, ask, deadline):
+    """{site: its answer from ask(site)}, in the order of `sites`; a site that has not answered by the deadline has failed."""
+    # All at once: asked one after another, one slow site held the others up past MatterBot's command timeout.
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(sites))
+    try:
+        futures = {site: pool.submit(ask, site) for site in sites}
+        concurrent.futures.wait(futures.values(), timeout=max(0, deadline))
+    finally:
+        # A site still answering is not waited for.
+        pool.shutdown(wait=False, cancel_futures=True)
+    return {site: future.result() if future.done() else ('failed', f"timed out after {deadline:g} seconds")
+            for site, future in futures.items()}
+
+
 def process(command, channel, username, params, files, conn):
     if not params:
         return _text("Usage: `@openmeasures <search term>`.")
@@ -164,42 +208,16 @@ def process(command, channel, username, params, files, conn):
     if keyed:
         headers['X-API-KEY'] = key
 
+    deadline = float(getattr(settings, 'DEADLINE', 20))
+    outcomes = _ask_all(sites, lambda site: _ask(base, headers, query, site, per_site, (10, max(1.0, deadline))), deadline)
+    if any(kind == 'auth' for kind, _ in outcomes.values()):
+        return _text('Open Measures: authentication failed — clear `key` for free tier or set a valid paid key.')
     # A site that fails costs only its own results.
-    answers, failed = [], []
-    for site in sites:
-        try:
-            resp = requests.get(
-                base + 'content',
-                params={'term': query, 'site': site, 'limit': per_site, 'sortdesc': 'true'},
-                headers=headers,
-                allow_redirects=False,
-                timeout=(10, 30),
-            )
-        except requests.RequestException:
-            log.exception(f"openmeasures request for {site} failed")
-            failed.append((site, 'the request failed (see the bot log)'))
-            continue
-
-        if resp.status_code in (401, 403):
-            return _text('Open Measures: authentication failed — clear `key` for free tier or set a valid paid key.')
-        if resp.status_code == 429:
-            # The other sites would be refused as well.
-            if not answers:
-                return _text('Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.')
-            failed.extend((name, 'not asked, rate-limited (HTTP 429)') for name in sites[sites.index(site):])
-            break
-        if resp.status_code != 200:
-            failed.append((site, f"HTTP {resp.status_code}"))
-            continue
-        try:
-            found = _hits(resp.json())
-        except ValueError:
-            log.warning(f"openmeasures: the answer for {site} is not JSON")
-            found = None
-        if found is None:
-            failed.append((site, 'an answer the module cannot read'))
-            continue
-        answers.append((site, found[0][:per_site]) + found[1:])
+    answers = [(site,) + value for site, (kind, value) in outcomes.items() if kind == 'posts']
+    if not answers and any(kind == 'limited' for kind, _ in outcomes.values()):
+        return _text('Open Measures: rate-limited (HTTP 429). Free tier is ~39 req/day per source IP.')
+    failed = [(site, 'rate-limited (HTTP 429)' if kind == 'limited' else value)
+              for site, (kind, value) in outcomes.items() if kind != 'posts']
 
     if not answers:
         return _text(f"Open Measures: no answer for `{_cell(query)}`. " + '; '.join(f"{site}: {why}" for site, why in failed) + '.')
