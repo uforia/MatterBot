@@ -1,8 +1,10 @@
 """Modules that take a subcommand also answer a bare indicator, so the AI analyst can use them."""
 
 import importlib
+import json
 import sys
 import unittest
+import urllib.parse
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -12,7 +14,7 @@ import test_command_output_safety as harness  # noqa: E402
 
 
 def _run(module, params):
-    """process(params) with the network faked. Returns (reply text, URLs requested, declaration)."""
+    """process(params) with the network faked. Returns (reply text, URLs requested with their parameters, declaration)."""
     with harness._isolated(REPO_ROOT) as wire:
         cmdutils = importlib.import_module('commands.cmdutils')
         command = importlib.import_module(f'commands.{module}.command')
@@ -21,7 +23,13 @@ def _run(module, params):
         out = command.process(f'@{module}', 'soc', 'alice', list(params), [], None)
         messages = (out.get('messages') or []) if isinstance(out, dict) else []
         text = '\n'.join(str(m.get('text', '')) for m in messages)
-        return text, [call['url'] for call in wire.calls], cmdutils.declared(command.process)
+        return text, [_sent(call) for call in wire.calls], cmdutils.declared(command.process)
+
+
+def _sent(call):
+    """The URL as `requests` sends it: the parameters a module passes as `params` encoded after a `?`."""
+    params = json.loads(call['params'])
+    return call['url'] + ('?' + urllib.parse.urlencode(params) if params else '')
 
 
 class ApivoidTests(unittest.TestCase):
@@ -94,10 +102,10 @@ class CveAndAsnTests(unittest.TestCase):
         self.assertTrue(_run('opencve', ['cve', 'CVE-2021-44228'])[1][0].endswith('/cve/CVE-2021-44228'))
         self.assertIn('/cve?search=log4j', _run('opencve', ['search', 'log4j'])[1][0])
         self.assertIn('search?text=log4j', _run('euvd', ['search', 'log4j'])[1][0])
-        for module in ('opencve', 'euvd'):
+        for module, usage in (('opencve', 'OpenCVE: give a CVE ID'), ('euvd', 'you need to specify one of')):
             text, urls, _ = _run(module, ['log4j'])
             self.assertEqual(urls, [], module)
-            self.assertIn('you need to specify one of', text)
+            self.assertIn(usage, text)
 
     def test_an_as_number_is_looked_up_with_or_without_its_prefix(self):
         for value in ('AS15169', '15169'):
