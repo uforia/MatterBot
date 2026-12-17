@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record, its newest and oldest snapshots in groups; a link only for a plain
+web address.
+"""
 
 import datetime
 import re

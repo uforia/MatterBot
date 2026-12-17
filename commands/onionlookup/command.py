@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record in two groups (Seen, Content); its recorded answers in
+`tests/fixtures/onionlookup/`, see below.
+"""
 
 from commands import cmdutils
 import collections

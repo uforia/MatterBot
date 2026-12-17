@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A search as a table with a column per field of `FOFA_FIELDS` (an address, a
+domain and a URL typed), the query as sent; the page read as an upload.
+"""
 
 from commands import cmdutils
 import base64

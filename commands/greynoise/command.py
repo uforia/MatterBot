@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The community answer as one record (classification, name, last seen, a link
+only to the GreyNoise Visualizer), `tone` from the classification; `ipcontext`,
+`ipquick` and `riot` as one record in the groups Internet Scanner, Network and
+Business Service, with the tags as a table and what the address scanned.
+"""
 
 from commands import cmdutils
 import ipaddress

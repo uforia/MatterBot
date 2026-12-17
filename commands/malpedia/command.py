@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A section per actor, its MITRE ATT&CK TTPs from AttackMatrix in a group;
+malware families as a table; a sample attached as a zip.
+"""
 
 from commands import cmdutils
 import base64

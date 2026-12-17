@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Several records as a table, one line each in the card; a note on the older
+certificates not shown.
+"""
 
 import re
 import logging

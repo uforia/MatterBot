@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A URL as a card; a payload hash as a table of the URLs that served it (at most
+`MAX_URLS`), each URLhaus page a link.
+"""
 
 import re
 import requests

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The IOCs that match as a table, newest first, at most `LIMIT`; only those that
+match in the attached JSON.
+"""
 
 from commands import cmdutils
 import datetime

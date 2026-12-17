@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record in two groups (Location, Network); the ISP left out when it is the
+organisation again.
+"""
 
 import logging
 import re

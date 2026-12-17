@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A request per site, all at once, its posts as a list (site, date in UTC when
+the site gives a time zone, text on one line, address typed `url` so it is
+defanged); a site that fails, or has not answered within `DEADLINE` seconds, is
+a note, and costs only its own posts.
+"""
 
 import concurrent.futures
 import datetime

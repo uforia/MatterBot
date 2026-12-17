@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Several matches as a table, the API's order: name, type, source, score, a link
+only for a node id of digits; the note that a listing is not evidence of
+wrongdoing.
+"""
 
 import re
 import requests

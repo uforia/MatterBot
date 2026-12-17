@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The IOCs ThreatFox lists as a table (IOC, malware, threat, confidence, first
+seen, tags, a link to the IOC's page), newest first and at most `MAX_RESULTS`,
+`tone` danger; an address is matched as a whole, a domain or URL exactly.
+"""
 
 import re
 import requests

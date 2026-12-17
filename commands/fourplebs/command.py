@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Several posts as a table, newest first: date, an excerpt around the search
+term, a link built only from a configured board and ASCII post numbers; names,
+tripcodes and media never shown.
+"""
 
 import re
 from datetime import datetime, timezone

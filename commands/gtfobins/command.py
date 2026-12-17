@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The executable as one record (the name it is an alias of, GTFOBins' note, its
+functions, and a link to its page only for a name of letters, digits and
+`._+-`); its commands as a table, a row per example and one more for every
+context with a command of its own, on one line each, with a note when a command
+has backticks the code span cannot show. Under `@ioc` it posts nothing unless
+it has a match.
+"""
 
 import json
 import os

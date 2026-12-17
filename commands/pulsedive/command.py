@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The indicator as a card (its dates, risk and risk factors), `tone` from its
+risk; threats and feeds as tables.
+"""
 
 import ipaddress
 import re

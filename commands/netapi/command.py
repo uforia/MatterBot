@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record as a field/value table; a verdict and a validated link as
+`x-mb:markdown`.
+"""
 
 import re
 import requests

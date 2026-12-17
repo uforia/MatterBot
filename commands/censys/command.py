@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A host as a field/value record (the AS, the country by
+`cmdutils.country_field()`, DNS names each a typed field, the services'
+vulnerabilities by severity) and its services as a table with the TLS version
+named (the key exchange group when Censys gives no version), `tone` danger for
+a threat and warning for a critical or high vulnerability; a certificate as a
+record and the addresses offering it as a table; Censys's JSON as uploads.
+"""
 
 from commands import cmdutils
 import datetime

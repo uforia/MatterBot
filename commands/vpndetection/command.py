@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Detection flags, the Tor or relay details, Network and Location; `tone` warning
+for a VPN, Tor exit or relay.
+"""
 
 import requests
 

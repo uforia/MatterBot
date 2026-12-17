@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record from CAIDA ASRank (name, country with its flag, registry, rank,
+peers, providers, customers, customer cone, coordinates) and the address
+OpenStreetMap has for its coordinates, with OpenStreetMap's attribution.
+"""
 
 from commands import cmdutils
 import logging

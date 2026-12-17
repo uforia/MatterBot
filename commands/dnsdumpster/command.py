@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A table per record type (A, CNAME, MX, NS) with a row per address (host,
+address, PTR, AS, range, country; names and addresses typed), at most
+`MAX_ROWS` rows each; DNSDumpster's JSON as an upload.
+"""
 
 from commands import cmdutils
 import datetime

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record from whichever of its known field names the answer uses; no `tone`,
+as ThreatRip's severity words are not documented.
+"""
 
 import ipaddress
 import re

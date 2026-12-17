@@ -63,7 +63,7 @@ Modules:
   timer: 600
   timeout: 60
   threads: 8
-  # Call limits and the lookup cache (see docs/COMMANDS.md, "Rate limits and the
+  # Call limits and the lookup cache (see docs/OPERATIONS.md, "Rate limits and the
   # cache"). Kept in one file, so that MatterBot and the MCP server, which spend
   # the same API keys, count together. Set statefile to "" to switch both off.
   statefile: "matterbot-state.db"
@@ -71,7 +71,7 @@ Modules:
                       # MCP clients. A module can set its own CACHE_SECONDS; 0
                       # means never. Commands typed in a channel always run.
   # Which indicators people looked up, where and when, so that `@seen <indicator>`
-  # can say whether someone looked before (see docs/COMMANDS.md, "Who looked
+  # can say whether someone looked before (see docs/OPERATIONS.md, "Who looked
   # before"). Kept in the statefile; the answers themselves are not. MatterBot
   # and an MCP server with keys need the same statefile, and this on in both.
   seen: True

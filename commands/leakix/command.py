@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A host or a domain as a field/value record (addresses, reverse names, network,
+AS, country and tags from its events), its services and its leaks as tables,
+the leaks the most severe first, at most `MAX_ROWS` services and `LEAKLIMIT`
+leaks, `tone` danger for a critical or high leak and warning for a medium one;
+a domain's subdomains as a table; credentials LeakIX found are never shown;
+LeakIX's JSON as uploads.
+"""
 
 from commands import cmdutils
 import datetime

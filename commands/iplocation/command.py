@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record: the country with its flag, the ISP and the IP version; a value that
+is no address left to geolookup under the binds they share.
+"""
 
 from commands import cmdutils
 import requests

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A vulnerability or an exploit as one record (an exploit's code attached),
+`tone` from the CVSS v3 rating; a search as a table, a CVE looked up as a CVE.
+"""
 
 from commands import cmdutils
 import datetime

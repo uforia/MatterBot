@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+An A1000 sample as a card row, the A1000 answer attached as JSON and the sample
+as the A1000 sends it (downloaded last, within `SAMPLE_SECONDS`), and
+TitaniumCloud's malware presence as a card; an address, domain or URL as a card
+with its top threats and DNS records as tables.
+"""
 
 from commands import cmdutils
 import datetime

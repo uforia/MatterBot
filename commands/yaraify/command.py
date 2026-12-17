@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The file in groups (File, Seen, Detection) and the matched rules as a second
+section, one line per rule in the card; values collected over all scans and
+shown once.
+"""
 
 from commands import cmdutils
 import logging

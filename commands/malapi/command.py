@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record read from the API's page (no JSON); a label of the page is a field's
+name only when it is words, else it is data under Other; the addresses of the
+documentation and the sample stay data, not links.
+"""
 
 import re
 import requests
