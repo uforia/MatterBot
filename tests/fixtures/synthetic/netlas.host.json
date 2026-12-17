@@ -1,34 +1,165 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "example.com",
+ "note": "Not recorded from the API: built in the shapes of the Netlas API reference (https://docs.netlas.io/api-reference/ and the OpenAPI document it embeds: HostResponseByIP, HostResponseByDomain, the IP and domain WHOIS searches), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
-  "items": [
-   {
-    "data": {
-     "ip": "93.184.215.14",
-     "asn": {
-      "number": "AS15133",
-      "organization": "EDGECAST"
-     },
-     "geo": {
-      "country": "US",
-      "city": "Los Angeles"
-     },
-     "domain": [
-      "example.com",
-      "www.example.com"
+  "type": "ip",
+  "ip": "192.0.2.10",
+  "ptr": [
+   "host-10.example.net"
+  ],
+  "geo": {
+   "continent": "Europe",
+   "country": "NL",
+   "tz": "Europe/Amsterdam",
+   "location": {
+    "lat": 52.38,
+    "lon": 4.64
+   },
+   "accuracy": 100
+  },
+  "privacy": {
+   "vpn": false,
+   "proxy": false,
+   "tor": true
+  },
+  "organization": "Example Hosting B.V.",
+  "domains": [
+   "example.org",
+   "www.example.org"
+  ],
+  "domains_count": 2,
+  "whois": {
+   "abuse": "abuse@example.net",
+   "@timestamp": "2026-11-07T05:17:39",
+   "raw": "Raw WHOIS data.",
+   "ip": {
+    "gte": "192.0.2.0",
+    "lte": "192.0.2.255"
+   },
+   "related_nets": [],
+   "net": {
+    "country": "NL",
+    "address": "1 Example Street",
+    "city": "Haarlem",
+    "created": "2013-07-12",
+    "range": "192.0.2.0 - 192.0.2.255",
+    "description": "Example Hosting",
+    "handle": "NET-192-0-2-0-1",
+    "organization": "Example Hosting B.V.",
+    "name": "EXAMPLE-NET",
+    "start_ip": "192.0.2.0",
+    "cidr": [
+     "192.0.2.0/24"
+    ],
+    "net_size": 255,
+    "end_ip": "192.0.2.255",
+    "updated": "2013-08-09",
+    "contacts": {
+     "emails": [
+      "noc@example.net"
      ],
-     "ports": [
-      {
-       "port": 443,
-       "protocol": "tcp",
-       "service": "https",
-       "banner": "HTTP/1.1 200 OK Server: ECAcc"
-      }
+     "phones": [
+      "+31-20-0000000"
      ]
     }
+   },
+   "asn": {
+    "number": [
+     "64496"
+    ],
+    "registry": "ripencc",
+    "country": "NL",
+    "name": "EXAMPLE-AS",
+    "cidr": "192.0.2.0/24",
+    "updated": "2013-07-12"
+   }
+  },
+  "ports": [
+   {
+    "protocol": "https",
+    "prot4": "tcp",
+    "port": 443,
+    "prot7": "http"
+   },
+   {
+    "protocol": "ssh",
+    "prot4": "tcp",
+    "port": 22,
+    "prot7": "ssh"
+   }
+  ],
+  "software": [
+   {
+    "tag": [
+     {
+      "nginx": {
+       "version": "1.27"
+      },
+      "name": "nginx",
+      "fullname": "Nginx",
+      "category": [
+       "Web servers"
+      ]
+     }
+    ],
+    "uri": "https://example.org:443/"
+   }
+  ],
+  "ioc": [
+   {
+    "lseen": "2026-11-02T00:00Z",
+    "fseen": "2026-10-01T00:00Z",
+    "domain": "bad.example.com",
+    "url": "https://bad.example.com/assets/index.php",
+    "tags": [
+     "malware"
+    ]
+   }
+  ],
+  "source": [
+   {
+    "id": 4701,
+    "name": "example-responses",
+    "availability": "public",
+    "label": "192.0.2.10"
    }
   ]
  },
- "reply": "Netlas host record for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Target** | `example.com (domain)` |\n| **IP** | `93.184.215.14` |\n| **ASN** | `AS15133` |\n| **AS organisation** | `EDGECAST` |\n| **Country** | `US / Los Angeles` |\n| **Domains** | `example.com, www.example.com` |\n\n**Ports / services (1 of 1):**\n| Port | Protocol | Service | Banner |\n| :- | :- | :- | :- |\n| `443` | `tcp` | `https` | `HTTP/1.1 200 OK Server: ECAcc` |"
+ "reply": "**Netlas**\n\nNetlas host record for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| **PTR** | `host-10[.]example.net` |\n| **Organization** | `Example Hosting B.V.` |\n| **Country** | :flag-nl: `NL` |\n| **ASN** | `AS64496` |\n| **AS Name** | `EXAMPLE-AS` |\n| **Network** | `192.0.2.0/24` |\n| **Net Name** | `EXAMPLE-NET` |\n| **Abuse** | `abuse@example.net` |\n| **Anonymity** | `Tor exit node` |\n| **Domain** | `example[.]org` |\n| **Domain** | `www[.]example.org` |\n| **Software** | `Nginx` |\n\n#### Ports (2 of 2)\n\n| Port | Transport | Protocol |\n| :- | :- | :- |\n| `22` | `tcp` | `ssh` |\n| `443` | `tcp` | `https` |\n\n#### Indicators of compromise (1 of 1)\n\n| First Seen | Last Seen | Domain | URL | Tags |\n| :- | :- | :- | :- | :- |\n| `2026-10-01T00:00Z` | `2026-11-02T00:00Z` | `bad[.]example.com` | `hxxps://bad[.]example.com/assets/index.php` | `malware` |\n**Netlas**\n\nNetlas host record for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nPTR\n`host-10[.]example.net`\nOrganization\n`Example Hosting B.V.`\nCountry\n:flag-nl: `NL`\nASN\n`AS64496`\nAS Name\n`EXAMPLE-AS`\nNetwork\n`192.0.2.0/24`\nNet Name\n`EXAMPLE-NET`\nAbuse\n`abuse@example.net`\nAnonymity\n`Tor exit node`\nDomain\n`example[.]org`\nDomain\n`www[.]example.org`\nSoftware\n`Nginx`\nPorts (2 of 2)\n- **Port**: `22` · **Transport**: `tcp` · **Protocol**: `ssh`\n- **Port**: `443` · **Transport**: `tcp` · **Protocol**: `https`\nIndicators of compromise (1 of 1)\n- **First Seen**: `2026-10-01T00:00Z` · **Last Seen**: `2026-11-02T00:00Z` · **Domain**: `bad[.]example.com` · **URL**: `hxxps://bad[.]example.com/assets/index.php` · **Tags**: `malware`",
+ "unreached": {
+  "geo.continent": "the country is shown",
+  "geo.tz": "not shown",
+  "ports.0.prot7": "the protocol is shown",
+  "ports.1.prot7": "the protocol is shown",
+  "software.0.tag.0.category.0": "not shown",
+  "software.0.tag.0.name": "the full name is shown",
+  "software.0.tag.0.nginx.version": "not shown",
+  "software.0.uri": "not shown",
+  "source.0.availability": "not shown",
+  "source.0.label": "not shown",
+  "source.0.name": "Netlas's index; not shown",
+  "type": "what was asked for says it; not shown",
+  "whois.@timestamp": "Netlas's own time stamp; not shown",
+  "whois.asn.cidr": "the network is shown",
+  "whois.asn.country": "not shown",
+  "whois.asn.number.0": "shown only when it is a number",
+  "whois.asn.registry": "not shown",
+  "whois.asn.updated": "not shown",
+  "whois.ip.gte": "the CIDR is shown",
+  "whois.ip.lte": "the CIDR is shown",
+  "whois.net.address": "not shown",
+  "whois.net.city": "not shown",
+  "whois.net.contacts.emails.0": "shown by `whois`, not here",
+  "whois.net.contacts.phones.0": "not shown",
+  "whois.net.country": "the geolocated country is shown",
+  "whois.net.created": "shown by `whois`, not here",
+  "whois.net.description": "shown by `whois`, not here",
+  "whois.net.end_ip": "the CIDR is shown",
+  "whois.net.handle": "shown by `whois`, not here",
+  "whois.net.organization": "the top-level organization is shown",
+  "whois.net.range": "shown only for a network without its CIDR",
+  "whois.net.start_ip": "the CIDR is shown",
+  "whois.net.updated": "shown by `whois`, not here",
+  "whois.raw": "the parsed fields are shown instead"
+ }
 }

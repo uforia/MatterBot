@@ -1,0 +1,101 @@
+{
+ "note": "Not recorded from the API: built in the shapes of the Netlas API reference (https://docs.netlas.io/api-reference/ and the OpenAPI document it embeds: HostResponseByIP, HostResponseByDomain, the IP and domain WHOIS searches), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "answer": {
+  "type": "domain",
+  "domain": "example.com",
+  "related_domains": [
+   "www.example.com",
+   "mail.example.com"
+  ],
+  "related_domains_count": 5,
+  "related_domains_query": "domain:*.example.com",
+  "dns": {
+   "txt": [
+    "v=spf1 -all"
+   ],
+   "a": [
+    "192.0.2.20"
+   ],
+   "last_updated": "2026-11-18T20:14:08.642Z",
+   "@timestamp": "2026-11-18T20:14:08.642Z",
+   "level": 2,
+   "zone": "com",
+   "ns": [
+    "a.iana-servers.net",
+    "b.iana-servers.net"
+   ],
+   "domain": "example.com",
+   "aaaa": [
+    "2001:db8::20"
+   ]
+  },
+  "whois": {
+   "server": "whois.example.net",
+   "last_updated": "2026-05-05T01:45:12.744Z",
+   "extension": "com",
+   "@timestamp": "2026-05-05T01:45:12.744Z",
+   "punycode": "example.com",
+   "level": 2,
+   "zone": "com",
+   "domain": "example.com",
+   "name": "example",
+   "raw": "Raw WHOIS data.",
+   "created_date": "1992-01-01T00:00:00.000Z",
+   "extracted_domain": "example.com",
+   "registrar": {
+    "name": "Example Registrar, Inc."
+   },
+   "expiration_date": "2027-08-13T04:00:00Z"
+  },
+  "ports": [
+   {
+    "protocol": "http",
+    "prot4": "tcp",
+    "port": 80,
+    "prot7": "http"
+   },
+   {
+    "protocol": "https",
+    "prot4": "tcp",
+    "port": 443,
+    "prot7": "http"
+   }
+  ],
+  "software": [],
+  "ioc": [],
+  "source": [
+   {
+    "id": 4701,
+    "name": "example-responses",
+    "availability": "public",
+    "label": "example.com"
+   }
+  ]
+ },
+ "reply": "**Netlas**\n\nNetlas host record for `example.com`:\n\n| Field | Value |\n| :- | :- |\n| **Domain** | `example[.]com` |\n| **A** | `192[.]0.2.20` |\n| **AAAA** | `2001:db8::20` |\n| **NS** | `a[.]iana-servers.net` |\n| **NS** | `b[.]iana-servers.net` |\n| **Registrar** | `Example Registrar, Inc.` |\n| **Created** | `1992-01-01T00:00:00.000Z` |\n| **Expires** | `2027-08-13T04:00:00Z` |\n| **Related Domain** | `www[.]example.com` |\n| **Related Domain** | `mail[.]example.com` |\n| **Related Domains** | `5 in all` |\n\n#### Ports (2 of 2)\n\n| Port | Transport | Protocol |\n| :- | :- | :- |\n| `80` | `tcp` | `http` |\n| `443` | `tcp` | `https` |\n**Netlas**\n\nNetlas host record for `example.com`:\nDomain\n`example[.]com`\nA\n`192[.]0.2.20`\nAAAA\n`2001:db8::20`\nNS\n`a[.]iana-servers.net`\nNS\n`b[.]iana-servers.net`\nRegistrar\n`Example Registrar, Inc.`\nCreated\n`1992-01-01T00:00:00.000Z`\nExpires\n`2027-08-13T04:00:00Z`\nRelated Domain\n`www[.]example.com`\nRelated Domain\n`mail[.]example.com`\nRelated Domains\n`5 in all`\nPorts (2 of 2)\n- **Port**: `80` · **Transport**: `tcp` · **Protocol**: `http`\n- **Port**: `443` · **Transport**: `tcp` · **Protocol**: `https`",
+ "unreached": {
+  "dns.@timestamp": "Netlas's own time stamp; not shown",
+  "dns.domain": "the domain is shown once, from the top level",
+  "dns.last_updated": "not shown",
+  "dns.txt.0": "not shown",
+  "dns.zone": "not shown",
+  "ports.0.prot7": "the protocol is shown",
+  "ports.1.prot7": "the protocol is shown",
+  "related_domains_query": "a Netlas search for the web app; not shown",
+  "source.0.availability": "not shown",
+  "source.0.label": "not shown",
+  "source.0.name": "Netlas's index; not shown",
+  "type": "what was asked for says it; not shown",
+  "whois.@timestamp": "Netlas's own time stamp; not shown",
+  "whois.domain": "the domain is shown once, from the top level",
+  "whois.extension": "not shown",
+  "whois.extracted_domain": "not shown",
+  "whois.last_updated": "Netlas's own time stamp; not shown",
+  "whois.name": "not shown",
+  "whois.punycode": "not shown",
+  "whois.raw": "the parsed fields are shown instead",
+  "whois.server": "not shown",
+  "whois.zone": "not shown"
+ }
+}

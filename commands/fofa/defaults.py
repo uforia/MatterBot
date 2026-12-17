@@ -18,11 +18,11 @@ APIURL = {
     },
 }
 CONTENTTYPE = 'application/json'
-MAX_RECORDS = 8
-# Fields requested per record. Order matters — Fofa returns parallel
-# lists per row in the same order as the `fields` query param.
+MAX_RECORDS = 8     # rows in the table; one page of at least 10 is read, and the JSON file has it
+# Fields requested per record, in the order of the table's columns. Fofa
+# returns each row as a list in this order. A name that is not a plain
+# field name (lower-case letters, digits, `_`) is left out.
 FOFA_FIELDS = 'host,ip,port,protocol,country_name,as_organization,server,title'
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<query|IP|domain>',

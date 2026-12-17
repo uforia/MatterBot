@@ -1,20 +1,79 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of the Netlas API reference (https://docs.netlas.io/api-reference/ and the OpenAPI document it embeds: HostResponseByIP, HostResponseByDomain, the IP and domain WHOIS searches), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "params": [
   "whois",
-  "8.8.8.8"
+  "192.0.2.10"
  ],
  "answer": {
-  "data": {
-   "asn": "AS15169",
-   "country": "US",
-   "organization": "Google LLC",
-   "net_name": "GOGL",
-   "cidr": "8.8.8.0/24",
-   "range": "8.8.8.0 - 8.8.8.255",
-   "description": "Google public DNS"
-  }
+  "items": [
+   {
+    "data": {
+     "abuse": "abuse@example.net",
+     "@timestamp": "2026-11-07T05:17:39",
+     "ip": {
+      "gte": "192.0.2.0",
+      "lte": "192.0.2.255"
+     },
+     "net": {
+      "country": "NL",
+      "created": "2013-07-12",
+      "range": "192.0.2.0 - 192.0.2.255",
+      "description": "Hosting in Haarlem",
+      "handle": "NET-192-0-2-0-1",
+      "organization": "Example Hosting B.V.",
+      "name": "EXAMPLE-NET",
+      "cidr": [
+       "192.0.2.0/24"
+      ],
+      "net_size": 255,
+      "updated": "2013-08-09",
+      "contacts": {
+       "emails": [
+        "noc@example.net"
+       ],
+       "phones": [
+        "+31-20-0000000"
+       ]
+      }
+     },
+     "asn": {
+      "number": [
+       "64496"
+      ],
+      "registry": "ripencc",
+      "country": "NL",
+      "name": "EXAMPLE-AS",
+      "cidr": "192.0.2.0/24"
+     }
+    }
+   },
+   {
+    "data": {
+     "ip": {
+      "gte": "192.0.0.0",
+      "lte": "192.0.255.255"
+     },
+     "net": {
+      "name": "WIDE-NET",
+      "organization": "Example Registry"
+     }
+    }
+   }
+  ]
  },
- "reply": "Netlas WHOIS for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Target** | `8.8.8.8 (ip)` |\n| **ASN** | `AS15169` |\n| **Country** | `US` |\n| **Organisation** | `Google LLC` |\n| **Network name** | `GOGL` |\n| **CIDR** | `8.8.8.0/24` |\n| **Range** | `8.8.8.0 - 8.8.8.255` |\n| **Description** | `Google public DNS` |"
+ "reply": "**Netlas**\n\nNetlas WHOIS for `192.0.2.10`, the narrowest of 2 networks:\n\n| Field | Value |\n| :- | :- |\n| **Range** | `192.0.2.0 - 192.0.2.255` |\n| **Network** | `192.0.2.0/24` |\n| **Net Name** | `EXAMPLE-NET` |\n| **Organization** | `Example Hosting B.V.` |\n| **Description** | `Hosting in Haarlem` |\n| **Country** | :flag-nl: `NL` |\n| **Handle** | `NET-192-0-2-0-1` |\n| **Created** | `2013-07-12` |\n| **Updated** | `2013-08-09` |\n| **ASN** | `AS64496` |\n| **AS Name** | `EXAMPLE-AS` |\n| **Abuse** | `abuse@example.net` |\n| **Contact Email** | `noc@example.net` |\n**Netlas**\n\nNetlas WHOIS for `192.0.2.10`, the narrowest of 2 networks:\nRange\n`192.0.2.0 - 192.0.2.255`\nNetwork\n`192.0.2.0/24`\nNet Name\n`EXAMPLE-NET`\nOrganization\n`Example Hosting B.V.`\nDescription\n`Hosting in Haarlem`\nCountry\n:flag-nl: `NL`\nHandle\n`NET-192-0-2-0-1`\nCreated\n`2013-07-12`\nUpdated\n`2013-08-09`\nASN\n`AS64496`\nAS Name\n`EXAMPLE-AS`\nAbuse\n`abuse@example.net`\nContact Email\n`noc@example.net`",
+ "unreached": {
+  "items.0.data.@timestamp": "Netlas's own time stamp; not shown",
+  "items.0.data.asn.cidr": "the network is shown",
+  "items.0.data.asn.country": "the network's country is shown",
+  "items.0.data.asn.number.0": "shown only when it is a number",
+  "items.0.data.asn.registry": "not shown",
+  "items.0.data.net.contacts.phones.0": "not shown",
+  "items.0.data.net.range": "the range is shown from `ip`",
+  "items.1.data.ip.gte": "a wider network the address is also in; the narrowest is shown",
+  "items.1.data.ip.lte": "a wider network the address is also in; the narrowest is shown",
+  "items.1.data.net.name": "a wider network the address is also in; the narrowest is shown",
+  "items.1.data.net.organization": "a wider network the address is also in; the narrowest is shown"
+ }
 }

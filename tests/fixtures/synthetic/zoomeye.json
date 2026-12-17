@@ -1,21 +1,39 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of the ZoomEye v2 search API as Knownsec documents it (github.com/knownsec/ZoomEye-python, api.md), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
   "code": 60000,
-  "total": "1",
+  "message": "success",
+  "total": 2,
+  "query": "ip=\"192.0.2.10\"",
   "data": [
    {
-    "ip": "8.8.8.8",
-    "port": "53",
-    "service": "domain",
-    "country": "United States",
-    "banner": "DNS server"
+    "ip": "192.0.2.10",
+    "port": 22,
+    "domain": "",
+    "service": "ssh",
+    "product": "OpenSSH",
+    "version": "8.2p1",
+    "country.name": "Netherlands",
+    "banner": "SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.3",
+    "update_time": "2026-11-03T14:34:10"
+   },
+   {
+    "ip": "192.0.2.10",
+    "port": 443,
+    "domain": "www.example.com",
+    "service": "https",
+    "product": "nginx",
+    "version": "1.27.0",
+    "country.name": "Netherlands",
+    "banner": "HTTP/1.1 302 Found Location: https://www.example.com/",
+    "update_time": "2026-11-04T08:00:00"
    }
   ]
  },
- "reply": "Zoomeye — IP query (auto-wrapped from `8.8.8.8`) — total 1:\n\n| IP | Port | Service | Country | Banner |\n| :- | :- | :- | :- | :- |\n| `8.8.8.8` | `53` | `domain` | `United States` | `DNS server` |",
+ "reply": "**Zoomeye**\n\nZoomeye search for `ip=\"192.0.2.10\"`: 2 result(s):\n\n| IP Address | Port | Service | Product | Domain | Country | Banner | Updated |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `192[.]0.2.10` | `22` | `ssh` | `OpenSSH 8.2p1` | `-` | `Netherlands` | `SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.3` | `2026-11-03T14:34:10` |\n| `192[.]0.2.10` | `443` | `https` | `nginx 1.27.0` | `www[.]example.com` | `Netherlands` | `HTTP/1.1 302 Found Location: https://www.example.com/` | `2026-11-04T08:00:00` |\n**Zoomeye**\n\nZoomeye search for `ip=\"192.0.2.10\"`: 2 result(s):\n- **IP Address**: `192[.]0.2.10` · **Port**: `22` · **Service**: `ssh` · **Product**: `OpenSSH 8.2p1` · **Domain**: `-` · **Country**: `Netherlands` · **Banner**: `SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.3` · **Updated**: `2026-11-03T14:34:10`\n- **IP Address**: `192[.]0.2.10` · **Port**: `443` · **Service**: `https` · **Product**: `nginx 1.27.0` · **Domain**: `www[.]example.com` · **Country**: `Netherlands` · **Banner**: `HTTP/1.1 302 Found Location: https://www.example.com/` · **Updated**: `2026-11-04T08:00:00`",
  "unreached": {
-  "total": "a number only: text gives the count of the records shown"
+  "message": "ZoomEye's word for success; not shown",
+  "query": "the query the module sent is shown, not the one ZoomEye echoes"
  }
 }
