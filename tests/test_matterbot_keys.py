@@ -676,9 +676,10 @@ class BotWiringTests(unittest.TestCase):
         # `@mcp` is no module, so the module loop in help_message() never finds
         # it: it has to be listed, and its help answered, by lines of their own.
         source = ast.unparse(ast.parse(_method('help_message')))
-        self.assertIn("commands.add('`' + MCP_COMMANDS[1] + '`')", source)
+        self.assertIn('mcp=MCP_COMMANDS[1] if mcp_help else None', source)
         self.assertIn('if set(params) & set(MCP_COMMANDS):', source)
-        self.assertEqual(source.count('self._mcp_help(userid, chaninfo)'), 2)
+        self.assertIn('mcp_help))', source)
+        self.assertEqual(source.count('self._mcp_help(userid, chaninfo)'), 1)
         helper = ast.unparse(ast.parse(_method('_mcp_help')))
         self.assertIn("matterbot_keys.help_text(chaninfo['type'] == 'D', bool(self._runner.quota), "
                       "self.isadmin(userid), bool(options.MCP.get('self_service')))", helper)

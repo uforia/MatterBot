@@ -108,6 +108,9 @@ read the text, which is the same either way.
   the same rules as the text.
 - `tone` says how the result reads, and only the module knows that. `netapi`
   sets it from its verdict.
+- `!help` answers in the same shape, built in `matterbot_help.py`: alone, a
+  card of what to type first and the modules here with their binds; with a
+  command, one post with a section for every module it reaches.
 
 ## Where it happens
 
