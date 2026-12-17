@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the examples and the breach model on https://haveibeenpwned.com/API/v3, with made-up names where they would name a person. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "breach",
  "params": [
   "breach",
@@ -27,7 +27,11 @@
   "IsRetired": false,
   "IsSpamList": false,
   "IsMalware": false,
+  "IsStealerLog": false,
   "IsSubscriptionFree": false
  },
- "reply": "| Attribute                | Value                                   |\n|--------------------------|-----------------------------------------|\n| Breach Name              | `Adobe`                          |\n| Title                    | `Adobe`                         |\n| Domain                   | `adobe.com`                        |\n| Breach Date              | `2013-10-04`                          |\n| Added Date               | `2013-12-04T00:00:00Z`                           |\n| Modified Date            | `2022-05-15T23:52:49Z`                        |\n| Total Accounts Compromised| 152445165                     |\n| Description              | `In October 2013, 153 million Adobe accounts were breached with each containing an internal ID, username, email, <em>encrypted</em> password and a password hint in plain text.`                   |\n| Logo                     | https://logos.haveibeenpwned.com/Adobe.png                          |\n| Data Classes             | `Email addresses, Password hints, Passwords, Usernames`                  |\n| Is Verified              | True                          |\n| Is Fabricated            | False                        |\n| Is Sensitive             | False                         |\n| Is Retired               | False                           |\n| Is on Spam List          | False                         |\n| Is Malware               | False                           |\n| Is Subscription Free     | False                |"
+ "reply": "**HIBP**\n\nHIBP breach `Adobe`:\n\n| Field | Value |\n| :- | :- |\n| **Title** | `Adobe` |\n| **Name** | `Adobe` |\n| **Domain** | `adobe[.]com` |\n| **Breach Date** | `2013-10-04` |\n| **Added** | `2013-12-04T00:00:00Z` |\n| **Modified** | `2022-05-15T23:52:49Z` |\n| **Accounts** | `152,445,165` |\n| **Data Classes** | `Email addresses, Password hints, Passwords, Usernames` |\n| **Description** | `In October 2013, 153 million Adobe accounts were breached with each containing an internal ID, username, email, encrypted password and a password hint in plain text.` |\n| **Logo** | [Adobe.png](https://logos.haveibeenpwned.com/Adobe.png) |\n**HIBP**\n\nHIBP breach `Adobe`:\nTitle\n`Adobe`\nName\n`Adobe`\nDomain\n`adobe[.]com`\nBreach Date\n`2013-10-04`\nAdded\n`2013-12-04T00:00:00Z`\nModified\n`2022-05-15T23:52:49Z`\nAccounts\n`152,445,165`\nData Classes\n`Email addresses, Password hints, Passwords, Usernames`\nDescription\n`In October 2013, 153 million Adobe accounts were breached with each containing an internal ID, username, email, encrypted password and a password hint in plain text.`\nLogo\n[Adobe.png](https://logos.haveibeenpwned.com/Adobe.png)",
+ "unreached": {
+  "LogoPath": "shown only as a link to logos.haveibeenpwned.com"
+ }
 }

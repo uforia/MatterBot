@@ -1,0 +1,25 @@
+{
+ "note": "Not recorded from the API: built from the examples and the breach model on https://haveibeenpwned.com/API/v3, with made-up names where they would name a person. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "domain",
+ "params": [
+  "domain",
+  "example.com"
+ ],
+ "answer": {
+  "alias1": [
+   "Adobe"
+  ],
+  "alias2": [
+   "Adobe",
+   "Gawker",
+   "Stratfor"
+  ],
+  "alias3": [
+   "AshleyMadison"
+  ]
+ },
+ "keys": [
+  []
+ ],
+ "reply": "**HIBP**\n\nHIBP finds 3 breached email address(es) on `example.com`:\n\n| Email Address | Breaches |\n| :- | :- |\n| `alias1@example.com` | `Adobe` |\n| `alias2@example.com` | `Adobe, Gawker, Stratfor` |\n| `alias3@example.com` | `AshleyMadison` |\n**HIBP**\n\nHIBP finds 3 breached email address(es) on `example.com`:\n- **Email Address**: `alias1@example.com` · **Breaches**: `Adobe`\n- **Email Address**: `alias2@example.com` · **Breaches**: `Adobe, Gawker, Stratfor`\n- **Email Address**: `alias3@example.com` · **Breaches**: `AshleyMadison`"
+}

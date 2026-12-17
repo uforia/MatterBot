@@ -75,7 +75,7 @@ class LeakixTests(unittest.TestCase):
 
     def test_subdomains_read_as_before(self):
         text, _ = _run('leakix', 'example.org', 200, [{'subdomain': 'a.example.org', 'distinct_ips': 2, 'last_seen': '2026-12-01'}])
-        self.assertIn('| **Result** `1` | `a.example.org` |`2` |`2026-12-01` |', text)
+        self.assertIn('| `a[.]example.org` | `2` | `2026-12-01` |', text)
 
     def test_without_a_key_it_says_it_is_not_configured(self):
         text, calls = _run('leakix', 'example.org', 200, [], keys=False)

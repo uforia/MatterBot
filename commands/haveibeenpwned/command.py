@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 
+import datetime
+import html
 import re
 import requests
+import urllib.parse
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -10,22 +13,6 @@ from pathlib import Path
 import logging
 
 log = logging.getLogger('MatterBot')
-
-
-def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
-
-
-def _value(value):
-    """A count or a yes/no as it is; any other value from HIBP in a code span."""
-    if isinstance(value, (bool, int)):
-        return str(value)
-    return f"`{_cell(value)}`" if value not in (None, '') else ''
-
-
-def _link(url):
-    """The logo's address as it is (the client links it) only when it is a plain web address."""
-    return url if re.fullmatch(r'https?://[^\s()\[\]<>`|]+', str(url)) else _value(url)
 _pkg = __package__ or Path(__file__).parent.name
 def _load(module_name):
     try:
@@ -47,131 +34,219 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
-def process(command, channel, username, params, files, conn):
+# The HIBP API v3 as documented at https://haveibeenpwned.com/API/v3.
+_EMAIL_RE = re.compile(r'[^@\s/\\?#%`|<>"\']{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}')
+_DOMAIN_RE = re.compile(r'(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}')
+_NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}')
+_LOGO_RE = re.compile(r'https://logos\.haveibeenpwned\.com/[A-Za-z0-9._-]+\.(?:png|svg)')
+_STRIP_RE = re.compile('[`|\n\r\'"]')
+_USAGE = 'HIBP: give a search type and a value: `@hibp email <address>`, `@hibp domain <domain>` or `@hibp breach <name>`.'
+# The breach model's flags, shown when they are true; IsVerified is shown when it is false.
+_FLAGS = (('IsFabricated', 'fabricated'), ('IsSensitive', 'sensitive'), ('IsRetired', 'retired'),
+          ('IsSpamList', 'spam list'), ('IsMalware', 'malware'), ('IsStealerLog', 'stealer log'),
+          ('IsSubscriptionFree', 'subscription free'))
 
-    if not params:
-        return {'messages': [{'text': "No parameters provided. Type !help @hibp to see what to do"}]}
 
-    if len(params) < 2:
-        return {'messages': [{'text': "A search type and a value are needed. Type !help @hibp to see what to do"}]}
+class _Refused(Exception):
+    """HIBP answered, but not with what was asked for. The text is for the channel."""
 
-    param_searchtype = params[0]
-    param_searchvalue = params[1]
 
-    api_url_map = {
-        "email": settings.APIURL['hibp_email']['url'],
-        "domain": settings.APIURL['hibp_domain']['url'],
-        "breach": settings.APIURL['hibp_breach']['url'],
-    }
+def _plain(value, limit=60):
+    """A value as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
 
-    # Check if param_searchtype is valid
-    if param_searchtype not in api_url_map:
-        return {'messages': [{'text': "No type selected or invalid type. Type !help @hibp to see what to do"}]}
 
-    # Construct API URL
-    api_url = f"{api_url_map[param_searchtype]}{param_searchvalue}"
+def _key():
+    key = settings.APIURL['hibp'].get('key') or ''
+    return key if not str(key).startswith('<') else ''
 
-    headers = {
-        'Accept-Encoding': settings.CONTENTTYPE,
-        'Content-Type': settings.CONTENTTYPE,
-        'User-Agent': 'MatterBot integration for HaveIBeenPwned v0.1',
-        'hibp-api-key': settings.APIURL['hibp']['key'],
-    }
 
+def _limit():
     try:
-        messages = []
-
-        # Request data from the API
-        response = requests.get(api_url, headers=headers, timeout=(10, 30), allow_redirects=False)
-
-        response.raise_for_status()  # Ensure we raise an error for bad status codes
-
-        json_response = response.json()
-
-        # Parse and process the data
-        unique_common_names = set()
-
-        message = ""
-
-        if param_searchtype == "email" or param_searchtype == "domain" :
-
-            message += "| Breach Name         |\n"
-            message += "|---------------------|\n"
-
-            for entry in json_response:
-
-                if param_searchtype == "email":
-
-                    breach_name = entry.get('Name', 'Unknown Breach Name')
-
-                    # Append formatted information to the message
-                    message += f"| {_value(breach_name)}         |\n"
-
-                elif param_searchtype == "domain":
-
-                   #TODO
-                    message += "COMING SOON"
+        return max(1, int(getattr(settings, 'MAX_ROWS', 25)))
+    except (TypeError, ValueError):
+        return 25
 
 
-        elif param_searchtype == "breach":
+def _said(response):
+    """What HIBP said was wrong: its error bodies are JSON objects, JSON strings, text or HTML."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ''
+    if isinstance(body, dict):
+        body = body.get('message') or body.get('Message') or ''
+    text = _plain(body.strip().rstrip('.') if isinstance(body, str) else '', 200)
+    return ': `%s`' % (text,) if text else ''
 
-            # Extract information from the JSON
-            # Extract information from the JSON
-            breach_name = json_response.get('Name', 'Unknown Breach Name')
-            breach_title = json_response.get('Title', 'Unknown Title')
-            breach_domain = json_response.get('Domain', 'Unknown Domain')
-            breach_date = json_response.get('BreachDate', 'Unknown Date')
-            added_date = json_response.get('AddedDate', 'Unknown Added Date')
-            modified_date = json_response.get('ModifiedDate', 'Unknown Modified Date')
-            breach_pwn_count = json_response.get('PwnCount', 0)
-            breach_description = json_response.get('Description', 'No description available.')
-            breach_logo = json_response.get('LogoPath', '')
-            breach_data_classes = ', '.join(map(str, json_response.get('DataClasses', [])))
 
-            # Extract boolean values
-            is_verified = json_response.get('IsVerified', False)
-            is_fabricated = json_response.get('IsFabricated', False)
-            is_sensitive = json_response.get('IsSensitive', False)
-            is_retired = json_response.get('IsRetired', False)
-            is_spam_list = json_response.get('IsSpamList', False)
-            is_malware = json_response.get('IsMalware', False)
-            is_subscription_free = json_response.get('IsSubscriptionFree', False)
+def _get(url, what, missing, key=True):
+    """The answer, or None for a 404, which HIBP sends when it has nothing to disclose."""
+    headers = {'Accept': settings.CONTENTTYPE, 'User-Agent': 'MatterBot integration for HaveIBeenPwned v0.1'}
+    if key:
+        headers['hibp-api-key'] = _key()
+    response = requests.get(url, headers=headers, timeout=(10, 30), allow_redirects=False)
+    if response.status_code == 404:
+        raise _Refused(missing)
+    if response.status_code != 200:
+        said = _said(response)
+        if response.status_code == 400:
+            raise _Refused('HIBP does not take %s%s.' % (what, said))
+        if response.status_code == 401:
+            raise _Refused('HIBP refused the key%s. Check `key` in `settings.py`.' % (said,))
+        if response.status_code == 403:
+            raise _Refused('HIBP does not allow this search with this key%s.' % (said,))
+        if response.status_code == 429:
+            raise _Refused('HIBP says the rate limit of this key is reached%s.' % (said,))
+        raise _Refused('HIBP answered with HTTP %s%s.' % (response.status_code, said))
+    try:
+        return response.json(), response
+    except ValueError:
+        raise _Refused('HIBP answered with something that is not JSON.')
 
-            # Create the Markdown formatted table
-            message += (
-                "| Attribute                | Value                                   |\n"
-                "|--------------------------|-----------------------------------------|\n"
-                f"| Breach Name              | {_value(breach_name)}                          |\n"
-                f"| Title                    | {_value(breach_title)}                         |\n"
-                f"| Domain                   | {_value(breach_domain)}                        |\n"
-                f"| Breach Date              | {_value(breach_date)}                          |\n"
-                f"| Added Date               | {_value(added_date)}                           |\n"
-                f"| Modified Date            | {_value(modified_date)}                        |\n"
-                f"| Total Accounts Compromised| {_value(breach_pwn_count)}                     |\n"
-                f"| Description              | {_value(breach_description)}                   |\n"
-                f"| Logo                     | {_link(breach_logo)}                          |\n"
-                f"| Data Classes             | {_value(breach_data_classes)}                  |\n"
-                f"| Is Verified              | {_value(is_verified)}                          |\n"
-                f"| Is Fabricated            | {_value(is_fabricated)}                        |\n"
-                f"| Is Sensitive             | {_value(is_sensitive)}                         |\n"
-                f"| Is Retired               | {_value(is_retired)}                           |\n"
-                f"| Is on Spam List          | {_value(is_spam_list)}                         |\n"
-                f"| Is Malware               | {_value(is_malware)}                           |\n"
-                f"| Is Subscription Free     | {_value(is_subscription_free)}                |"
-            )
 
-        if message:
-            messages.append({'text': message.strip()})
-        else:
-            messages.append({'text': f"No breach data found for `{param_searchvalue}`."})
+def _upload(kind, response):
+    stamp = datetime.datetime.now().strftime('%Y%m%dT%H%M%S')
+    return {'filename': 'hibp-%s-%s.json' % (kind, stamp), 'bytes': response.content}
 
-    except requests.exceptions.RequestException:
-        # Handle HTTP request errors
-        log.exception("haveibeenpwned module error")
-        messages.append({'text': 'The HIBP lookup failed; see the bot log for details.'})
+
+def _text(value, limit=None):
+    if not isinstance(value, (str, int)) or isinstance(value, bool):
+        return ''
+    text = ' '.join(''.join(c if c.isprintable() else ' ' for c in str(value)).split())
+    return text[:limit] + '…' if limit and len(text) > limit else text
+
+
+def _count(value):
+    return '{:,}'.format(value) if isinstance(value, int) and not isinstance(value, bool) else _text(value)
+
+
+def _classes(breach, most=None):
+    classes = [_text(name) for name in breach.get('DataClasses') or [] if _text(name)] \
+        if isinstance(breach.get('DataClasses'), list) else []
+    if most and len(classes) > most:
+        return ', '.join(classes[:most]) + ', +%d' % (len(classes) - most,)
+    return ', '.join(classes)
+
+
+def _description(value):
+    """HIBP's description is HTML: its text, without the markup."""
+    if not isinstance(value, str):
+        return ''
+    return _text(html.unescape(re.sub(r'<[^>]*>', ' ', value)), 300)
+
+
+def _breach(name):
+    url = settings.APIURL['hibp_breach']['url'] + urllib.parse.quote(name, safe='')
+    quoted = _plain(name, 100)
+    breach, response = _get(url, 'that as a breach name', 'HIBP has no breach named `%s`.' % (quoted,), key=False)
+    if not isinstance(breach, dict) or not (_text(breach.get('Name')) or _text(breach.get('Title'))):
+        raise _Refused('HIBP answered with something other than a breach.')
+    fields = []
+    for label, key in (('Title', 'Title'), ('Name', 'Name')):
+        if _text(breach.get(key)):
+            fields.append({'name': label, 'value': _text(breach.get(key))})
+    domain = _text(breach.get('Domain'))
+    if domain:
+        fields.append({'name': 'Domain', 'value': domain, 'stixtype': 'domain-name'} if _DOMAIN_RE.fullmatch(domain)
+                      else {'name': 'Domain', 'value': domain})
+    for label, key in (('Breach Date', 'BreachDate'), ('Added', 'AddedDate'), ('Modified', 'ModifiedDate')):
+        if _text(breach.get(key)):
+            fields.append({'name': label, 'value': _text(breach.get(key))})
+    if _count(breach.get('PwnCount')):
+        fields.append({'name': 'Accounts', 'value': _count(breach.get('PwnCount'))})
+    if _classes(breach):
+        fields.append({'name': 'Data Classes', 'value': _classes(breach)})
+    flags = ([] if breach.get('IsVerified') is not False else ['unverified']) + \
+        [label for key, label in _FLAGS if breach.get(key) is True]
+    if flags:
+        fields.append({'name': 'Flags', 'value': ', '.join(flags)})
+    if _description(breach.get('Description')):
+        fields.append({'name': 'Description', 'value': _description(breach.get('Description'))})
+    logo = _text(breach.get('LogoPath'))
+    if _LOGO_RE.fullmatch(logo):
+        fields.append({'name': 'Logo', 'value': '[%s](%s)' % (logo.rsplit('/', 1)[1], logo), 'stixtype': 'x-mb:markdown'})
+    section = {'preamble': 'HIBP breach `%s`:' % (quoted,), 'render': 'kv', 'records': [{'fields': fields}]}
+    if breach.get('IsMalware') is True or breach.get('IsStealerLog') is True:
+        section['tone'] = 'warning'
+    return {'source': 'HIBP', 'responses': [section], 'uploads': [_upload('breach', response)]}
+
+
+def _email(address):
+    url = settings.APIURL['hibp_email']['url'] + urllib.parse.quote(address, safe='@') + '?truncateResponse=false'
+    quoted = _plain(address, 320)
+    breaches, response = _get(url, '`%s` as an email address' % (quoted,),
+                              'HIBP has no breach it can disclose for `%s`.' % (quoted,))
+    if not isinstance(breaches, list):
+        raise _Refused('HIBP answered with something other than a list of breaches.')
+    breaches = [breach for breach in breaches if isinstance(breach, dict)]
+    if not breaches:
+        return {'messages': [{'text': 'HIBP has no breach it can disclose for `%s`.' % (quoted,)}]}
+    breaches.sort(key=lambda breach: _text(breach.get('BreachDate')), reverse=True)
+    rows = []
+    for breach in breaches:
+        domain = _text(breach.get('Domain'))
+        rows.append({'fields': [
+            {'name': 'Breach', 'value': _text(breach.get('Title')) or _text(breach.get('Name')) or '-'},
+            {'name': 'Domain', 'value': domain, 'stixtype': 'domain-name'} if _DOMAIN_RE.fullmatch(domain)
+            else {'name': 'Domain', 'value': domain or '-'},
+            {'name': 'Breach Date', 'value': _text(breach.get('BreachDate')) or '-'},
+            {'name': 'Accounts', 'value': _count(breach.get('PwnCount')) or '-'},
+            {'name': 'Data Classes', 'value': _classes(breach, 4) or '-'},
+        ]})
+    shown = rows[:_limit()]
+    section = {'preamble': 'HIBP finds `%s` in %d breach(es), newest first:' % (quoted, len(rows)), 'render': 'table',
+               'records': shown, 'tone': 'warning'}
+    if len(rows) > len(shown):
+        section['raw_markdown'] = '_The JSON file has the rest._'
+    return {'source': 'HIBP', 'responses': [section], 'uploads': [_upload('email', response)]}
+
+
+def _domain(domain):
+    url = settings.APIURL['hibp_domain']['url'] + urllib.parse.quote(domain, safe='')
+    quoted = _plain(domain, 260)
+    aliases, response = _get(url, '`%s` as a domain' % (quoted,),
+                             'HIBP has no breached email address on `%s`.' % (quoted,))
+    if not isinstance(aliases, dict):
+        raise _Refused('HIBP answered with something other than a list of addresses.')
+    rows = []
+    for alias in sorted(aliases, key=str.lower):
+        names = [_text(name) for name in aliases[alias] if _text(name)] if isinstance(aliases[alias], list) else []
+        rows.append({'fields': [{'name': 'Email Address', 'value': '%s@%s' % (_text(alias), domain)},
+                                {'name': 'Breaches', 'value': ', '.join(names) or '-'}]})
+    if not rows:
+        return {'messages': [{'text': 'HIBP has no breached email address on `%s`.' % (quoted,)}]}
+    shown = rows[:_limit()]
+    section = {'preamble': 'HIBP finds %d breached email address(es) on `%s`:' % (len(rows), quoted), 'render': 'table',
+               'records': shown, 'tone': 'warning'}
+    if len(rows) > len(shown):
+        section['raw_markdown'] = '_The JSON file has the rest._'
+    return {'source': 'HIBP', 'responses': [section], 'uploads': [_upload('domain', response)]}
+
+
+def process(command, channel, username, params, files, conn):
+    if len(params) < 2:
+        return {'messages': [{'text': _USAGE}]}
+    searchtype, value = params[0].lower(), params[1].strip()
+    checks = {'email': (_EMAIL_RE, 'an email address'), 'domain': (_DOMAIN_RE, 'a domain'), 'breach': (_NAME_RE, 'a breach name')}
+    if searchtype not in checks:
+        return {'messages': [{'text': _USAGE}]}
+    pattern, what = checks[searchtype]
+    if not pattern.fullmatch(value):
+        return {'messages': [{'text': 'HIBP: `%s` is not %s.' % (_plain(value), what)}]}
+    if searchtype != 'breach' and not _key():
+        return {'messages': [{'text': 'HIBP is not configured: an `email` or `domain` search needs `key` in `settings.py` '
+                                      '(https://haveibeenpwned.com/API/Key).'}]}
+    try:
+        if searchtype == 'email':
+            return _email(value)
+        if searchtype == 'domain':
+            return _domain(value.lower())
+        return _breach(value)
+    except _Refused as refused:
+        return {'messages': [{'text': str(refused)}]}
     except Exception:
-        # Catch other unexpected errors
         log.exception("haveibeenpwned module error")
-        messages.append({'text': 'The HIBP lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return {'messages': [{'text': 'The HIBP lookup failed; see the bot log for details.'}]}

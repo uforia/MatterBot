@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the examples and the breach model on https://haveibeenpwned.com/API/v3, with made-up names where they would name a person. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "email",
  "params": [
   "email",
@@ -7,11 +7,51 @@
  ],
  "answer": [
   {
-   "Name": "Adobe"
+   "Name": "Adobe",
+   "Title": "Adobe",
+   "Domain": "adobe.com",
+   "BreachDate": "2013-10-04",
+   "AddedDate": "2013-12-04T00:00:00Z",
+   "ModifiedDate": "2022-05-15T23:52:49Z",
+   "PwnCount": 152445165,
+   "Description": "In October 2013, 153 million Adobe accounts were breached with each containing an internal ID, username, email, <em>encrypted</em> password and a password hint in plain text.",
+   "LogoPath": "https://logos.haveibeenpwned.com/Adobe.png",
+   "DataClasses": [
+    "Email addresses",
+    "Password hints",
+    "Passwords",
+    "Usernames"
+   ],
+   "IsVerified": true,
+   "IsFabricated": false,
+   "IsSensitive": false,
+   "IsRetired": false,
+   "IsSpamList": false,
+   "IsMalware": false,
+   "IsStealerLog": false,
+   "IsSubscriptionFree": false
   },
   {
-   "Name": "LinkedIn"
+   "Name": "Gawker",
+   "Title": "Gawker",
+   "Domain": "gawker.com",
+   "BreachDate": "2010-12-11",
+   "PwnCount": 1247894,
+   "DataClasses": [
+    "Email addresses",
+    "Passwords",
+    "Usernames"
+   ],
+   "IsVerified": true
   }
  ],
- "reply": "| Breach Name         |\n|---------------------|\n| `Adobe`         |\n| `LinkedIn`         |"
+ "reply": "**HIBP**\n\nHIBP finds `user@example.com` in 2 breach(es), newest first:\n\n| Breach | Domain | Breach Date | Accounts | Data Classes |\n| :- | :- | :- | :- | :- |\n| `Adobe` | `adobe[.]com` | `2013-10-04` | `152,445,165` | `Email addresses, Password hints, Passwords, Usernames` |\n| `Gawker` | `gawker[.]com` | `2010-12-11` | `1,247,894` | `Email addresses, Passwords, Usernames` |\n**HIBP**\n\nHIBP finds `user@example.com` in 2 breach(es), newest first:\n- **Breach**: `Adobe` · **Domain**: `adobe[.]com` · **Breach Date**: `2013-10-04` · **Accounts**: `152,445,165` · **Data Classes**: `Email addresses, Password hints, Passwords, Usernames`\n- **Breach**: `Gawker` · **Domain**: `gawker[.]com` · **Breach Date**: `2010-12-11` · **Accounts**: `1,247,894` · **Data Classes**: `Email addresses, Passwords, Usernames`",
+ "unreached": {
+  "0.AddedDate": "shown by `breach`, not in the table",
+  "0.Description": "shown by `breach`, not in the table",
+  "0.LogoPath": "shown by `breach`, not in the table",
+  "0.ModifiedDate": "shown by `breach`, not in the table",
+  "0.Name": "shown by `breach`, not in the table",
+  "1.Name": "shown by `breach`, not in the table"
+ }
 }

@@ -1,0 +1,91 @@
+{
+ "note": "Not recorded from the API: built in the shapes github.com/LeakIX/LeakIXClient-Python reads, a HostResult of l9events (github.com/LeakIX/l9format) and the subdomain list, with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "example.com",
+ "routes": true,
+ "answer": {
+  "leakix.net/domain/": {
+   "Services": [
+    {
+     "event_type": "service",
+     "event_source": "HttpPlugin",
+     "ip": "192.0.2.10",
+     "host": "www.example.com",
+     "reverse": "host-10.example.net",
+     "port": "443",
+     "transport": [
+      "tcp",
+      "tls",
+      "http"
+     ],
+     "protocol": "https",
+     "summary": "HTTP/1.1 200 OK",
+     "time": "2026-11-02T11:00:00Z",
+     "ssl": {
+      "enabled": true,
+      "version": "TLSv1.3"
+     },
+     "http": {
+      "title": "Example Home",
+      "status": 200
+     },
+     "tags": [
+      "web"
+     ],
+     "network": {
+      "organization_name": "Example Hosting B.V.",
+      "asn": 64496,
+      "network": "192.0.2.0/24"
+     },
+     "geoip": {
+      "country_iso_code": "NL",
+      "country_name": "Netherlands",
+      "city_name": "Haarlem"
+     }
+    }
+   ],
+   "Leaks": [
+    {
+     "events": [
+      {
+       "event_type": "leak",
+       "event_source": "DotEnvConfigPlugin",
+       "ip": "192.0.2.10",
+       "host": "www.example.com",
+       "port": "443",
+       "protocol": "https",
+       "summary": "GET /.env APP_ENV=production",
+       "time": "2026-11-03T10:00:00Z",
+       "leak": {
+        "stage": "open",
+        "type": "configuration",
+        "severity": "medium"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "api/subdomains/": [
+   {
+    "subdomain": "www.example.com",
+    "distinct_ips": 2,
+    "last_seen": "2026-12-01T00:00:00Z"
+   }
+  ]
+ },
+ "reply": "**LeakIX**\n\nLeakIX knows 1 service(s) and 1 leak(s) for `example.com`:\n\n| Field | Value |\n| :- | :- |\n| **Domain** | `example[.]com` |\n| **IP Address** | `192[.]0.2.10` |\n| **Reverse DNS** | `host-10[.]example.net` |\n| **Organization** | `Example Hosting B.V.` |\n| **ASN** | `AS64496` |\n| **Network** | `192.0.2.0/24` |\n| **Country** | :flag-nl: `Netherlands` |\n| **Tags** | `web` |\n\n#### Services (1 of 1)\n\n| Host | IP Address | Port | Protocol | Software | Summary | Seen |\n| :- | :- | :- | :- | :- | :- | :- |\n| `www[.]example.com` | `192[.]0.2.10` | `443` | `HTTPS (TLSv1.3)` | `-` | `Example Home` | `2026-11-02T11:00:00Z` |\n\n#### Leaks (1 of 1), the most severe first\n\n| Severity | Plugin | Host | IP Address | Port | Type | Summary | Seen |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `Medium` | `DotEnvConfigPlugin` | `www[.]example.com` | `192[.]0.2.10` | `443` | `configuration` | `GET /.env APP_ENV=production` | `2026-11-03T10:00:00Z` |\n\n#### Subdomains (1 of 1)\n\n| Subdomain | Distinct IPs | Last Seen |\n| :- | :- | :- |\n| `www[.]example.com` | `2` | `2026-12-01T00:00:00Z` |\n**LeakIX**\n\nLeakIX knows 1 service(s) and 1 leak(s) for `example.com`:\nDomain\n`example[.]com`\nIP Address\n`192[.]0.2.10`\nReverse DNS\n`host-10[.]example.net`\nOrganization\n`Example Hosting B.V.`\nASN\n`AS64496`\nNetwork\n`192.0.2.0/24`\nCountry\n:flag-nl: `Netherlands`\nTags\n`web`\nServices (1 of 1)\n- **Host**: `www[.]example.com` · **IP Address**: `192[.]0.2.10` · **Port**: `443` · **Protocol**: `HTTPS (TLSv1.3)` · **Software**: `-` · **Summary**: `Example Home` · **Seen**: `2026-11-02T11:00:00Z`\nLeaks (1 of 1), the most severe first\n- **Severity**: `Medium` · **Plugin**: `DotEnvConfigPlugin` · **Host**: `www[.]example.com` · **IP Address**: `192[.]0.2.10` · **Port**: `443` · **Type**: `configuration` · **Summary**: `GET /.env APP_ENV=production` · **Seen**: `2026-11-03T10:00:00Z`\nSubdomains (1 of 1)\n- **Subdomain**: `www[.]example.com` · **Distinct IPs**: `2` · **Last Seen**: `2026-12-01T00:00:00Z`",
+ "unreached": {
+  "leakix.net/domain/.Leaks.0.events.0.event_type": "the tables say whether an event is a service or a leak",
+  "leakix.net/domain/.Leaks.0.events.0.leak.severity": "only the five severities l9format names are shown; other text shows as -",
+  "leakix.net/domain/.Leaks.0.events.0.leak.stage": "not shown",
+  "leakix.net/domain/.Leaks.0.events.0.protocol": "the leaks table has no protocol column",
+  "leakix.net/domain/.Services.0.event_source": "the services table has no plugin column",
+  "leakix.net/domain/.Services.0.event_type": "the tables say whether an event is a service or a leak",
+  "leakix.net/domain/.Services.0.geoip.city_name": "not shown",
+  "leakix.net/domain/.Services.0.geoip.country_iso_code": "the flag; only a two-letter code is used, and the name is shown",
+  "leakix.net/domain/.Services.0.summary": "the HTTP title is shown in its place",
+  "leakix.net/domain/.Services.0.transport.0": "not shown",
+  "leakix.net/domain/.Services.0.transport.1": "not shown",
+  "leakix.net/domain/.Services.0.transport.2": "not shown"
+ }
+}
