@@ -1088,13 +1088,27 @@ class LLMClient(object):
                     'usage': usage,
                 }
             calls, remaining = parse_prompt_tool_calls(content)
+            written = content
+            if not calls and not _looks_like_leaked_tool_call(content):
+                # A reasoning model can write the call in its reasoning field and
+                # only announce it in the content ("I'll pull what the sources
+                # have"). The call is still the model's own, and is authorised
+                # like any other; without this the announcement was the answer.
+                calls, _ = parse_prompt_tool_calls(reasoning)
+                if calls:
+                    remaining = content
+                    written = '\n'.join([content] + [
+                        '<tool_call>\n' + json.dumps(
+                            {'name': call['name'], 'arguments': call['arguments']},
+                            ensure_ascii=False) + '\n</tool_call>'
+                        for call in calls]).strip()
             return {
                 'content': remaining if calls else content,
                 'reasoning': reasoning,
                 'tool_calls': calls,
                 # What the model wrote, markup included: on the next request it
                 # has to see its own call ahead of the <tool_response>.
-                'raw_message': {'role': 'assistant', 'content': content},
+                'raw_message': {'role': 'assistant', 'content': written},
                 'usage': usage,
             }
         return {
@@ -2623,6 +2637,9 @@ class AIAnalyst(object):
                 return
 
             tool_calls = reply.get('tool_calls') or []
+            log.info('ai: thread %s round %d: %d tool call(s), content %d chars, '
+                     'reasoning %d chars', rootid, round_no, len(tool_calls),
+                     len(reply.get('content') or ''), len(reply.get('reasoning') or ''))
             if not tool_calls:
                 # Fall back to the reasoning before claiming defeat: when the
                 # model answered in `reasoning` only, saying we have no answer is
