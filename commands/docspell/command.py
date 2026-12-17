@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Search results as a table, newest first, the highlights as `x-mb:markdown` with
+the document's text in code spans; each result's document attached; uploads as
+a table.
+"""
 
 import datetime
 import re

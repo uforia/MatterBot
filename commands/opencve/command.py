@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A CVE as a field/value record (each CVSS version with its rating and vector,
+EPSS and percentile from FIRST, the CISA KEV listing, SSVC, weaknesses,
+products), its ID a link built only from a CVE ID, `tone` danger for a KEV
+listing or a score from 9 and warning from 7; OpenCVE's record as an upload; a
+search as a table of the 10 updated most recently, each looked up for its
+scores and FIRST asked once for all of them, pages asked by number on the
+configured address, at most `MAX_RESULTS` CVEs read into an attached CSV.
+"""
 
 from commands import cmdutils
 import csv

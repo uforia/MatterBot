@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A host as a field/value record (names and domains each a typed field, ports,
+tags, the CVE IDs of its banners) and its services as a table (TLS from
+`ssl.versions`, a banner's `vulns` counted), `tone` danger for a `c2`,
+`compromised` or `malware` tag and warning for a host with vulnerabilities; a
+host-name search, `count` and `search` as tables with their facets, `search`
+reading at most `MAX_PAGES` pages; Shodan's JSON as uploads.
+"""
 
 from commands import cmdutils
 import datetime

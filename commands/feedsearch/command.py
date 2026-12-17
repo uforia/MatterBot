@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The feed posts that mention the value as a table, newest first, at most
+`RESULTS`: the date sent, the feed, the post's first line with its links
+reduced to their text, whether the post or its article names the value, and a
+link (`x-mb:markdown`) only for an http(s) address, percent-encoded so that it
+cannot leave its cell; a note that a value from an article is what its author
+wrote.
+"""
 
 from commands import cmdutils
 import feedstore

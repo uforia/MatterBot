@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Several endpoints merged into one record, in a fixed order, without repeated
+rows; a count of the endpoints that did not answer.
+"""
 
 import concurrent.futures
 import re

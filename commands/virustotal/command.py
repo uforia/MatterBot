@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record per indicator type, its fields in groups (DNS, Certificate,
+Verdict); a second section from a second request (ATT&CK) that may fail without
+costing the first; links built from a validated id, never taken from the
+answer; an upload.
+"""
 
 from commands import cmdutils
 import base64

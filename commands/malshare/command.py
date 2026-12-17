@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The sample's record as a card, its sources defanged in a list.
+"""
 
 import datetime
 import re

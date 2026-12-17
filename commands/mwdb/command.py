@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A module moved from a vendor library to `requests` so the harness can drive it;
+the kind of record chosen by the `type` in the answer; an id from the answer
+checked before it goes into the next request's path.
+"""
 
 from commands import cmdutils
 import concurrent.futures

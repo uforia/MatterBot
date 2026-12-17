@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The newest file of each bucket as a table, newest first (at most
+`MAX_BUCKETS`); every file attached as CSV.
+"""
 
 import csv
 import io

@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A search as a table of samples, read a page at a time up to `limit`, the
+samples read as an upload; a sample's overview report as a field/value record
+(score, family, tags, ATT&CK, hashes typed), `tone` danger from score 8 and
+warning from 6, its malware configuration with each C2 a typed field, its
+network indicators typed and its signatures as a table; the report and the
+sample file as uploads.
+"""
 
 from commands import cmdutils
 import datetime

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record in two groups (Location, Network); the token in an `Authorization`
+header, and none when it is not set.
+"""
 
 import ipaddress
 import requests

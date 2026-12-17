@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record in three groups (Location, Network, Detection); a country flag
+outside the code span, shown only when the code and the name pass a check, as
+`x-mb:markdown`.
+"""
 
 import requests
 

@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A record for an EUVD or CVE ID, `tone` danger for an exploited or critical one
+and warning for a high one, its references as a list; a search as a table of
+the 10 most recently updated, at most `MAX_PAGES` pages read, all of them in an
+attached CSV.
+"""
 
 from commands import cmdutils
 import csv

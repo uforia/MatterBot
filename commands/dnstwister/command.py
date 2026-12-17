@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A table of the lookalikes that resolve or have a mail server: lookalike typed
+`domain-name` and address typed by its version, so both are defanged; the
+counts (checked, with neither, failed, over the request limit) as notes.
+"""
 
 import concurrent.futures
 import ipaddress

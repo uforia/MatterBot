@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record: the address, the country with its flag, and a link to the place on
+the map, with OpenStreetMap's attribution.
+"""
 
 import logging
 import re

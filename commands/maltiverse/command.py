@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The record as a card, `tone` from its classification; its blacklist entries as
+a table.
+"""
 
 from commands import cmdutils
 import ipaddress

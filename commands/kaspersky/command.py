@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The zone with its documented meaning (`tone` from it) and the general
+information as a card, addresses and names typed so they are defanged, the
+categories read from the general information; a file's detections as a table,
+the description a link only to a page on threats.kaspersky.com.
+"""
 
 from commands import cmdutils
 import ipaddress

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record with the vendor; the address shown as `00:11:22:33:44:55`, however
+it was typed.
+"""
 
 import requests
 import urllib.parse

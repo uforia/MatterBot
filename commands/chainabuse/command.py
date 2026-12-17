@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The address's reports summed up in a card (count, categories, chains), the
+newest reports as a table.
+"""
 
 import re
 import requests

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One section per matching entry (at most `MAX_ENTRIES`), its Samples and Links
+in groups; detection rules and resources as links, not downloads.
+"""
 
 import json
 import re

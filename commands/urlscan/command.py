@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Several records as a table; one section per hostname; links kept only when they
+are on the configured API host with the expected path.
+"""
 
 from commands import cmdutils
 import concurrent.futures

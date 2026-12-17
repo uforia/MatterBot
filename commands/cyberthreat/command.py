@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A record per hit on an address, one per domain with its subdomains, one for an
+actor; `tone` warning for a hit; recorded answers without indicators, see
+below.
+"""
 import functools
 import logging
 from commands import cmdutils

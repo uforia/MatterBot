@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A domain as one record from Iris Investigate (risk score and its components,
+whether it is active, dates, registrar, registrant, each address a typed field,
+hosting, country, name servers, mail servers and tags, at most `MAX_ITEMS` of
+each); a row without a value is left out. An IPv4 address as a table of the
+domains that point at it, highest risk score first, at most `ENTRIES`, with a
+note when DomainTools returned only its first page.
+"""
 
 import requests
 

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The reports as a table, newest first, `tone` warning; each URL and address
+typed `url` or `ipv4-addr`/`ipv6-addr`, so the renderer defangs them.
+"""
 
 from commands import cmdutils
 import logging
