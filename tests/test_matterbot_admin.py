@@ -322,6 +322,8 @@ class WiringTests(unittest.TestCase):
         block = self.source[start:self.source.index('def _module_status')]
         self.assertLess(block.index('if not self.isadmin(userid)'), block.index('self._module_status(params[1:])'))
         self.assertLess(block.index("chaninfo['type'] != 'D'"), block.index('self._module_status(params[1:])'))
+        # As a card, like `!map`: not with the plain messages at the end.
+        self.assertIn('await self._send_result(chanid, self._module_status(params[1:]), rootid)', block)
 
 
 if __name__ == '__main__':
