@@ -2,6 +2,7 @@
 
 from commands import cmdutils
 import datetime
+import ipaddress
 import random
 import re
 import requests
@@ -35,6 +36,23 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+# The LeakIX API as github.com/LeakIX/LeakIXClient-Python uses it: /host/<ip> and
+# /domain/<domain> answer {"Services": [event], "Leaks": [event]}, /api/subdomains/<domain>
+# a list of {subdomain, distinct_ips, last_seen}; an event is an l9event (github.com/LeakIX/l9format).
+HOSTNAME_RE = re.compile(
+    r'^(?=.{1,253}$)'
+    r'(?:(?:[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?)\.)+'
+    r'[a-zA-Z]{2,63}$'
+)
+_STRIP_RE = re.compile('[`|\n\r\'"]')
+_SEVERITIES = ('critical', 'high', 'medium', 'low', 'info')
+_NO_TIME = '0001-01-01'
+
+
+class _Refused(Exception):
+    """LeakIX answered, but not with what was asked for. The text is for the channel."""
+
+
 def _refusal(name, response):
     """What to say when the API did not answer 200, or None when it did.
 
@@ -50,8 +68,8 @@ def _refusal(name, response):
         body = None
     if isinstance(body, dict):
         body = body.get('message') or body.get('error')
-    said = re.sub(r'[`\r\n|]', ' ', body).strip()[:200] if isinstance(body, str) else ''
-    said = f": `{said}`" if said else '.'
+    error = _plain(body if isinstance(body, str) else '', 200)
+    said = f": `{error}`" if error else '.'
     if status in (401, 403):
         return f"{name} refused the API key (HTTP {status}){said}"
     if status == 429:
@@ -59,208 +77,264 @@ def _refusal(name, response):
     return f"{name} did not answer the lookup (HTTP {status}){said}"
 
 
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+def _plain(value, limit=60):
+    """A value as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
+
+
+def _target(raw):
+    """(the address or domain in what was typed, 'ip' or 'domain'), or (None, None)."""
+    value = raw.strip().strip('`').replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
+    value = re.sub(r'^(?:https?|hxxps?)://', '', value, flags=re.IGNORECASE).split('/', 1)[0]
+    # An address may come with its port: 192.0.2.10:443, [2001:db8::1]:443.
+    for candidate in (value, value.rsplit(':', 1)[0], value.strip('[]'), value.rsplit(':', 1)[0].strip('[]')):
+        if '%' in candidate:
+            continue
+        try:
+            return str(ipaddress.ip_address(candidate)), 'ip'
+        except ValueError:
+            continue
+    value = value.split(':', 1)[0].rstrip('.').lower()
+    return (value, 'domain') if HOSTNAME_RE.match(value) else (None, None)
+
+
+def _limit(name, default):
+    try:
+        return max(1, int(getattr(settings, name, default)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _get(path, key):
+    """(the answer, the response), or (None, None) when LeakIX knows nothing (HTTP 204 or 404)."""
+    headers = {'accept': settings.CONTENTTYPE, 'api-key': key}
+    response = requests.get(settings.APIURL['leakix']['url'] + path, headers=headers, timeout=(10, 30), allow_redirects=False)
+    if response.status_code in (204, 404):
+        return None, None
+    refusal = _refusal('LeakIX', response)
+    if refusal:
+        raise _Refused(refusal)
+    try:
+        return response.json(), response
+    except ValueError:
+        raise _Refused('LeakIX answered with something that is not JSON.')
+
+
+def _upload(kind, response):
+    stamp = datetime.datetime.now().strftime('%Y%m%dT%H%M%S')
+    return {'filename': 'leakix-%s-%s.json' % (kind, stamp), 'bytes': response.content}
+
+
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value, limit=None):
+    if not isinstance(value, (str, int)) or isinstance(value, bool):
+        return ''
+    text = ' '.join(''.join(c if c.isprintable() else ' ' for c in str(value)).split())
+    return text[:limit] + '…' if limit and len(text) > limit else text
+
+
+def _events(values):
+    """The events in a list; an older answer groups a leak's events as {"events": [...]}."""
+    events = []
+    for value in values if isinstance(values, list) else []:
+        if isinstance(value, dict) and isinstance(value.get('events'), list):
+            events += [event for event in value['events'] if isinstance(event, dict)]
+        elif isinstance(value, dict):
+            events.append(value)
+    return events
+
+
+def _typed_ip(name, value):
+    try:
+        return {'name': name, 'value': value, 'stixtype': 'ipv4-addr' if ipaddress.ip_address(value).version == 4 else 'ipv6-addr'}
+    except ValueError:
+        return {'name': name, 'value': value or '-'}
+
+
+def _typed_host(name, value):
+    """A host name, typed; LeakIX gives an address as the host of a service that has no name."""
+    return {'name': name, 'value': value, 'stixtype': 'domain-name'} if HOSTNAME_RE.match(value) else _typed_ip(name, value)
+
+
+def _seen(event):
+    time = _text(event.get('time'))
+    return '-' if not time or time.startswith(_NO_TIME) else time
+
+
+def _port(event):
+    port = _text(event.get('port'))
+    return int(port) if port.isdigit() else 0
+
+
+def _protocol(event):
+    protocol, ssl = _text(event.get('protocol')).upper() or '-', _dict(event.get('ssl'))
+    return '%s (%s)' % (protocol, _text(ssl.get('version'), 20) or 'TLS') if ssl.get('enabled') is True else protocol
+
+
+def _summary(event):
+    return _text(_dict(event.get('http')).get('title'), 60) or _text(event.get('summary'), 60) or '-'
+
+
+def _software(event):
+    software = _dict(_dict(event.get('service')).get('software'))
+    return ' '.join(word for word in (_text(software.get('name'), 30), _text(software.get('version'), 20)) if word) or '-'
+
+
+def _service(event):
+    return {'fields': [
+        _typed_host('Host', _text(event.get('host'))), _typed_ip('IP Address', _text(event.get('ip'))),
+        {'name': 'Port', 'value': _text(event.get('port')) or '-'}, {'name': 'Protocol', 'value': _protocol(event)},
+        {'name': 'Software', 'value': _software(event)}, {'name': 'Summary', 'value': _summary(event)},
+        {'name': 'Seen', 'value': _seen(event)},
+    ]}
+
+
+def _severity(event):
+    severity = _text(_dict(event.get('leak')).get('severity')).lower()
+    return severity if severity in _SEVERITIES else ''
+
+
+def _leak(event):
+    return {'fields': [
+        {'name': 'Severity', 'value': _severity(event).title() or '-'},
+        {'name': 'Plugin', 'value': _text(event.get('event_source'), 40) or '-'},
+        _typed_host('Host', _text(event.get('host'))), _typed_ip('IP Address', _text(event.get('ip'))),
+        {'name': 'Port', 'value': _text(event.get('port')) or '-'},
+        {'name': 'Type', 'value': _text(_dict(event.get('leak')).get('type'), 30) or '-'},
+        {'name': 'Summary', 'value': _text(event.get('summary'), 60) or '-'},
+        {'name': 'Seen', 'value': _seen(event)},
+    ]}
+
+
+def _record(target, kind, events):
+    """The host or domain as one record, from what its events say."""
+    fields = [_typed_ip('IP Address', target) if kind == 'ip' else _typed_host('Domain', target)]
+    reverse, addresses, tags = [], [], []
+    for event in events:
+        for values, value in ((reverse, _text(event.get('reverse'))), (addresses, _text(event.get('ip')))):
+            if value and value not in values:
+                values.append(value)
+        for tag in event.get('tags') if isinstance(event.get('tags'), list) else []:
+            if _text(tag) and _text(tag) not in tags:
+                tags.append(_text(tag))
+    if kind == 'domain':
+        fields += [_typed_ip('IP Address', address) for address in addresses[:10]]
+    fields += [_typed_host('Reverse DNS', name) for name in reverse[:5]]
+    network = next((_dict(event.get('network')) for event in events if _dict(event.get('network')).get('organization_name')), {})
+    if _text(network.get('organization_name')):
+        fields.append({'name': 'Organization', 'value': _text(network.get('organization_name'))})
+    asn = network.get('asn')
+    if isinstance(asn, int) and not isinstance(asn, bool) and asn > 0:
+        fields.append({'name': 'ASN', 'value': 'AS%d' % (asn,)})
+    if _text(network.get('network')):
+        fields.append({'name': 'Network', 'value': _text(network.get('network'))})
+    geoip = next((_dict(event.get('geoip')) for event in events if _dict(event.get('geoip')).get('country_iso_code')), {})
+    if _text(geoip.get('country_iso_code')):
+        fields.append(cmdutils.country_field(_text(geoip.get('country_iso_code')), _text(geoip.get('country_name')) or None))
+    if tags:
+        fields.append({'name': 'Tags', 'value': ', '.join(tags)})
+    return fields
+
+
+def _lookup(target, kind, key):
+    """The sections for a host or a domain's services and leaks, and the upload; ([], None) when LeakIX knows nothing."""
+    answer, response = _get('%s/%s' % ('host' if kind == 'ip' else 'domain', urllib.parse.quote(target, safe='')), key)
+    if not isinstance(answer, dict):
+        if answer is not None:
+            log.warning("leakix: %s/ answered with a %s, not a host record", 'host' if kind == 'ip' else 'domain', type(answer).__name__)
+        return [], None
+    services, leaks = _events(answer.get('Services')), _events(answer.get('Leaks'))
+    if not services and not leaks:
+        return [], None
+    quoted = _plain(target, 260)
+    first = {'preamble': 'LeakIX knows %d service(s) and %d leak(s) for `%s`:' % (len(services), len(leaks), quoted),
+             'render': 'kv', 'records': [{'fields': _record(target, kind, services + leaks)}]}
+    severities = {_severity(event) for event in leaks}
+    if severities & {'critical', 'high'}:
+        first['tone'] = 'danger'
+    elif 'medium' in severities:
+        first['tone'] = 'warning'
+    sections = [first]
+    if services:
+        services.sort(key=_port)
+        shown = services[:_limit('MAX_ROWS', 10)]
+        section = {'paragraph': 'Services (%d of %d)' % (len(shown), len(services)), 'render': 'table',
+                   'records': [_service(event) for event in shown]}
+        if len(services) > len(shown):
+            section['raw_markdown'] = '_The JSON file has the rest._'
+        sections.append(section)
+    if leaks:
+        seen, unique = set(), []
+        for event in sorted(leaks, key=lambda event: (_SEVERITIES.index(_severity(event)) if _severity(event) else len(_SEVERITIES),
+                                                      _port(event))):
+            mark = (_text(event.get('event_source')), _text(event.get('host')), _text(event.get('ip')), _text(event.get('port')))
+            if mark not in seen:
+                seen.add(mark)
+                unique.append(event)
+        shown = unique[:_limit('LEAKLIMIT', 10)]
+        section = {'paragraph': 'Leaks (%d of %d), the most severe first' % (len(shown), len(unique)), 'render': 'table',
+                   'records': [_leak(event) for event in shown]}
+        if len(unique) > len(shown):
+            section['raw_markdown'] = '_The JSON file has the rest._'
+        sections.append(section)
+    return sections, _upload('host' if kind == 'ip' else 'domain', response)
+
+
+def _subdomains(domain, key):
+    answer, response = _get('api/subdomains/' + urllib.parse.quote(domain, safe=''), key)
+    rows = [{'fields': [_typed_host('Subdomain', _text(item.get('subdomain'))),
+                        {'name': 'Distinct IPs', 'value': _text(item.get('distinct_ips')) or '-'},
+                        {'name': 'Last Seen', 'value': _text(item.get('last_seen')) or '-'}]}
+            for item in answer if isinstance(item, dict)] if isinstance(answer, list) else []
+    if not rows:
+        return [], None
+    shown = rows[:_limit('MAX_ROWS', 10)]
+    section = {'paragraph': 'Subdomains (%d of %d)' % (len(shown), len(rows)), 'render': 'table', 'records': shown}
+    if len(rows) > len(shown):
+        section['raw_markdown'] = '_The JSON file has the rest._'
+    return [section], _upload('subdomains', response)
 
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    # Methods to query the current API account info (credits etc.)
-    messages = []
-    querytypes = ['domain','host','subdomains']
-    stripchars = '`\\[\\]\n\r\'\"'
-    regex = re.compile('[%s]' % stripchars)
+    if not params:
+        return {'messages': [{'text': 'LeakIX: give an IP address, a domain or a URL, as `@leakix <IP|domain|URL>`.'}]}
+    target, kind = _target(params[0])
+    if not target:
+        return {'messages': [{'text': 'LeakIX: `%s` is not an IP address, a domain or a URL.' % (_plain(params[0]),)}]}
+    keys = settings.APIURL['leakix']['key']
+    keys = [keys] if isinstance(keys, str) else list(keys or [])
+    keys = [key for key in keys if key and not str(key).startswith('<')]
+    if not keys:
+        return {'messages': [{'text': 'LeakIX is not configured. Set `key` in `settings.py` (https://leakix.net/).'}]}
+    key = random.choice(keys)
+    sections, uploads = [], []
     try:
-        if len(params)>0:
-            message = ''
-            query = regex.sub('',params[0].lower())
-            endpoints = None
-            if re.search(r"^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\:[0-65535]*)?$", query):
-                endpoints = ['host/']
-            elif re.search(r"^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))", query):
-                endpoints = ['host/']
-            elif re.search(r"^(((?!\-))(xn\-\-)?[a-z0-9\-_]{0,61}[a-z0-9]{1,1}\.)*(xn\-\-)?([a-z0-9\-]{1,61}|[a-z0-9\-]{1,30})\.[a-z]{2,}$", query):
-                endpoints = ['domain/', 'api/subdomains/']
-            elif 'http' in query:
-                query = query.split('://')[1].split('/')[0]
-                endpoints = ['domain/', 'api/subdomains/']
-            keys = settings.APIURL['leakix']['key']
-            keys = [keys] if isinstance(keys, str) else list(keys or [])
-            keys = [key for key in keys if key and not str(key).startswith('<')]
-            if endpoints and not keys:
-                messages.append({'text': 'LeakIX is not configured. Set `key` in `settings.py` (https://leakix.net/).'})
-                endpoints = None
-            if endpoints:
-                headers = {
-                    'accept': settings.CONTENTTYPE,
-                    'api-key': '%s' % random.choice(keys),
-                }
-                for endpoint in endpoints:
-                    query = urllib.parse.quote_plus(query.encode())
-                    APIENDPOINT = settings.APIURL['leakix']['url']+endpoint+query
-                    with requests.get(APIENDPOINT,headers=headers, timeout=(10, 30), allow_redirects=False) as response:
-                        if response.status_code in (204, 404):
-                            continue    # nothing known
-                        refusal = _refusal('LeakIX', response)
-                        if refusal:
-                            # The other lookup would be refused the same way.
-                            messages.append({'text': refusal})
-                            break
-                        json_response = response.json()
-                        querytype = endpoint.strip('/')
-                        if json_response:
-                            if 'subdomains' in APIENDPOINT:
-                                count = 0
-                                if isinstance(json_response, list):
-                                    count = 0
-                                    fieldnames = {
-                                        'subdomain': 'Subdomain',
-                                        'distinct_ips': 'Unique IPs',
-                                        'last_seen': 'Last Seen',
-                                    }
-                                    title = True
-                                    if title:
-                                        message = '| **LeakIX `%s` lookup** |' % (query,)
-                                        for fieldname in fieldnames:
-                                            message += ' **%s** |' % (fieldnames[fieldname])
-                                        message += '\n'
-                                        message += '| -: |'
-                                        message += ':- |'*(len(fieldnames))
-                                        title = False
-                                    for subdomain in json_response:
-                                        if not isinstance(subdomain, dict):
-                                            continue
-                                        count += 1
-                                        if count>10:
-                                            message += '\n\nOnly showing first 10 records - check JSON for complete output.'
-                                            messages.append({'text': message, 'uploads': [
-                                                {'filename': 'LeakIX-'+querytype+'-'+datetime.datetime.now().strftime('%Y%m%d')+'.json', 'bytes': response.content}
-                                            ]})
-                                            break
-                                        else:
-                                            message += '\n| **Result** `%s` | ' % (count,)
-                                            for fieldname in fieldnames:
-                                                value = subdomain.get(fieldname, '-')
-                                                message += '`%s` |' % (_cell(value),)
-                                if count>0 and count<=10:
-                                    message += '\n\n'
-                                    messages.append({'text': message})
-                            if not isinstance(json_response, dict):
-                                continue
-                            if 'Services' in json_response:
-                                if json_response['Services']:
-                                    fieldnames = {
-                                        'host': 'Hostname',
-                                        'ip': 'IP',
-                                        'reverse': 'Reverse',
-                                        'protocol': 'Protocol',
-                                        'port': 'Port',
-                                        'leak': 'Vulnerable',
-                                        'summary': 'Content',
-                                    }
-                                    count = 0
-                                    title = True
-                                    for service in json_response['Services']:
-                                        if 'leak' in service:
-                                            if len(service['leak']['severity'])>0:
-                                                count += 1
-                                                if title:
-                                                    message = '| **LeakIX `%s` lookup** |' % (query,)
-                                                    for fieldname in fieldnames:
-                                                        message += ' **%s** |' % (fieldnames[fieldname])
-                                                    message += '\n'
-                                                    message += '| -: |'
-                                                    message += ':- |'*(len(fieldnames))
-                                                    title = False
-                                                message += '\n| **Result** `%s` | ' % (count,)
-                                                for fieldname in fieldnames:
-                                                    value = service[fieldname]
-                                                    if len(service[fieldname])>0:
-                                                        if fieldname == 'leak':
-                                                            value = service['leak']['severity'].title()
-                                                        if fieldname == 'protocol':
-                                                            value = value.upper()
-                                                            if 'ssl' in service:
-                                                                if 'enabled' in service['ssl']:
-                                                                    if service['ssl']['enabled']:
-                                                                        value += ' (SSL/TLS)'
-                                                        if fieldname == 'summary':
-                                                            value = regex.sub(' ',value)
-                                                            if len(value)>60:
-                                                                value = value[:60] + ' [...]'
-                                                        if not len(value)>0:
-                                                            value = '-'
-                                                        message += '`%s` |' % (_cell(value),)
-                                        message += '\n'
-                                        if count>=10:
-                                            message += '\n\nOnly showing first 10 records - check JSON for complete output.'
-                                            messages.append({'text': message, 'uploads': [
-                                                {'filename': 'LeakIX-'+querytype+'-'+datetime.datetime.now().strftime('%Y%m%d')+'.json', 'bytes': response.content}
-                                            ]})
-                                            break
-                                    if count>0 and count<=10:
-                                        message += '\n\n'
-                                        messages.append({'text': message})
-                            if 'Leaks' in json_response:
-                                if json_response['Leaks']:
-                                    fieldnames = {
-                                        'host': 'Hostname',
-                                        'ip': 'IP',
-                                        'reverse': 'Reverse',
-                                        'protocol': 'Protocol',
-                                        'port': 'Port',
-                                        'leak': 'Vulnerable',
-                                        'summary': 'Content',
-                                    }
-                                    count = 0
-                                    title = True
-                                    for leak in json_response['Leaks']:
-                                        count += 1
-                                        if title:
-                                            message = '| **LeakIX `%s` lookup** |' % (query,)
-                                            for fieldname in fieldnames:
-                                                message += ' **%s** |' % (fieldnames[fieldname])
-                                            message += '\n'
-                                            message += '| -: |'
-                                            message += ':- |'*(len(fieldnames))
-                                            title = False
-                                        for event in leak['events']:
-                                            line = ''
-                                            for fieldname in fieldnames:
-                                                if len(event[fieldname])>0:
-                                                    value = event[fieldname]
-                                                    if fieldname == 'leak':
-                                                        value = event['leak']['severity'].title()
-                                                        if not len(value):
-                                                            value = '-'
-                                                    if fieldname == 'protocol':
-                                                        value = value.upper()
-                                                        if 'ssl' in event:
-                                                            if 'enabled' in event['ssl']:
-                                                                if event['ssl']['enabled']:
-                                                                    value += ' (SSL/TLS)'
-                                                    if fieldname == 'summary':
-                                                        value = regex.sub(' ',value)
-                                                        if len(value)>60:
-                                                            value = value[:60] + ' [...]'
-                                                else:
-                                                    value = '-'
-                                                line += '`%s` |' % (_cell(value),)
-                                            if line not in message:
-                                                message += '\n| **Result** `'+str(count)+'` | '+line
-                                        if count>=settings.LEAKLIMIT:
-                                            message += '\n\nOnly showing first '+str(settings.LEAKLIMIT)+' records - check JSON for complete output.'
-                                            messages.append({'text': message, 'uploads': [
-                                                {'filename': 'LeakIX-'+querytype+'-'+datetime.datetime.now().strftime('%Y%m%d')+'.json', 'bytes': response.content}
-                                            ]})
-                                            break
-                                    if count>0 and count<settings.LEAKLIMIT:
-                                        message += '\n\n'
-                                        messages.append({'text': message})
+        found, upload = _lookup(target, kind, key)
+        sections += found
+        uploads += [upload] if upload else []
+        if kind == 'domain':
+            try:
+                found, upload = _subdomains(target, key)
+            except _Refused as refused:
+                if not sections:
+                    raise
+                found, upload = [{'preamble': 'The subdomains were not read. %s' % (refused,)}], None
+            sections += found
+            uploads += [upload] if upload else []
+    except _Refused as refused:
+        return {'messages': [{'text': str(refused)}]}
     except Exception:
         log.exception("leakix module error")
-        messages.append({'text': 'The LeakIX lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return {'messages': [{'text': 'The LeakIX lookup failed; see the bot log for details.'}]}
+    if not sections:
+        return {'messages': []}     # nothing known stays silent
+    if sections[0].get('render') != 'kv':
+        sections.insert(0, {'preamble': 'LeakIX knows no service or leak for `%s`:' % (_plain(target, 260),)})
+    return {'source': 'LeakIX', 'responses': sections, 'uploads': uploads}

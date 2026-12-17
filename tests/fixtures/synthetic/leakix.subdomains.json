@@ -1,12 +1,20 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes github.com/LeakIX/LeakIXClient-Python reads, a HostResult of l9events (github.com/LeakIX/l9format) and the subdomain list, with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Only the subdomain list answers: the domain lookup gets {}.",
  "query": "example.com",
- "answer": [
-  {
-   "subdomain": "www.example.com",
-   "distinct_ips": "2",
-   "last_seen": "2026-12-01T00:00:00Z"
-  }
- ],
- "reply": "| **LeakIX `example.com` lookup** | **Subdomain** | **Unique IPs** | **Last Seen** |\n| -: |:- |:- |:- |\n| **Result** `1` | `www.example.com` |`2` |`2026-12-01T00:00:00Z` |\n\n"
+ "routes": true,
+ "answer": {
+  "api/subdomains/": [
+   {
+    "subdomain": "www.example.com",
+    "distinct_ips": 2,
+    "last_seen": "2026-12-01T00:00:00Z"
+   },
+   {
+    "subdomain": "mail.example.com",
+    "distinct_ips": 1,
+    "last_seen": "2026-11-01T00:00:00Z"
+   }
+  ]
+ },
+ "reply": "**LeakIX**\n\nLeakIX knows no service or leak for `example.com`:\n\n#### Subdomains (2 of 2)\n\n| Subdomain | Distinct IPs | Last Seen |\n| :- | :- | :- |\n| `www[.]example.com` | `2` | `2026-12-01T00:00:00Z` |\n| `mail[.]example.com` | `1` | `2026-11-01T00:00:00Z` |\n**LeakIX**\n\nLeakIX knows no service or leak for `example.com`:\nSubdomains (2 of 2)\n- **Subdomain**: `www[.]example.com` · **Distinct IPs**: `2` · **Last Seen**: `2026-12-01T00:00:00Z`\n- **Subdomain**: `mail[.]example.com` · **Distinct IPs**: `1` · **Last Seen**: `2026-11-01T00:00:00Z`"
 }

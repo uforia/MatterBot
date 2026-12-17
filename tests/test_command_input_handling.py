@@ -54,10 +54,13 @@ class DnsdumpsterTests(unittest.TestCase):
         with _Isolated('dnsdumpster') as module:
             for typed in ('../account', 'example.com/../../x', 'example.com?key=1', 'example.com#x'):
                 with self.subTest(typed=typed):
-                    url = module.run(typed)[1][0]
-                    rest = url[len('https://api.dnsdumpster.com/domain/'):]
-                    self.assertTrue(url.startswith('https://api.dnsdumpster.com/domain/'))
-                    self.assertFalse(set('/?#') & set(rest), rest)
+                    text, urls = module.run(typed)
+                    # Either it is no domain, and nothing is asked, or it is looked up as one path segment.
+                    self.assertTrue(urls or text.endswith('is not a domain.'), text)
+                    for url in urls:
+                        rest = url[len('https://api.dnsdumpster.com/domain/'):]
+                        self.assertTrue(url.startswith('https://api.dnsdumpster.com/domain/'))
+                        self.assertFalse(set('/?#') & set(rest), rest)
 
     def test_redirects_are_not_followed(self):
         source = (REPO_ROOT / 'commands' / 'dnsdumpster' / 'command.py').read_text()

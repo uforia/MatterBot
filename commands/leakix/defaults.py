@@ -8,10 +8,12 @@ APIURL = {
                  'key': ['<your-api-key>',]},
 }
 CONTENTTYPE = 'application/json'
-LEAKLIMIT = 10
+MAX_ROWS = 10       # services and subdomains shown; the JSON files have them all
+LEAKLIMIT = 10      # leaks shown, the most severe first
 HELP = {
     'DEFAULT': {
-        'args': '<domain|hostname|subdomains>',
-        'desc': 'Query the LeakIX API for various types of information.',
+        'args': '<IP|domain|URL>',
+        'desc': 'What LeakIX knows about a host or a domain: its services, the leaks LeakIX found on them, the most severe'
+                ' first, and for a domain its subdomains.',
     },
 }

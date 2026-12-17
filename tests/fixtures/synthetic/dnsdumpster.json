@@ -1,47 +1,96 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shape of the example answer on https://dnsdumpster.com/developer/, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "example.com",
  "answer": {
-  "total_a_recs": 1,
   "a": [
    {
     "host": "www.example.com",
     "ips": [
      {
-      "ip": "93.184.215.14",
-      "asn": "15133",
-      "asn_name": "EDGECAST",
-      "ptr": "example.edgecast.net",
-      "country": "United States"
+      "asn": "64496",
+      "asn_name": "EXAMPLE-NET Example Hosting",
+      "asn_range": "192.0.2.0/24",
+      "banners": {
+       "http": {
+        "apps": [
+         "Nginx"
+        ],
+        "server": "nginx",
+        "title": "403 Forbidden"
+       },
+       "https": {
+        "alt_n": [
+         "www.example.com"
+        ],
+        "apps": [
+         "Nginx"
+        ],
+        "cn": "www.example.com",
+        "server": "nginx",
+        "title": "403 Forbidden"
+       },
+       "ip": "192.0.2.10"
+      },
+      "country": "Netherlands",
+      "country_code": "NL",
+      "ip": "192.0.2.10",
+      "ptr": "host-10.example.net"
      }
     ]
    }
   ],
+  "cname": [],
   "mx": [
    {
     "host": "mail.example.com",
     "ips": [
      {
-      "ip": "93.184.215.20",
-      "asn": "15133"
+      "asn": "64496",
+      "asn_name": "EXAMPLE-NET Example Hosting",
+      "asn_range": "192.0.2.0/24",
+      "country": "Netherlands",
+      "country_code": "NL",
+      "ip": "192.0.2.20",
+      "ptr": ""
      }
     ]
    }
   ],
   "ns": [
    {
-    "host": "a.iana-servers.net",
+    "host": "ns1.example.net",
     "ips": [
      {
-      "ip": "199.43.135.53",
-      "asn": "396566"
+      "asn": "64497",
+      "asn_name": "OTHER-NET",
+      "asn_range": "198.51.100.0/24",
+      "country": "Germany",
+      "country_code": "DE",
+      "ip": "198.51.100.53",
+      "ptr": ""
      }
     ]
    }
+  ],
+  "total_a_recs": 1,
+  "txt": [
+   "v=spf1 -all"
   ]
  },
- "reply": "**A Records (1 total)**\n\n| asn | asn_name | host | ip | ptr |\n| --- | --- | --- | --- | --- |\n| `15133` | `EDGECAST` | `www.example.com` | `93.184.215.14` | `example.edgecast.net` |\n**MX Records**\n\n| asn | host | ip |\n| --- | --- | --- |\n| `15133` | `mail.example.com` | `93.184.215.20` |\n**NS Records**\n\n| asn | host | ip |\n| --- | --- | --- |\n| `396566` | `a.iana-servers.net` | `199.43.135.53` |",
+ "reply": "**DNSDumpster**\n\nDNSDumpster records for `example.com`, a row per address:\n\n#### A records (1)\n\n| Host | IP Address | PTR | ASN | AS Name | Range | Country |\n| :- | :- | :- | :- | :- | :- | :- |\n| `www[.]example.com` | `192[.]0.2.10` | `host-10[.]example.net` | `AS64496` | `EXAMPLE-NET Example Hosting` | `192.0.2.0/24` | :flag-nl: `Netherlands` |\n\n#### MX records (1)\n\n| Host | IP Address | PTR | ASN | AS Name | Range | Country |\n| :- | :- | :- | :- | :- | :- | :- |\n| `mail[.]example.com` | `192[.]0.2.20` | `-` | `AS64496` | `EXAMPLE-NET Example Hosting` | `192.0.2.0/24` | :flag-nl: `Netherlands` |\n\n#### NS records (1)\n\n| Host | IP Address | PTR | ASN | AS Name | Range | Country |\n| :- | :- | :- | :- | :- | :- | :- |\n| `ns1[.]example.net` | `198[.]51.100.53` | `-` | `AS64497` | `OTHER-NET` | `198.51.100.0/24` | :flag-de: `Germany` |\n\nNo CNAME records.\n**DNSDumpster**\n\nDNSDumpster records for `example.com`, a row per address:\nA records (1)\n- **Host**: `www[.]example.com` · **IP Address**: `192[.]0.2.10` · **PTR**: `host-10[.]example.net` · **ASN**: `AS64496` · **AS Name**: `EXAMPLE-NET Example Hosting` · **Range**: `192.0.2.0/24` · **Country**: :flag-nl: `Netherlands`\nMX records (1)\n- **Host**: `mail[.]example.com` · **IP Address**: `192[.]0.2.20` · **PTR**: `-` · **ASN**: `AS64496` · **AS Name**: `EXAMPLE-NET Example Hosting` · **Range**: `192.0.2.0/24` · **Country**: :flag-nl: `Netherlands`\nNS records (1)\n- **Host**: `ns1[.]example.net` · **IP Address**: `198[.]51.100.53` · **PTR**: `-` · **ASN**: `AS64497` · **AS Name**: `OTHER-NET` · **Range**: `198.51.100.0/24` · **Country**: :flag-de: `Germany`\nNo CNAME records.",
  "unreached": {
-  "a.0.ips.0.country": "a column the module leaves out"
+  "a.0.ips.0.banners.http.apps.0": "banners are not shown",
+  "a.0.ips.0.banners.http.server": "banners are not shown",
+  "a.0.ips.0.banners.http.title": "banners are not shown",
+  "a.0.ips.0.banners.https.alt_n.0": "banners are not shown",
+  "a.0.ips.0.banners.https.apps.0": "banners are not shown",
+  "a.0.ips.0.banners.https.cn": "banners are not shown",
+  "a.0.ips.0.banners.https.server": "banners are not shown",
+  "a.0.ips.0.banners.https.title": "banners are not shown",
+  "a.0.ips.0.banners.ip": "banners are not shown",
+  "a.0.ips.0.country_code": "the flag; only a two-letter code is used, and the name is shown",
+  "mx.0.ips.0.country_code": "the flag; only a two-letter code is used, and the name is shown",
+  "ns.0.ips.0.country_code": "the flag; only a two-letter code is used, and the name is shown",
+  "txt.0": "TXT records are not shown"
  }
 }

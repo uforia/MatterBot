@@ -1,43 +1,137 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes github.com/LeakIX/LeakIXClient-Python reads, a HostResult of l9events (github.com/LeakIX/l9format) and the subdomain list, with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
   "Services": [
    {
-    "host": "dns.google",
-    "ip": "8.8.8.8",
-    "reverse": "dns.google",
-    "protocol": "https",
-    "port": "443",
-    "leak": {
-     "severity": "low"
+    "event_type": "service",
+    "event_source": "SSHOpenPlugin",
+    "ip": "192.0.2.10",
+    "host": "192.0.2.10",
+    "reverse": "host-10.example.net",
+    "port": "22",
+    "transport": [
+     "tcp"
+    ],
+    "protocol": "ssh",
+    "summary": "SSH-2.0-OpenSSH_8.2p1",
+    "time": "2026-11-02T10:00:00Z",
+    "service": {
+     "software": {
+      "name": "OpenSSH",
+      "version": "8.2p1"
+     }
     },
-    "summary": "HTTP/1.1 200 OK Server: gws",
+    "tags": [
+     "ssh"
+    ],
+    "network": {
+     "organization_name": "Example Hosting B.V.",
+     "asn": 64496,
+     "network": "192.0.2.0/24"
+    },
+    "geoip": {
+     "country_iso_code": "NL",
+     "country_name": "Netherlands",
+     "city_name": "Haarlem"
+    }
+   },
+   {
+    "event_type": "service",
+    "event_source": "HttpPlugin",
+    "ip": "192.0.2.10",
+    "host": "www.example.com",
+    "reverse": "host-10.example.net",
+    "port": "443",
+    "transport": [
+     "tcp",
+     "tls",
+     "http"
+    ],
+    "protocol": "https",
+    "summary": "HTTP/1.1 200 OK",
+    "time": "2026-11-02T11:00:00Z",
     "ssl": {
-     "enabled": true
+     "enabled": true,
+     "version": "TLSv1.3"
+    },
+    "http": {
+     "title": "Example Home",
+     "status": 200
+    },
+    "tags": [
+     "web"
+    ],
+    "network": {
+     "organization_name": "Example Hosting B.V.",
+     "asn": 64496,
+     "network": "192.0.2.0/24"
+    },
+    "geoip": {
+     "country_iso_code": "NL",
+     "country_name": "Netherlands",
+     "city_name": "Haarlem"
     }
    }
   ],
   "Leaks": [
    {
-    "events": [
-     {
-      "host": "dns.google",
-      "ip": "8.8.8.8",
-      "reverse": "dns.google",
-      "protocol": "https",
-      "port": "443",
-      "leak": {
-       "severity": "low"
-      },
-      "summary": "Exposed .git directory",
-      "ssl": {
-       "enabled": true
-      }
-     }
-    ]
+    "event_type": "leak",
+    "event_source": "DotEnvConfigPlugin",
+    "ip": "192.0.2.10",
+    "host": "www.example.com",
+    "port": "443",
+    "protocol": "https",
+    "summary": "GET /.env APP_ENV=production",
+    "time": "2026-11-03T10:00:00Z",
+    "leak": {
+     "stage": "open",
+     "type": "configuration",
+     "severity": "medium"
+    }
+   },
+   {
+    "event_type": "leak",
+    "event_source": "GitConfigHttpPlugin",
+    "ip": "192.0.2.10",
+    "host": "www.example.com",
+    "port": "443",
+    "protocol": "https",
+    "summary": "[core] repositoryformatversion = 0",
+    "time": "2026-11-04T10:00:00Z",
+    "leak": {
+     "stage": "open",
+     "type": "source",
+     "severity": "high"
+    }
    }
   ]
  },
- "reply": "| **LeakIX `8.8.8.8` lookup** | **Hostname** | **IP** | **Reverse** | **Protocol** | **Port** | **Vulnerable** | **Content** |\n| -: |:- |:- |:- |:- |:- |:- |:- |\n| **Result** `1` | `dns.google` |`8.8.8.8` |`dns.google` |`HTTPS (SSL/TLS)` |`443` |`Low` |`HTTP/1.1 200 OK Server: gws` |\n\n\n\n| **LeakIX `8.8.8.8` lookup** | **Hostname** | **IP** | **Reverse** | **Protocol** | **Port** | **Vulnerable** | **Content** |\n| -: |:- |:- |:- |:- |:- |:- |:- |\n| **Result** `1` | `dns.google` |`8.8.8.8` |`dns.google` |`HTTPS (SSL/TLS)` |`443` |`Low` |`Exposed .git directory` |\n\n"
+ "reply": "**LeakIX**\n\nLeakIX knows 2 service(s) and 2 leak(s) for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| **Reverse DNS** | `host-10[.]example.net` |\n| **Organization** | `Example Hosting B.V.` |\n| **ASN** | `AS64496` |\n| **Network** | `192.0.2.0/24` |\n| **Country** | :flag-nl: `Netherlands` |\n| **Tags** | `ssh, web` |\n\n#### Services (2 of 2)\n\n| Host | IP Address | Port | Protocol | Software | Summary | Seen |\n| :- | :- | :- | :- | :- | :- | :- |\n| `192[.]0.2.10` | `192[.]0.2.10` | `22` | `SSH` | `OpenSSH 8.2p1` | `SSH-2.0-OpenSSH_8.2p1` | `2026-11-02T10:00:00Z` |\n| `www[.]example.com` | `192[.]0.2.10` | `443` | `HTTPS (TLSv1.3)` | `-` | `Example Home` | `2026-11-02T11:00:00Z` |\n\n#### Leaks (2 of 2), the most severe first\n\n| Severity | Plugin | Host | IP Address | Port | Type | Summary | Seen |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `High` | `GitConfigHttpPlugin` | `www[.]example.com` | `192[.]0.2.10` | `443` | `source` | `[core] repositoryformatversion = 0` | `2026-11-04T10:00:00Z` |\n| `Medium` | `DotEnvConfigPlugin` | `www[.]example.com` | `192[.]0.2.10` | `443` | `configuration` | `GET /.env APP_ENV=production` | `2026-11-03T10:00:00Z` |\n**LeakIX**\n\nLeakIX knows 2 service(s) and 2 leak(s) for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nReverse DNS\n`host-10[.]example.net`\nOrganization\n`Example Hosting B.V.`\nASN\n`AS64496`\nNetwork\n`192.0.2.0/24`\nCountry\n:flag-nl: `Netherlands`\nTags\n`ssh, web`\nServices (2 of 2)\n- **Host**: `192[.]0.2.10` · **IP Address**: `192[.]0.2.10` · **Port**: `22` · **Protocol**: `SSH` · **Software**: `OpenSSH 8.2p1` · **Summary**: `SSH-2.0-OpenSSH_8.2p1` · **Seen**: `2026-11-02T10:00:00Z`\n- **Host**: `www[.]example.com` · **IP Address**: `192[.]0.2.10` · **Port**: `443` · **Protocol**: `HTTPS (TLSv1.3)` · **Software**: `-` · **Summary**: `Example Home` · **Seen**: `2026-11-02T11:00:00Z`\nLeaks (2 of 2), the most severe first\n- **Severity**: `High` · **Plugin**: `GitConfigHttpPlugin` · **Host**: `www[.]example.com` · **IP Address**: `192[.]0.2.10` · **Port**: `443` · **Type**: `source` · **Summary**: `[core] repositoryformatversion = 0` · **Seen**: `2026-11-04T10:00:00Z`\n- **Severity**: `Medium` · **Plugin**: `DotEnvConfigPlugin` · **Host**: `www[.]example.com` · **IP Address**: `192[.]0.2.10` · **Port**: `443` · **Type**: `configuration` · **Summary**: `GET /.env APP_ENV=production` · **Seen**: `2026-11-03T10:00:00Z`",
+ "unreached": {
+  "Leaks.0.event_type": "the tables say whether an event is a service or a leak",
+  "Leaks.0.leak.severity": "only the five severities l9format names are shown; other text shows as -",
+  "Leaks.0.leak.stage": "not shown",
+  "Leaks.0.protocol": "the leaks table has no protocol column",
+  "Leaks.1.event_type": "the tables say whether an event is a service or a leak",
+  "Leaks.1.leak.severity": "only the five severities l9format names are shown; other text shows as -",
+  "Leaks.1.leak.stage": "not shown",
+  "Leaks.1.protocol": "the leaks table has no protocol column",
+  "Services.0.event_source": "the services table has no plugin column",
+  "Services.0.event_type": "the tables say whether an event is a service or a leak",
+  "Services.0.geoip.city_name": "not shown",
+  "Services.0.geoip.country_iso_code": "the flag; only a two-letter code is used, and the name is shown",
+  "Services.0.transport.0": "not shown",
+  "Services.1.event_source": "the services table has no plugin column",
+  "Services.1.event_type": "the tables say whether an event is a service or a leak",
+  "Services.1.geoip.city_name": "not shown",
+  "Services.1.geoip.country_iso_code": "the flag; only a two-letter code is used, and the name is shown",
+  "Services.1.geoip.country_name": "the record shows the country of the first event that has one",
+  "Services.1.network.network": "the record shows the network of the first event that has one",
+  "Services.1.network.organization_name": "the record shows the network of the first event that has one",
+  "Services.1.summary": "the HTTP title is shown in its place",
+  "Services.1.transport.0": "not shown",
+  "Services.1.transport.1": "not shown",
+  "Services.1.transport.2": "not shown"
+ }
 }

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
 from commands import cmdutils
+import datetime
+import ipaddress
 import re
 import requests
 import urllib.parse
@@ -33,147 +35,159 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+# The DNSDumpster API as documented at https://dnsdumpster.com/developer/.
+HOSTNAME_RE = re.compile(
+    r'^(?=.{1,253}$)'
+    r'(?:(?:[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?)\.)+'
+    r'[a-zA-Z]{2,63}$'
+)
+_STRIP_RE = re.compile('[`|\n\r\'"]')
+TYPES = ('a', 'cname', 'mx', 'ns')
+_USAGE = ('DNSDumpster: give a domain, and optionally record types (`%s`), as `@dnsdumpster example.com a, mx`.'
+          % ('`, `'.join(TYPES),))
+
+
+class _Refused(Exception):
+    """DNSDumpster answered, but not with what was asked for. The text is for the channel."""
+
+
+def _plain(value, limit=60):
+    """A value from DNSDumpster as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
+
+
+def _domain(raw):
+    value = raw.strip().replace('[.]', '.').replace('(.)', '.')
+    value = re.sub(r'^(?:https?|hxxps?)://', '', value).split('/', 1)[0].rstrip('.').lower()
+    return value if HOSTNAME_RE.match(value) else None
+
+
+def _limit():
+    try:
+        return max(1, int(getattr(settings, 'MAX_ROWS', 25)))
+    except (TypeError, ValueError):
+        return 25
+
+
+def _ask(domain):
+    key = settings.APIURL['dnsdumpster']['key']
+    headers = {'Accept': settings.CONTENTTYPE, 'X-API-Key': key, 'User-Agent': 'MatterBot integration for dnsdumpster v1.0'}
+    # No redirects: `requests` would send the X-API-Key header on to another host.
+    response = requests.get(settings.APIURL['dnsdumpster']['url'] + urllib.parse.quote(domain, safe=''),
+                            headers=headers, timeout=(10, 30), allow_redirects=False)
+    try:
+        answer = response.json()
+    except ValueError:
+        answer = None
+    if response.status_code != 200:
+        raw = (answer.get('error') or answer.get('message') or '') if isinstance(answer, dict) else ''
+        error = _plain(str(raw).strip().rstrip('.'), 200)
+        said = ': `%s`' % (error,) if error else ''
+        if response.status_code == 400:
+            raise _Refused('DNSDumpster does not take `%s` as a domain%s.' % (_plain(domain, 260), said))
+        if response.status_code in (401, 403):
+            raise _Refused('DNSDumpster refused the key%s. Check `key` in `settings.py`.' % (said,))
+        if response.status_code == 429:
+            raise _Refused('DNSDumpster says the rate limit is reached%s.' % (said,))
+        raise _Refused('DNSDumpster answered with HTTP %s%s.' % (response.status_code, said))
+    if not isinstance(answer, dict):
+        raise _Refused('DNSDumpster answered with something that is not a JSON object.')
+    return answer, response
+
+
+def _text(value):
+    if not isinstance(value, (str, int)) or isinstance(value, bool):
+        return ''
+    return ' '.join(''.join(c if c.isprintable() else ' ' for c in str(value)).split())
+
+
+def _typed(name, value, stixtype):
+    return {'name': name, 'value': value, 'stixtype': stixtype} if value else {'name': name, 'value': '-'}
+
+
+def _row(host, ip):
+    address = _text(ip.get('ip'))
+    try:
+        address_type = 'ipv4-addr' if ipaddress.ip_address(address).version == 4 else 'ipv6-addr'
+    except ValueError:
+        address_type = None
+    ptr, asn = _text(ip.get('ptr')), _text(ip.get('asn'))
+    country = _text(ip.get('country'))
+    code = _text(ip.get('country_code'))
+    return {'fields': [
+        _typed('Host', host, 'domain-name'),
+        {'name': 'IP Address', 'value': address, 'stixtype': address_type} if address_type
+        else {'name': 'IP Address', 'value': address or '-'},
+        _typed('PTR', ptr, 'domain-name'),
+        {'name': 'ASN', 'value': 'AS' + asn if asn.isdigit() else asn or '-'},
+        {'name': 'AS Name', 'value': _text(ip.get('asn_name')) or '-'},
+        {'name': 'Range', 'value': _text(ip.get('asn_range')) or '-'},
+        cmdutils.country_field(code, country or None) if code else {'name': 'Country', 'value': country or '-'},
+    ]}
+
+
+def _rows(records):
+    """A row per address of each record: a name with two addresses is two rows."""
+    rows = []
+    for record in records if isinstance(records, list) else []:
+        if not isinstance(record, dict):
+            continue
+        host = _text(record.get('host'))
+        ips = [ip for ip in record.get('ips') or [] if isinstance(ip, dict)] if isinstance(record.get('ips'), list) else []
+        rows += [_row(host, ip) for ip in ips] or [_row(host, {})]
+    return rows
 
 
 @cmdutils.ai_accepts(cmdutils.DOMAIN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-
     if not params:
-        return {'messages': [{'text': "No parameters provided."}]}
-    # The placeholder from defaults.py is not a key: say so and send nothing.
+        return {'messages': [{'text': _USAGE}]}
+    domain = _domain(params[0])
+    if not domain:
+        return {'messages': [{'text': 'DNSDumpster: `%s` is not a domain.' % (_plain(params[0]),)}]}
+    asked = [word.strip(',').lower() for word in ' '.join(params[1:]).replace(',', ' ').split()]
+    wrong = [word for word in asked if word not in TYPES]
+    if wrong:
+        return {'messages': [{'text': 'DNSDumpster: no such record type `%s`; choose from `%s`.'
+                                      % (_plain(wrong[0], 20), '`, `'.join(TYPES))}]}
+    types = [kind for kind in TYPES if kind in asked] or list(TYPES)
     key = settings.APIURL['dnsdumpster'].get('key')
     if not key or str(key).startswith('<'):
         return {'messages': [{'text': 'DNSDumpster is not configured. Set `key` in `settings.py` (https://dnsdumpster.com/).'}]}
-
-    param = params[0]
-    param2 = params[1:]
-
     try:
-        messages = []
-        types_allowed = ['a', 'cname', 'mx', 'ns']
-
-        if param2:
-            param2 = [item.strip(',') for item in param2]
-            matches = [item for item in param2 if item in types_allowed]
-            faulty_items = [item for item in param2 if item not in types_allowed]
-            if faulty_items:
-                messages.append({'text': f"No such record type(s): `{', '.join(faulty_items)}`. Choose from `{', '.join(types_allowed)}`"})
-                return
-            types_allowed = matches
-
-        # API URL for fetching data
-        # Quoted: the input is one path segment, and must not add any.
-        api_url = f"{settings.APIURL['dnsdumpster']['url']}{urllib.parse.quote(param, safe='')}"
-
-        # Request headers
-        headers = {
-            'Content-Type': settings.CONTENTTYPE,
-            'X-API-Key': settings.APIURL['dnsdumpster']['key'],
-            'User-Agent': 'MatterBot integration for dnsdumpster v1.0',
-        }
-
-        # Request data from the API
-        # No redirects: `requests` would send the X-API-Key header on to another host.
-        response = requests.get(api_url, headers=headers, timeout=(10, 30), allow_redirects=False)
-        # Ensure we raise an error for bad status codes
-        response.raise_for_status()
-        # Assign response to variable
-        json_response = response.json()
-        
-        # Function to handle dynamic data collection and flatten nested structures (like 'ips')
-        def collect_data(data, record_type_data):
-            if isinstance(data, dict):
-                for key, value in data.items():
-                    if key in types_allowed:  # Filter valid record types
-                        record_type_data[key] = record_type_data.get(key, [])
-                        for item in value:
-                            # Ensure that 'item' is a dictionary before calling .items()
-                            if isinstance(item, dict):
-                                row = {}
-                                # Collect all keys in the item dynamically and add them to the row
-                                for sub_key, sub_value in item.items():
-                                    if sub_key == "ips" and isinstance(sub_value, list):
-                                        # Flatten the 'ips' list, default in requests
-                                        for ip_entry in sub_value:
-                                            for ip_key, ip_value in ip_entry.items():
-                                                row[ip_key] = ip_value
-                                    elif sub_value not in [None, [], {}, '']:  # Only include non-empty values
-                                        row[sub_key] = sub_value
-                                if row:  # Append row if it has valid data
-                                    record_type_data[key].append(row)
-                            else:
-                                # If 'item' is not a dictionary, log or handle it as needed
-                                continue
-                    else:
-                        collect_data(value, record_type_data)
-
-
-        # Function to generate markdown table from collected row data
-        def generate_markdown_table(record_type, record_data, excluded_headers=None):
-            if not record_data:
-                return ""  # Skip empty tables
-
-            # Default to empty list if no excluded headers are specified
-            if excluded_headers is None:
-                excluded_headers = []
-
-            # Collect all keys for the header (column names) dynamically, excluding the specified headers
-            headers = sorted(set(key for row in record_data for key in row.keys() if key not in excluded_headers))
-
-            total_a_recs = json_response.get('total_a_recs')
-            if record_type == 'a' and total_a_recs != 0:
-            # Add a special first row with the total A records count
-                total = total_a_recs if isinstance(total_a_recs, int) else f"`{_cell(total_a_recs)}`"
-                table_message = f"**A Records ({total} total)**\n\n"
-            else:
-                table_message = f"**{record_type.upper()} Records**\n\n"
-
-            # Create the markdown table for the record type
-            # The API names the columns: a name that is not one word goes in a code span.
-            table_message += "| " + " | ".join(h if re.fullmatch(r'\w+', str(h)) else f"`{_cell(h)}`" for h in headers) + " |\n"
-            table_message += "| " + " | ".join(["---"] * len(headers)) + " |\n"
-
-            # Add rows to the markdown table, excluding the excluded headers
-            for row in record_data:
-                row_values = [f"`{_cell(row[header])}`" if header in row else '' for header in headers]
-                table_message += "| " + " | ".join(row_values) + " |\n"
-
-            return table_message
-
-        # Dictionary to store the data for each DNS record type
-        record_type_data = {}
-
-        # Collect the data for each record type (A, NS, MX, CNAME, etc.)
-        collect_data(json_response, record_type_data)
-        # Generate markdown tables for each record type and append to messages
-        if record_type_data:
-            for record_type, record_data in record_type_data.items():
-                if record_type_data.get(record_type):
-                    table_message = generate_markdown_table(record_type, record_data, excluded_headers=['country', 'banners'])
-                    if table_message:
-                        messages.append({'text': table_message.strip()})
-                else:
-                    messages.append({'text': f"No `{record_type.upper()}` records are found."})
-
-        else:
-            messages.append({'text': f"No DNS data found for `{param}`."}) # No records are found at all.
-
-    except requests.exceptions.RequestException:
-        if response.status_code == 400:
-            messages.append({'text': f"Domain `{param}` is invalid."})
-        elif response.status_code == 429:
-            messages.append({'text': "Rate limit exceeded."})
-        else:    
-            # Handle HTTP request errors
-            log.exception("dnsdumpster module error")
-            messages.append({'text': 'The DNSDumpster lookup failed; see the bot log for details.'})
+        answer, response = _ask(domain)
+    except _Refused as refused:
+        return {'messages': [{'text': str(refused)}]}
     except Exception:
-        # Catch other unexpected errors
         log.exception("dnsdumpster module error")
-        messages.append({'text': 'The DNSDumpster lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return {'messages': [{'text': 'The DNSDumpster lookup failed; see the bot log for details.'}]}
+    sections, empty, most = [], [], _limit()
+    quoted = _plain(domain, 260)
+    for kind in types:
+        rows = _rows(answer.get(kind))
+        if not rows:
+            empty.append(kind.upper())
+            continue
+        shown = rows[:most]
+        section = {'paragraph': '%s records (%s)' % (kind.upper(), len(rows) if len(shown) == len(rows)
+                                                      else '%d of %d' % (len(shown), len(rows))),
+                   'render': 'table', 'records': shown}
+        notes = ['_The JSON file has the rest._'] if len(rows) > len(shown) else []
+        total = answer.get('total_a_recs') if kind == 'a' else None
+        found = len([record for record in answer.get('a') if isinstance(record, dict)]) if kind == 'a' else 0
+        if isinstance(total, int) and not isinstance(total, bool) and total > found:
+            notes.append('_DNSDumpster knows %d A records in all; this answer has %d._' % (total, found))
+        if notes:
+            section['raw_markdown'] = '\n'.join(notes)
+        sections.append(section)
+    if not sections:
+        return {'messages': [{'text': 'DNSDumpster has no %s records for `%s`.' % (', '.join(empty), quoted)}]}
+    sections.insert(0, {'preamble': 'DNSDumpster records for `%s`, a row per address:' % (quoted,)})
+    if empty:
+        sections.append({'preamble': 'No %s records.' % (', '.join(empty),)})
+    stamp = datetime.datetime.now().strftime('%Y%m%dT%H%M%S')
+    return {'source': 'DNSDumpster', 'responses': sections,
+            'uploads': [{'filename': 'dnsdumpster-%s-%s.json' % (domain, stamp), 'bytes': response.content}]}
