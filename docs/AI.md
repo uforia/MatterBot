@@ -46,6 +46,9 @@ container) to start there, or `"native"` to never switch. In prompt mode the bot
 writes the tool list into the system prompt and parses
 the model's `<tool_call>` blocks itself, so no endpoint support is needed. Tool
 results go back to the model as `<tool_response>` blocks in a user message.
+A reasoning model that writes the block in its reasoning and only announces
+the lookup in its reply is read the same way: the call is run, and checked
+like any other.
 
 What does not change: the module allow-lists, the rule that the AI can only query
 indicators an analyst named or approved, and the per-turn and per-thread call

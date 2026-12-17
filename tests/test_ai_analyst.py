@@ -2967,3 +2967,36 @@ class HelpTextTests(unittest.TestCase):
         self.assertIn('`@analyst`', text)
         self.assertIn('`@analyst full …`', text)
         self.assertNotIn('@ai', text)
+
+
+ANNOUNCEMENT = "I'll pull what the sources have on it."
+
+
+class AnnouncedLookupTests(unittest.IsolatedAsyncioTestCase):
+    """A call a reasoning model writes in its reasoning field is run, in prompt mode."""
+
+    async def test_a_call_written_in_the_reasoning_field_is_run_in_prompt_mode(self):
+        executor, poster = StubExecutor(), StubPoster()
+        announced = FakeResponse({'choices': [{'message': {
+            'role': 'assistant', 'content': ANNOUNCEMENT, 'reasoning_content': 'Plan. ' + REAL_CALL}}]})
+        client, session = _client('prompt', announced, _content_reply('Certificates found.'))
+        await _handle(_analyst(client, executor=executor, poster=poster),
+                      '@ai is evil.example.com a legit domain?')
+        self.assertEqual([(c['module'], c['params']) for c in executor.calls],
+                         [('crtsh', ['evil.example.com'])])
+        self.assertIn('Certificates found.', poster.posts[-1]['text'])
+        own_turn = session.calls[1]['json']['messages'][-2]
+        self.assertEqual(own_turn['role'], 'assistant')
+        self.assertIn(ANNOUNCEMENT, own_turn['content'])
+        self.assertIn('<tool_call>', own_turn['content'])
+
+    async def test_a_call_in_reasoning_is_still_authorised_like_any_other(self):
+        executor = StubExecutor()
+        sneaky = FakeResponse({'choices': [{'message': {
+            'role': 'assistant', 'content': ANNOUNCEMENT, 'reasoning_content':
+            '<tool_call>{"name": "crtsh", "arguments": {"query": "never-mentioned.example.org"}}</tool_call>'}}]})
+        client, _ = _client('prompt', sneaky, _content_reply('Nothing to add.'))
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            await _handle(_analyst(client, executor=executor), '@ai is evil.example.com a legit domain?')
+        self.assertEqual(executor.calls, [])
+        self.assertIn('DENIED', '\n'.join(logs.output))
