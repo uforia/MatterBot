@@ -4,22 +4,26 @@ BINDS = ['@qualys', '@ql']
 CHANS = ['debug']
 APIURL = {
     'qualys':   {
-        'jwt':  'https://gateway.qg1.apps.qualys.eu/auth',
-        'am': 'https://gateway.qg1.apps.qualys.com/rest/2.0/',
+        # Both on the API gateway of your Qualys platform:
+        # https://www.qualys.com/platform-identification/
+        'jwt':  'https://gateway.qg1.apps.qualys.com/auth',
+        'am': 'https://gateway.qg1.apps.qualys.com/rest/2.0/search/am/asset',
         'username': '<your-username>',
         'password': '<your-password>',
     },
 }
 CONTENTTYPE = 'application/json'
+MAX_ASSETS = 10     # assets shown for `ip` and `host`; the JSON file has them all
+MAX_ROWS = 50       # product versions shown for `software`; the CSV file has them all
+MAX_PAGES = 50      # pages of 100 assets the `software` search reads
 HELP = {
     'DEFAULT': {
-        'args': '<domain|host|ip|software|sw|search>',
-        'desc': 'Query your company\'s Qualys SAAS solution for information about assets and vulnerabilities.',
+        'args': '<ip|host|software|sw|publisher> <value>',
+        'desc': 'Query your company\'s Qualys CyberSecurity Asset Management for its assets. A bare IP address is looked up.',
     },
     'domain': {
         'args': '<domain>',
-        'desc': 'Search through the Qualys database for all assets that contain the given (partial) domain name, '
-                'e.g. `... domain kpn.com`. This can generate a lot of output, be as specific as possible!',
+        'desc': 'Not implemented yet: search by `host` instead.',
     },
     'host': {
         'args': '<hostname>',

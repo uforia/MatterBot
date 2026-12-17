@@ -1,17 +1,22 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the samples in Qualys's reference for the asset search (Get Host Details of All Assets, /rest/2.0/search/am/asset), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "192.0.2.10",
  "answer": {
+  "responseMessage": "Valid API Access",
+  "count": 1,
   "responseCode": "SUCCESS",
+  "lastSeenAssetId": 6920718,
+  "hasMore": 0,
   "assetListData": {
    "asset": [
     {
+     "assetId": 6920718,
      "assetName": "SRV01",
      "address": "192.0.2.10",
      "dnsName": "srv01.example.com",
      "hardware": {
-      "category2": "Server",
-      "manufacturer": "Dell"
+      "category2": "Virtual Machine",
+      "manufacturer": "VMware"
      },
      "operatingSystem": {
       "osName": "Ubuntu 24.04"
@@ -19,46 +24,62 @@
      "openPortListData": {
       "openPort": [
        {
-        "port": "22",
+        "port": 443,
         "protocol": "TCP",
-        "detectedService": "SSH"
+        "detectedService": "https"
+       },
+       {
+        "port": 22,
+        "protocol": "TCP",
+        "detectedService": "ssh"
+       },
+       {
+        "port": 111,
+        "protocol": "UDP",
+        "detectedService": "rpc_udp"
+       }
+      ]
+     },
+     "networkInterfaceListData": {
+      "networkInterface": [
+       {
+        "addressIpV4": "192.0.2.10",
+        "addressIpV6": null
+       },
+       {
+        "addressIpV4": "192.0.2.11",
+        "addressIpV6": "2001:db8::11"
        }
       ]
      },
      "tagList": {
       "tag": [
        {
+        "tagId": 1,
         "tagName": "Production"
+       },
+       {
+        "tagId": 2,
+        "tagName": "Cloud Agent"
        }
       ]
      },
-     "sensorLastUpdatedDate": "2026-12-01T00:00:00Z",
-     "networkInterfaceListData": {
-      "networkInterface": [
-       {
-        "addressIpV4": "192.0.2.14",
-        "addressIpV6": null
-       },
-       {
-        "addressIpV4": "192.0.2.11",
-        "addressIpV6": null
-       },
-       {
-        "addressIpV4": "192.0.2.13",
-        "addressIpV6": null
-       },
-       {
-        "addressIpV4": "192.0.2.12",
-        "addressIpV6": null
-       }
-      ]
-     }
+     "riskScore": 690,
+     "criticality": {
+      "score": 4
+     },
+     "sensorLastUpdatedDate": "2026-12-01T00:00:00.000Z"
     }
    ]
   }
  },
- "reply": "\n**Qualys Cyber Security Asset Management query results**\n*Querytype*: `ip` --- *Query*: `192.0.2.10`\n\n| Name | Network | Hostname | Hardware | OS | Services | Tags | Last Update  |\n| :- | :- | :- | :- | :- | :- | :- | :-  |\n| `SRV01` | `192.0.2.10`, `192.0.2.11`, `192.0.2.12`, `192.0.2.13`, `192.0.2.14` | `srv01.example.com` | `Server` (`Dell`)| `Ubuntu 24.04`| `22/TCP`:`SSH`,| `Production` | `2026-12-01T00:00:00Z` ",
+ "reply": "**Qualys**\n\nQualys ip search for `192.0.2.10`: 1 asset.\n\n| Field | Value |\n| :- | :- |\n| **Name** | `SRV01` |\n| **Host Name** | `srv01[.]example.com` |\n| **IP Address** | `192[.]0.2.10` |\n| **Other Addresses** | `192.0.2.11, 2001:db8::11` |\n| **Hardware** | `Virtual Machine (VMware)` |\n| **OS** | `Ubuntu 24.04` |\n| **Services** | `22/TCP ssh, 443/TCP https, 111/UDP rpc_udp` |\n| **Tags** | `Cloud Agent, Production` |\n| **TruRisk Score** | `690` |\n| **Criticality** | `4` |\n| **Last Update** | `2026-12-01T00:00:00.000Z` |\n**Qualys**\n\nQualys ip search for `192.0.2.10`: 1 asset.\nName\n`SRV01`\nHost Name\n`srv01[.]example.com`\nIP Address\n`192[.]0.2.10`\nOther Addresses\n`192.0.2.11, 2001:db8::11`\nHardware\n`Virtual Machine (VMware)`\nOS\n`Ubuntu 24.04`\nServices\n`22/TCP ssh, 443/TCP https, 111/UDP rpc_udp`\nTags\n`Cloud Agent, Production`\nTruRisk Score\n`690`\nCriticality\n`4`\nLast Update\n`2026-12-01T00:00:00.000Z`",
  "unreached": {
-  "responseCode": "checked, not shown"
+  "assetListData.asset.0.address": "shown only when it is an address",
+  "assetListData.asset.0.networkInterfaceListData.networkInterface.0.addressIpV4": "shown only when it is an address",
+  "assetListData.asset.0.networkInterfaceListData.networkInterface.1.addressIpV4": "shown only when it is an address",
+  "assetListData.asset.0.networkInterfaceListData.networkInterface.1.addressIpV6": "shown only when it is an address",
+  "responseCode": "checked, not shown",
+  "responseMessage": "shown only when the search failed"
  }
 }

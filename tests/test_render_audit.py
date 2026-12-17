@@ -286,10 +286,11 @@ class RepositoryTests(unittest.TestCase):
         self.assertNotIn('_cell(value)', loldrivers)
 
     def test_the_shared_cell_function_is_recognised(self):
-        # In a code span it is enough; outside one, its text is still Markdown (exposed).
-        apivoid = [site for site in self.sites if site['module'] == 'apivoid' and '_cell(' in site['value']]
-        self.assertTrue(apivoid)
-        self.assertEqual([site for site in apivoid if 'breakout' in site['kind']], [])
+        # In a code span it is enough; outside one, its text is still Markdown (exposed). apivoid was the
+        # example until it returned fields.
+        threatbook = [site for site in self.sites if site['module'] == 'threatbook' and '_cell(' in site['value']]
+        self.assertTrue(threatbook)
+        self.assertEqual([site for site in threatbook if 'breakout' in site['kind']], [])
 
     def test_code_spans_are_recognised(self):
         # sslmate puts every API value in its table through _code(); welcome lists @usernames.

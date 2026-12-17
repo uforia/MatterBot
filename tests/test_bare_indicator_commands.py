@@ -35,16 +35,16 @@ def _sent(call):
 class ApivoidTests(unittest.TestCase):
     def endpoint(self, params):
         _, urls, _ = _run('apivoid', params)
-        return [url.split('?')[0].rstrip('/').split('/')[-3] for url in urls]
+        return [url.split('?')[0].rstrip('/').split('/')[-1] for url in urls]
 
     def test_a_bare_indicator_gets_its_reputation(self):
-        self.assertEqual(self.endpoint(['8.8.8.8']), ['iprep'])
-        self.assertEqual(self.endpoint(['2001:4860:4860::8888']), ['iprep'])
-        self.assertEqual(self.endpoint(['example.com']), ['domainbl'])
-        self.assertEqual(self.endpoint(['https://example.com/a']), ['urlrep'])
+        self.assertEqual(self.endpoint(['8.8.8.8']), ['ip-reputation'])
+        self.assertEqual(self.endpoint(['2001:4860:4860::8888']), ['ip-reputation'])
+        self.assertEqual(self.endpoint(['example.com']), ['domain-reputation'])
+        self.assertEqual(self.endpoint(['https://example.com/a']), ['url-reputation'])
 
     def test_a_bare_domain_never_runs_the_dns_lookup(self):
-        self.assertNotIn('dnslookup', self.endpoint(['example.com']))
+        self.assertNotIn('dns-lookup', self.endpoint(['example.com']))
 
     def test_other_bare_words_are_still_an_unknown_subcommand(self):
         for word in ('d41d8cd98f00b204e9800998ecf8427e', '8.8.8.0/24', 'hello'):
@@ -54,8 +54,8 @@ class ApivoidTests(unittest.TestCase):
                 self.assertIn('unknown subcommand', text)
 
     def test_subcommands_work_as_before(self):
-        self.assertEqual(self.endpoint(['dnslookup', 'example.com']), ['dnslookup'])
-        self.assertEqual(self.endpoint(['iprep', '8.8.8.8']), ['iprep'])
+        self.assertEqual(self.endpoint(['dnslookup', 'example.com']), ['dns-lookup'])
+        self.assertEqual(self.endpoint(['iprep', '8.8.8.8']), ['ip-reputation'])
         text, urls, _ = _run('apivoid', ['iprep'])
         self.assertEqual(urls, [])
         self.assertIn('Usage', text)
@@ -67,11 +67,14 @@ class ApivoidTests(unittest.TestCase):
 
 
 class QualysTests(unittest.TestCase):
-    def test_a_bare_ip_or_domain_is_searched(self):
-        for value in ('8.8.8.8', 'example.com'):
-            with self.subTest(value=value):
-                _, urls, _ = _run('qualys', [value])
-                self.assertEqual(len(urls), 2, 'one request for the token, one for the search')
+    def test_a_bare_ip_is_searched(self):
+        _, urls, _ = _run('qualys', ['8.8.8.8'])
+        self.assertEqual(len(urls), 2, 'one request for the token, one for the search')
+
+    def test_a_bare_domain_gets_the_domain_search_which_asks_nothing(self):
+        text, urls, _ = _run('qualys', ['example.com'])
+        self.assertEqual(urls, [])
+        self.assertIn('domain search is not implemented', text)
 
     def test_other_bare_words_query_nothing(self):
         for word in ('d41d8cd98f00b204e9800998ecf8427e', 'https://example.com/a', '2001:4860:4860::8888', 'hello'):
