@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A hash as a field/value record (hashes typed, verdict, threat score, AV
+detection, family, names), `tone` from the worst verdict; its reports, and the
+ATT&CK techniques, signatures and extracted files of the first report that
+succeeded, as tables; its network as typed fields; samples similar to it or in
+its context as a table; every answer as one upload; a search as a table of
+samples.
+"""
 
 from commands import cmdutils
 import datetime

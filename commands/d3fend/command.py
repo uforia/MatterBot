@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record for the technique, its links built from the validated ID; the
+countermeasures as a table, by tactic in D3FEND's order, a row per
+countermeasure with its artifacts merged; a link only for an ID and a name of
+the D3FEND ontology.
+"""
 
 import re
 import requests

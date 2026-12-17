@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The techniques that match as a table, at most `MAX_TECHNIQUES`, a page linked
+only for a key that is a slug; the matching detection rules and code snippets
+as uploads, which pass 10 and go on posts of their own; a cache rebuild said in
+the reply's note.
+"""
 
 import io
 import json

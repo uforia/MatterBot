@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A host as a field/value record (an address's PTR names, network, AS and
+anonymity labels; a domain's addresses, name servers, registrar and dates;
+names and addresses typed), its ports and the indicators of compromise Netlas
+holds as tables, `tone` danger for any indicator; `whois` as a field/value
+record, for an address the narrowest network it is in; Netlas's JSON as
+uploads.
+"""
 
 from commands import cmdutils
 import datetime

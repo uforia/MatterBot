@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record with only the fields the answer has, Targeted Countries with flags
+through `cmdutils.country_field()`, `tone` danger for a `BAD` reputation; the
+associated references as a table, each linked only for a plain web address.
+"""
 
 import re
 import ipaddress

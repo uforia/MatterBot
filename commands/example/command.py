@@ -16,19 +16,29 @@
 #    name for your module: 'commands.<modulename>' and 'commands/<modulename>/settings.py'
 #    should be set correctly. This is used for dynamically loading defaults and overwriting
 #    them with your own configuration in the 'settings.py' file.
-# 5) The module should return a dictionary with a 'messages' key, which contains a list of
-#    messages to be sent back to the caller, with a 'text' and optionally an 'uploads' key
-#    per message. If populated, the 'uploads' key should contain a list of dictionaries,
-#    specifying the 'filename' and 'bytes' keys. Every upload will be attached to that
-#    message.
+# 5) The module returns a dictionary with the data it found, and MatterBot renders it
+#    (as a card, or as a table). Everything that is not your own text - an API's answer,
+#    a username, the query - goes in a field 'value', and nowhere else: text from outside
+#    can then not post Markdown of its own in the channel.
 #
-#    {'messages': [
-#       {'text': 'This is a plain message, without any attachments.', 'uploads': None},
-#       {'text': 'This is just a plain message, without any attachments.', },
-#       {'text': 'One file is attached to this message.', 'uploads': [{'filename': 'XXX', 'bytes': 'ZZZ'}]},
-#       {'text': 'Two files are attached to this message.', 'uploads': [{'filename': 'ABC', 'bytes': 'DEF'}, {'filename': 'GHI', 'bytes': 'JKL'}]},
-#       ]
+#    {'source': 'Example',                          # shown as the first line
+#     'responses': [{
+#        'preamble': 'Markdown you wrote yourself',  # optional
+#        'records': [{'fields': [
+#           {'name': 'Field', 'value': 'text from the API'},
+#        ]}],
+#     }],
+#     'uploads': [{'filename': 'XXX', 'bytes': b'ZZZ'}],   # optional
 #    }
+#
+#    docs/MODULES.md explains how to write a module this way and how to test it,
+#    docs/structured-output.md has the whole shape.
+#
+# 6) An error or usage reply can be a plain message, with a 'messages' key instead:
+#
+#    {'messages': [{'text': 'Usage: hello'}]}
+#
+#    To post nothing, return {'messages': []}.
 #
 # VARIABLES
 #
@@ -67,8 +77,6 @@
 #                what you are doing, and you may experience unexpected crashes or
 #                behaviour. Use this at your own risk!
 
-import re
-
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
 from types import SimpleNamespace
@@ -95,23 +103,6 @@ settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
 def process(command, channel, username, params, files, conn):
-    # Common regex that can be used to filter out or replace
-    # characters that cause MarkDown formatting issues.
-    stripchars = r'\[\]\n\r\'\"|'
-    regex = re.compile('[%s]' % stripchars)
-
-    # List of messages that this module replies with.
-    # Normal text messages are:
-    # {'text': '<message>'}
-        # Optionally the list item may also have an 'uploads' key:
-    # {'text': '<message'>, 'uploads': [ ... ]}
-    # The 'uploads' values are dictionary entries containing
-    # a 'filename' and 'bytes' keys:
-    # 'uploads': [{'filename': '<filename'>, 'bytes': bytes}]
-    # Every dictionary item gets added as a file upload to the
-    # text message attachments.
-    messages = []
-
     # It is highly recommended to use a custom User-Agent to
     # prevent certain APIs / WAFs from blocking you based on the
     # Python requests default header.
@@ -120,14 +111,15 @@ def process(command, channel, username, params, files, conn):
         'User-Agent': 'MatterBot integration for Example Module v1.0',
     }
 
-    # Let's deal with the command now...
-    try:
-        # In this example, we just say hi back to the user!
-        messages.append({'text': f"It is nice to meet you, {username,}!"})
-    except:
-        pass
-    finally:
-        # Yes, this is an unusual and non-compliant code block, but it is there
-        # to ensure that the bot responds to a command and is able to return
-        # errors coming from its submodules using the same 'API'.
-        return {'messages': messages}
+    # Let's deal with the command now... In this example, we just say hi back to
+    # the user! The greeting is our own text, so it is the 'preamble'. The username
+    # is not, so it is a field 'value'.
+    return {
+        'source': 'Example',
+        'responses': [{
+            'preamble': 'It is nice to meet you!',
+            'records': [{'fields': [
+                {'name': 'User', 'value': username},
+            ]}],
+        }],
+    }

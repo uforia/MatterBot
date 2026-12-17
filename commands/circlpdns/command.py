@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Several records as a table, newest first, one line each in the card; a note on
+the records left out.
+"""
 
 import datetime
 import ipaddress

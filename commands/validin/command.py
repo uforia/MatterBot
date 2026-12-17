@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A table per record type in the documented order, NX last, the latest first (at
+most `MAX_RECORDS_PER_TYPE`), times as dates, addresses and names typed by
+their shape; the name only when it is not the value asked about.
+"""
 
 from commands import cmdutils
 import datetime

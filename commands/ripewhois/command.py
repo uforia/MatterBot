@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Registry keys read in any case, so ARIN's `Country` and RIPE's `country` both
+count; each value once over all records.
+"""
 
 import re
 import logging

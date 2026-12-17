@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record in three groups (Network, Location, Detections): the risk score as a
+number with its `tone`, the kinds of service it is flagged and not flagged as,
+the attacks seen; the country by `cmdutils.country_field()`.
+"""
 
 from commands import cmdutils
 import ipaddress

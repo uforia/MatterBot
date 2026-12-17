@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record for an address (its Network in a group) or a range; `tone` warning
+from a 25% abuse confidence and danger from 75%, AbuseIPDB's own thresholds for
+its blacklist.
+"""
 
 import ipaddress
 import requests

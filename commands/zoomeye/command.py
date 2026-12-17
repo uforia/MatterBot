@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+A search as a table of services (address, port, service, product, domain,
+country, banner, last seen), the query as sent; the page read as an upload.
+"""
 
 from commands import cmdutils
 import base64

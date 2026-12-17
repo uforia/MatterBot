@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record for the threat info, `tone` warning when the honeypots saw the
+address; the per-day history as a table with a link under it.
+"""
 
 import ipaddress
 import re

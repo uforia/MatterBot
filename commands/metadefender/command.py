@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record for the file, address or domain, `tone` danger for an infected file
+and warning for any detection; the engines or sources that detected it as a
+second section, as a table.
+"""
 
 from commands import cmdutils
 import ipaddress

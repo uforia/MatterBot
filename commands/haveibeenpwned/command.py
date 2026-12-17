@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+`breach` as a field/value record (dates, accounts, data classes, flags, the
+description as text, a logo only from HIBP's own logo host), `tone` warning for
+malware or stealer logs; `email` as a table of its breaches, newest first, and
+`domain` as a table of its breached addresses, at most `MAX_ROWS` rows, `tone`
+warning; a 404 as no breach, not a failure; HIBP's JSON as an upload.
+"""
 
 import datetime
 import html

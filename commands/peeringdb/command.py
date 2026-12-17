@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The network record from one request (`depth=2`), then a table with a row per
+internet exchange, the most capacity first, and a table of facilities; a note
+on the rows left out.
+"""
 
 from commands import cmdutils
 import re

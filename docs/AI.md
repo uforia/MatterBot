@@ -118,7 +118,7 @@ Every tool call the AI makes is logged server-side, and so is every call it was
 **denied** — with the user, channel, module, indicator and reason.
 
 **Earlier lookups.** With `Modules.seen` on, every lookup the AI runs is recorded
-for `@seen` ([Who looked before](COMMANDS.md#who-looked-before-seen)), and the AI is
+for `@seen` ([Who looked before](OPERATIONS.md#who-looked-before-seen)), and the AI is
 told when the indicators in its thread were looked up before **in the same channel,
 outside that thread**: when, with which command, and how many sources had something.
 Not what they said, and nothing from other channels, since its answer is posted where
@@ -334,7 +334,7 @@ AI:
   usual then says so, in the same words every time.
 
 Results are reused for `Modules.cache_seconds` (15 minutes by default, see
-[COMMANDS.md](COMMANDS.md)), so a second ask inside that window gets the same
+[OPERATIONS.md](OPERATIONS.md)), so a second ask inside that window gets the same
 evidence. Failures and "no data" notices are not kept.
 
 Two settings narrow what is left:

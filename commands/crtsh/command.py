@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Several records as a table, one line each in the card: the newest certificate
+per common name.
+"""
 
 import requests
 import re

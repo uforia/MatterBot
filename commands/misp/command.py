@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+Each event as a section of its own, so a card shows it as an attachment of
+fields: the event's ID as a link to it on the instance (`x-mb:markdown`), the
+TLP and other tags apart, and galaxy tags in a group under the galaxy's name,
+ATT&CK techniques as `T<id> <name>`.
+"""
 
 from commands import cmdutils
 import datetime

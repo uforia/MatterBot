@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+One record: the verdict, and how often BotScout saw the value as each kind in a
+group; `tone` danger for a listed one.
+"""
 
 from commands import cmdutils
 import ipaddress

@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The records that hold the value as a table, at most `ENTRIES`: the breach,
+email, username, name, the last IP typed so it is defanged, and the names of
+the other fields a record has; password, hash and salt say `present, hidden`
+unless `SHOW_SECRETS` is set, and the preamble says so. The search value stays
+out of the log.
+"""
 
 import re
 import requests

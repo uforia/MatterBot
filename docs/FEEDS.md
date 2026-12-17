@@ -376,7 +376,7 @@ is what it would have found out by reading the whole feed.
 - `conditional_requests: False` under `Modules:` in `config.yaml` switches it
   off.
 
-New Matterfeed modules can be created. A boilerplate example can be found in the `modules` directory.
+New Matterfeed modules can be created: see [Adding a feed](#adding-a-feed).
 Every module is categorized in one or more topic(s). Users can subscribe or unsubscribe to specific newsfeeds or to a whole topic.
 
 ## Adding a feed
