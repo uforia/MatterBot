@@ -176,6 +176,26 @@ class MapTests(unittest.TestCase):
         self.assertIn('| **crtsh** | `@crtsh` `@cs` `@ioc` · Certificates of a domain. |', text)
 
 
+class MapWiringTests(unittest.TestCase):
+    """matterbot.py cannot be imported without Mattermost: what it hands module_map() is read from its source."""
+
+    def setUp(self):
+        source = (REPO_ROOT / 'matterbot.py').read_text()
+        start = source.index("            if command in ('!map', '@map'):")
+        self.block = source[start:source.index('        else:', start)]
+
+    def test_only_a_bot_admin_sees_what_is_not_bound_here_and_the_hint(self):
+        self.assertIn('admin = self.isadmin(userid)', self.block)
+        self.assertIn('if module not in available} if admin else None,', self.block)
+        self.assertIn('admin_hint=matterbot_admin.ADMIN_HINT if admin else None,', self.block)
+
+    def test_available_is_what_this_user_may_use_here(self):
+        self.assertIn('if self.isallowed_module(userid, module, chaninfo)}', self.block)
+
+    def test_the_channel_is_named_by_its_name_and_a_direct_message_by_none(self):
+        self.assertIn("channel=None if chaninfo['type'] == 'D' else channame,", self.block)
+
+
 def _defaults():
     """{module: (BINDS, HELP)} for every module whose defaults.py spells both out."""
     found = {}
