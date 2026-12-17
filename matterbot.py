@@ -17,8 +17,10 @@ from mattermostdriver import Driver
 import feedstore
 import matterbot_admin
 import matterbot_core
+import matterbot_help
 import matterbot_keys
 import matterbot_seen
+import matterbot_structured
 
 
 # Managing the MCP server's keys. Fixed, like the commands it sits next to.
@@ -902,76 +904,43 @@ class MattermostManager(object):
             self.isadmin(userid), bool(options.MCP.get('self_service')))
 
     async def help_message(self, userid, params, chaninfo, rootid):
+        # What the help says is built in matterbot_help.py, where it can be tested;
+        # it comes as a card, like a module's lookup.
         chanid = chaninfo['id']
-        commands = set()
         params = [_.lower() for _ in params]
+        mcp_help = self._mcp_help(userid, chaninfo)
+        allowed = [module for module in self.commands if self.isallowed_module(userid, module, chaninfo)]
         if not params:
-            for module in self.commands:
-                if self.isallowed_module(userid, module, chaninfo):
-                    for bind in self.commands[module]['binds']:
-                        commands.add('`' + bind + '`')
-            if self.ai:
-                # The analyst is no module, so the loop above does not find its bind.
-                commands.add('`' + self.ai.bind + '`')
-            if self._mcp_help(userid, chaninfo):
-                # Not a module either. Listed only where and for whom it works.
-                commands.add('`' + MCP_COMMANDS[1] + '`')
-            if self._seen:
-                commands.add('`' + matterbot_seen.COMMANDS[1] + '`')
-            text =  "I know about: `"+'`, `'.join(sorted(options.Matterbot['helpcmds']))+"`, " + ', '.join(sorted(commands)) + " here.\n"
-            text += "Every command has its own specific help. For example: `!help @dice` will show you how to use the `@dice` command.\n"
-            text += "*Remember: not every command works in every channel: this depends on a module's configuration*"
-            await self.send_message(chanid, text, rootid)
+            # The analyst, @seen and @mcp are no modules: they are named where they work.
+            result = matterbot_help.overview(
+                {module: self.commands[module]['binds'] for module in allowed},
+                help_cmd=options.Matterbot['helpcmds'][0],
+                map_cmd=next((_ for _ in options.Matterbot['mapcmds'] if _.endswith('map')), '!map'),
+                ai=self.ai.bind if self.ai else None,
+                seen=matterbot_seen.COMMANDS[1] if self._seen else None,
+                mcp=MCP_COMMANDS[1] if mcp_help else None)
         else:
+            builtins = []
             if self.ai and self.ai.bind in params:
                 # The text is built in ai_analyst.py, where it can be tested.
-                await self.send_message(chanid, self.ai.help_text(), rootid)
+                builtins.append((self.ai.bind, self.ai.help_text()))
             if set(params) & set(MCP_COMMANDS):
-                # The text is built in matterbot_keys.py, where it can be tested.
-                text = self._mcp_help(userid, chaninfo)
-                if text:
-                    await self.send_message(chanid, text, rootid)
+                # The text is built in matterbot_keys.py, where it can be tested; '' if not for this user here.
+                builtins.append((next(_ for _ in params if _ in MCP_COMMANDS), mcp_help))
             if self._seen and set(params) & set(matterbot_seen.COMMANDS):
-                await self.send_message(chanid, matterbot_seen.USAGE, rootid)
-            # User is asking for specific module help
-            for module in self.commands:
-                if self.isallowed_module(userid, module, chaninfo):
-                    if set(params) & set(self.commands[module]['binds']): # for future use
-                        try:
-                            text = ''
-                            HELP = self.commands[module]['help']
-                            paramsubcommands = set(params) & set(HELP)
-                            if len(paramsubcommands) == 0:
-                                if 'DEFAULT' in HELP:
-                                    # Trigger the default help message
-                                    args = HELP['DEFAULT']['args'] if HELP['DEFAULT']['args'] else None
-                                    desc = HELP['DEFAULT']['desc']
-                                    text += '**Module**: `' + module + '`'
-                                    text += '\n**Description**: '
-                                    text += desc
-                                    if args:
-                                        text += '\n**Arguments**: `' + args + '`'
-                                    subcommands = set()
-                                    if len(HELP)>1:
-                                        text += '\n**Subcommmands**: '
-                                    for subcommand in HELP:
-                                        if subcommand != 'DEFAULT':
-                                            subcommands.add(subcommand)
-                                    if len(subcommands)>0:
-                                        text += '`' + '`, `'.join(subcommands) + '`'
-                            else: # paramsubcommands >= 1
-                                for subcommand in paramsubcommands:
-                                    args = HELP[subcommand]['args'] if HELP[subcommand]['args'] else None
-                                    desc = HELP[subcommand]['desc']
-                                    text += '**Module**: `' + module + '`/`' + subcommand + '`'
-                                    text += '\n**Description**: '
-                                    text += desc
-                                    if args:
-                                        text += '\n**Arguments**: `' + args + '`'
-                            if len(text)>0:
-                                await self.send_message(chanid, text, rootid)
-                        except NameError:
-                            await self.send_message(chanid, text, rootid)
+                builtins.append((next(_ for _ in params if _ in matterbot_seen.COMMANDS), matterbot_seen.USAGE))
+            result = matterbot_help.command_help(
+                params, {module: self.commands[module] for module in allowed
+                         if set(params) & set(self.commands[module]['binds'])},
+                builtins, help_cmd=options.Matterbot['helpcmds'][0])
+            if result is None:
+                return
+        for message in matterbot_structured.to_legacy(result)['messages']:
+            card = message.get('card') if options.Matterbot.get('cards', True) else None
+            if card:
+                await self.send_message(chanid, card['text'], rootid, attachments=card['attachments'])
+            else:
+                await self.send_message(chanid, message['text'], rootid)
 
     async def handle_event(self, event: dict):
         eventtype = event['type'] if 'type' in event else None

@@ -172,7 +172,7 @@ class AIWiringTests(unittest.TestCase):
                       "help for the AI bind must be answered")
         self.assertIn("self.ai.help_text()", source,
                       "the help text must come from ai_analyst.py, where it is tested")
-        self.assertIn("commands.add('`' + self.ai.bind + '`')", source,
+        self.assertIn("ai=self.ai.bind if self.ai else None", source,
                       "the AI bind must be listed among the commands")
 
     def test_dispatch_routes_the_ai_bind(self):
