@@ -69,6 +69,8 @@ def process(command, channel, username, params, files, conn):
     value, kind = cmdutils.classify(params[0]) if params else (None, None)
     if kind not in process.accepts:
         return {'messages': [{'text': _USAGE}]}
+    # The form the store keeps it in: an article may write an address or a host in capitals.
+    value = feedstore.canonical(value, kind)
     try:
         posts, total = feedstore.search(value, limit=settings.RESULTS)
     except feedstore.Unavailable as unavailable:
@@ -104,7 +106,7 @@ def _record(post):
 
 def _code(value):
     # A URL can hold a backtick; the preamble is Markdown the module writes.
-    return str(value).replace('`', '%60')
+    return str(value).replace('`', '%60').replace('\n', '%0A').replace('\r', '%0D')
 
 
 def _title(text):

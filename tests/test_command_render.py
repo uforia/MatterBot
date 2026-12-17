@@ -25,7 +25,8 @@ whether they are installed (`attackmatrix` draws its graph only with `graphviz`)
 server whose certificate names are the answer; `tldextract`, the package; `pypandoc`
 and `weasyprint`, empty, for `ewa`, whose PDF path alone uses them; `pandas`, the
 three calls `grayhat` makes; `azuresearch`, an Azure AI Search client that answers
-`wikijs` with the answer, the pages its index found.
+`wikijs` with the answer, the pages its index found; `feedstore`, the feed store, whose
+search answers `feedsearch` with the answer's `posts` and `total`.
 `module` sets module globals before each answer, as `settings` sets settings, for a
 module that keeps an API's answer between commands (`cyberthreat`'s actor list).
 `status` is the HTTP status of every response (200 when not given), for the reply a
@@ -179,12 +180,24 @@ def _azuresearch(wire):
         yield
 
 
+def _feedstore(wire):
+    """The feed store for `feedsearch`: a search answers with the answer's posts and their total."""
+    import feedstore
+
+    def search(value, limit=10, **kwargs):
+        answer = json.loads(json.dumps(wire.payload))
+        return answer['posts'][:limit], answer['total']
+    return _module('feedstore', types.SimpleNamespace(
+        search=search, configured_days=lambda: 90, canonical=feedstore.canonical,
+        Unavailable=feedstore.Unavailable))
+
+
 def _unused(name):
     """A package only another path of the module uses: there, empty, so that the module loads."""
     return lambda wire: _module(name, types.SimpleNamespace())
 
 
-FAKES = {'tool': _tool, 'certificate': _certificate, 'tldextract': _tldextract,
+FAKES = {'tool': _tool, 'feedstore': _feedstore, 'certificate': _certificate, 'tldextract': _tldextract,
          'pypandoc': _unused('pypandoc'), 'weasyprint': _unused('weasyprint'),
          'pandas': _pandas, 'azuresearch': _azuresearch}
 

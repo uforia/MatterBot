@@ -1,0 +1,41 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Shaped as the /data/search example in the Snusbase API documentation, with example values.",
+ "query": "user@example.com",
+ "answer": {
+  "took": 31.714,
+  "size": 3,
+  "results": {
+   "EXAMPLE_FORUM_2020": [
+    {
+     "username": "jdoe",
+     "email": "user@example.com",
+     "lastip": "192.0.2.9",
+     "hash": "$argon2i$v=19$m=65536,t=4,p=1$c2FsdA$aGFzaA",
+     "salt": "Wlwirmmh",
+     "uid": "331153",
+     "created": "1729340505"
+    }
+   ],
+   "EXAMPLE_SHOP_2019": [
+    {
+     "email": "user@example.com",
+     "password": "hunter2",
+     "name": "J. Doe"
+    },
+    {
+     "email": "user@example.com",
+     "username": "second",
+     "lastip": "2001:db8::9"
+    }
+   ]
+  }
+ },
+ "reply": "**Snusbase**\n\n3 records in 2 breaches for `user@example.com`; 3 shown. Passwords, hashes and salts are hidden.\n\n| Breach | Email | Username | Name | Last IP | Password | Hash | Salt | Other fields |\n| :- | :- | :- | :- | :- | :- | :- | :- | :- |\n| `EXAMPLE_FORUM_2020` | `user@example.com` | `jdoe` | - | `192[.]0.2.9` | - | `present, hidden` | `present, hidden` | `uid, created` |\n| `EXAMPLE_SHOP_2019` | `user@example.com` | - | `J. Doe` | - | `present, hidden` | - | - | - |\n| `EXAMPLE_SHOP_2019` | `user@example.com` | `second` | - | `2001:db8::9` | - | - | - | - |\n**Snusbase**\n\n3 records in 2 breaches for `user@example.com`; 3 shown. Passwords, hashes and salts are hidden.\n- **Breach**: `EXAMPLE_FORUM_2020` · **Email**: `user@example.com` · **Username**: `jdoe` · **Name**: - · **Last IP**: `192[.]0.2.9` · **Password**: - · **Hash**: `present, hidden` · **Salt**: `present, hidden` · **Other fields**: `uid, created`\n- **Breach**: `EXAMPLE_SHOP_2019` · **Email**: `user@example.com` · **Username**: - · **Name**: `J. Doe` · **Last IP**: - · **Password**: `present, hidden` · **Hash**: - · **Salt**: - · **Other fields**: -\n- **Breach**: `EXAMPLE_SHOP_2019` · **Email**: `user@example.com` · **Username**: `second` · **Name**: - · **Last IP**: `2001:db8::9` · **Password**: - · **Hash**: - · **Salt**: - · **Other fields**: -",
+ "unreached": {
+  "results.EXAMPLE_FORUM_2020.0.created": "not shown: Other fields names the field, not its value",
+  "results.EXAMPLE_FORUM_2020.0.uid": "not shown: Other fields names the field, not its value",
+  "results.EXAMPLE_FORUM_2020.0.hash": "hidden: shown only with SHOW_SECRETS",
+  "results.EXAMPLE_FORUM_2020.0.salt": "hidden: shown only with SHOW_SECRETS",
+  "results.EXAMPLE_SHOP_2019.0.password": "hidden: shown only with SHOW_SECRETS"
+ }
+}

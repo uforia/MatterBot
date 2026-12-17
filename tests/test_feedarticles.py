@@ -54,6 +54,14 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(found('185.196.9.74 evil.example.net https://evil.example.net/a.php 7.2.9.0 '
                                'subprocess.run vb.net'), {})
 
+    def test_an_ipv6_address_and_a_url_host_in_one_form(self):
+        # As feedsearch puts a query (feedstore.canonical), so that it finds them however they were written.
+        self.assertEqual(found('2001[:]DB8::1 hxxps://EVIL[.]example[.]net/A.php', lists=None),
+                         {'2001:db8::1': 'ipv6', 'https://evil.example.net/A.php': 'url'})
+        # Refanged, HXXPS is httpS.
+        self.assertEqual(found('HXXPS://evil[.]example[.]net/B.php', lists=None),
+                         {'https://evil.example.net/B.php': 'url'})
+
     def test_a_defanged_file_name_is_no_domain(self):
         self.assertEqual(found('svchost[.]exe install-1[.]bat payload[.]zip'), {})
 

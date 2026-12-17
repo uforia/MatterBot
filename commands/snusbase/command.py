@@ -2,12 +2,13 @@
 """What the reply shows.
 
 The records that hold the value as a table, at most `ENTRIES`: the breach,
-email, username, name, the last IP typed so it is defanged, and the names of
-the other fields a record has; password, hash and salt say `present, hidden`
+email, username, name, the last IP (typed, so defanged, only when it is an
+address), and the names of the other fields a record has; password, hash and salt say `present, hidden`
 unless `SHOW_SECRETS` is set, and the preamble says so. The search value stays
 out of the log.
 """
 
+import ipaddress
 import re
 import requests
 
@@ -57,10 +58,38 @@ _MAX_TERM = 256
 _USAGE = ('Usage: `[email|username|ip|domain|hash|name] <search value>`. '
           'An email address, IP address, domain or hash is recognised without the first word.')
 _FAILED = 'Failed Snusbase search, try again later ...'
+_STRIP_RE = re.compile('[`|\n\r\'"]')
 
 
 def _text(text):
     return {'messages': [{'text': text}]}
+
+
+def _plain(value, limit=200):
+    """A value as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
+
+
+def _said(response):
+    """Snusbase's own messages (its documentation calls them safe to show), or ''."""
+    try:
+        errors = response.json().get('errors')
+    except (ValueError, AttributeError):
+        return ''
+    if not isinstance(errors, list):
+        return ''
+    return '; '.join(str(error) for error in errors if isinstance(error, (str, int))).strip()
+
+
+def _address_type(value):
+    """The STIX type of a last IP, or None when it is not an address: the breached site wrote the field."""
+    try:
+        address = ipaddress.ip_address(str(value).strip())
+    except ValueError:
+        return None
+    return 'ipv6-addr' if address.version == 6 else 'ipv4-addr'
 
 
 def _refang(value):
@@ -91,13 +120,15 @@ def _secret(record, key):
 
 def _record(table, record):
     """One row. Every row has the same columns, so the table renders as one."""
-    lastip = record.get('lastip')
+    lastip = {'name': 'Last IP', 'value': record.get('lastip')}
+    if _address_type(lastip['value']):
+        lastip['stixtype'] = _address_type(lastip['value'])
     return {'fields': [
         {'name': 'Breach', 'value': table},
         {'name': 'Email', 'value': record.get('email')},
         {'name': 'Username', 'value': record.get('username')},
         {'name': 'Name', 'value': record.get('name')},
-        {'name': 'Last IP', 'value': lastip, 'stixtype': 'ipv6-addr' if ':' in str(lastip) else 'ipv4-addr'},
+        lastip,
         {'name': 'Password', 'value': _secret(record, 'password')},
         {'name': 'Hash', 'value': _secret(record, 'hash')},
         {'name': 'Salt', 'value': _secret(record, 'salt')},
@@ -128,10 +159,13 @@ def process(command, channel, username, params, files, conn):
     column, term = _parse(params)
     if not column or not term or len(term) > _MAX_TERM:
         return _text(_USAGE)
+    key = settings.APIURL['snusbase'].get('key')
+    if not isinstance(key, str) or not key or key.startswith('<'):
+        return _text('Snusbase is not configured. Set `key` in `settings.py`.')
     shown_term = term.replace('`', '').replace('\n', ' ').replace('\r', ' ')
     headers = {
         'Content-Type': settings.CONTENTTYPE,
-        'Auth': str(settings.APIURL['snusbase']['key']),
+        'Auth': key,
         'User-Agent': 'MatterBot integration for Snusbase v1.0',
     }
     # Who searched leaked data, and in which column; the value itself stays out of the log.
@@ -142,7 +176,9 @@ def process(command, channel, username, params, files, conn):
                            json={'terms': [term], 'types': [column]},
                            timeout=(10, 60), allow_redirects=False) as response:
             if response.status_code == 400:
-                return _text('Snusbase refused the search value.')
+                said = _plain(_said(response))
+                return _text(f"Snusbase refused the search value: `{said}`" if said else
+                             'Snusbase refused the search value.')
             if response.status_code == 401:
                 return _text('Incorrect Snusbase activation code or not configured!')
             if response.status_code == 429:
@@ -158,8 +194,7 @@ def process(command, channel, username, params, files, conn):
             return _text(f"Snusbase has no records for `{shown_term}`.")
         size = answer.get('size')
         size = size if isinstance(size, int) and not isinstance(size, bool) else len(rows)
-        preamble = (f"`{size}` records in `{len(results)}` breaches for `{shown_term}`; "
-                    f"`{len(rows)}` shown.")
+        preamble = f"{size} records in {len(results)} breaches for `{shown_term}`; {len(rows)} shown."
         if not settings.SHOW_SECRETS:
             preamble += ' Passwords, hashes and salts are hidden.'
         return {
