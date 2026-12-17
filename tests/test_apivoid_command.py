@@ -123,6 +123,8 @@ class RequestTests(unittest.TestCase):
             command = importlib.import_module('commands.apivoid.command')
             self.assertEqual(command._base({'url': 'https://endpoint.apivoid.com/'}), V2)
             self.assertEqual(command._base({'url': 'https://apivoid.example.org/v2'}), 'https://apivoid.example.org/v2/')
+            self.assertEqual(command._base({'url': 'https://apivoid.example.org/endpoint.apivoid.com/'}),
+                             'https://apivoid.example.org/endpoint.apivoid.com/')
             self.assertEqual(command._base({}), V2)
 
 

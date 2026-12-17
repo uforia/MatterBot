@@ -1,10 +1,21 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+APIVoid's v2 API: a POST with the key in an `X-API-Key` header; a v1 address in
+`settings.py` is replaced. `iprep`, `domainrep` and `urlrep` as a field/value
+record (risk score, detections, location, AS, and the anonymity, category and
+security flags that are true), `tone` warning when an engine lists the target;
+the engines that list it as a table, at most `MAX_DETECTIONS`; `dnslookup` as a
+table of records (`DNS_TYPES`), at most `MAX_RECORDS`; the credits left from
+`X-Service-Quota`; APIVoid's JSON as an upload.
+"""
 
 from commands import cmdutils
 import datetime
 import ipaddress
 import re
 import requests
+import urllib.parse
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -346,7 +357,7 @@ def _limit(name, default):
 def _base(api):
     """The v2 address. A settings.py copied from the v1 defaults still names endpoint.apivoid.com."""
     base = (api.get('url') or V2_URL).rstrip('/') + '/'
-    if 'endpoint.apivoid.com' in base:
+    if urllib.parse.urlsplit(base).hostname == 'endpoint.apivoid.com':
         log.warning("apivoid: %s is APIVoid's v1 address; asking %s", base, V2_URL)
         return V2_URL
     return base

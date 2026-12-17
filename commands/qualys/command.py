@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+`ip` and `host` as a field/value record per asset (names, addresses, hardware,
+OS, services, tags, TruRisk score, criticality), at most `MAX_ASSETS`, the
+assets as a JSON upload; `software` as a table of product versions and how many
+installs each has, at most `MAX_ROWS`, read over at most `MAX_PAGES` pages,
+every install as a CSV upload.
+"""
 
 from commands import cmdutils
 import collections

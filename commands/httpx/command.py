@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The first record ProjectDiscovery's httpx prints, as a field/value record: the
+URLs, the status after redirects, title, server, technologies, the address it
+connected to, the CDN, and the certificate's names, issuer, validity and
+problems; the record as an upload.
+"""
 
 import datetime
 import ipaddress
