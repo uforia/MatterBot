@@ -37,6 +37,7 @@ import urllib.parse
 from pathlib import Path
 
 import ai_analyst
+import feedstore
 from commands import cmdutils
 
 WARNINGLISTS = Path(__file__).resolve().parent / 'warninglists'
@@ -193,7 +194,7 @@ def indicators(text, page_host='', lists=None):
                 continue
             if lists is not None and lists.listed(value, kind):
                 continue
-            found[value] = kind
+            found[feedstore.canonical(value, kind)] = kind
     return found
 
 

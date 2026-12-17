@@ -3,9 +3,13 @@
 
 The executable as one record (the name it is an alias of, GTFOBins' note, its
 functions, and a link to its page only for a name of letters, digits and
-`._+-`); its commands as a table, a row per example and one more for every
-context with a command of its own, on one line each, with a note when a command
-has backticks the code span cannot show. Under `@ioc` it posts nothing unless
+`._+-`); its commands as a table, a row per example, one more for every context
+with a command of its own and one for what the attacker's side runs (listener,
+connector, receiver or sender), on one line each. The note holds what the page
+says beside a command: version requirements, the comment, and GTFOBins'
+explanations of blind output, data that is not binary-safe, a shell without a
+TTY and a SUID shell; and a note when a command has backticks the code span
+cannot show. Under `@ioc` it posts nothing unless
 it has a match.
 """
 
@@ -133,16 +137,63 @@ def _context(labels, key, detail):
     return label
 
 
-def _example_records(function, example, context_labels):
-    """One row for the example, and one more for every context that has a command of its own."""
+# The keys of an example that name what the attacker's side runs, as GTFOBins' page shows them.
+_COUNTERPARTS = ('listener', 'connector', 'receiver', 'sender')
+# The yes-or-no properties of an example that GTFOBins explains in the function's `extra`.
+_PROPERTIES = ('blind', 'binary', 'tty')
+
+
+def _extra(labels, key):
+    """The explanations a function or a context has in the index (its `extra`), or {}."""
+    entry = labels.get(key) if isinstance(labels, dict) else None
+    extra = entry.get('extra') if isinstance(entry, dict) else None
+    return extra if isinstance(extra, dict) else {}
+
+
+def _remark(extra, name, value):
+    """GTFOBins' explanation of a property's value (`blind: true`, `binary: false`), or None."""
+    texts = extra.get(name)
+    if not isinstance(value, bool) or not isinstance(texts, dict):
+        return None
+    text = texts.get('true' if value else 'false')
+    return text if isinstance(text, str) and text else None
+
+
+def _context_remarks(labels, key, detail):
+    """What GTFOBins says about a context's properties (SUID: whether the shell keeps the privileges)."""
+    extra = _extra(labels, key)
+    remarks = (_remark(extra, name, value) for name, value in detail.items())
+    return ['%s: %s' % (_label(labels, key), remark) for remark in remarks if remark]
+
+
+def _counterpart(extra, name, value):
+    """(comment, code) of what the attacker's side runs: one the index names, or the example's own."""
+    known = extra.get(name) if isinstance(extra.get(name), dict) else {}
+    detail = known.get(value) if isinstance(value, str) else value
+    if not isinstance(detail, dict) or not (detail.get('comment') or detail.get('code')):
+        return None
+    return detail.get('comment'), detail.get('code')
+
+
+def _version(text):
+    text = str(text).strip()
+    return 'Version requirements: %s%s' % (text, '' if text.endswith('.') else '.')
+
+
+def _example_records(function_labels, function_key, example, context_labels):
+    """One row for the example, one more for every context that has a command of its own, and one
+    for what the attacker's side runs."""
+    function = _label(function_labels, function_key)
+    extra = _extra(function_labels, function_key)
     contexts = example.get('contexts') if isinstance(example.get('contexts'), dict) else {}
     notes = []
     if example.get('version'):
-        notes.append('%s version.' % example['version'])
+        notes.append(_version(example['version']))
     if example.get('from'):
         notes.append('Inherits the functions of %s.' % example['from'])
     comment = [str(example['comment'])] if example.get('comment') else []
-    shared, own = [], []
+    remarks = [remark for remark in (_remark(extra, name, example.get(name)) for name in _PROPERTIES) if remark]
+    shared, shared_remarks, own = [], [], []
     for key, detail in contexts.items():
         detail = detail if isinstance(detail, dict) else {}
         code = detail.get('code')
@@ -150,18 +201,24 @@ def _example_records(function, example, context_labels):
             own.append((key, detail))
         else:
             shared.append(_context(context_labels, key, detail))
+            shared_remarks.extend(_context_remarks(context_labels, key, detail))
     rows = []
     if shared or not own:
-        rows.append((', '.join(shared), example.get('code') or '', notes + comment))
+        rows.append((', '.join(shared), example.get('code') or '', notes + comment + remarks + shared_remarks))
     for key, detail in own:
         # A context's own comment stands in for the example's: upstream repeats the text with the changes in it.
         said = [str(detail['comment'])] if detail.get('comment') else comment
-        rows.append((_context(context_labels, key, detail), detail.get('code') or example.get('code') or '', notes + said))
+        rows.append((_context(context_labels, key, detail), detail.get('code') or example.get('code') or '',
+                     notes + said + remarks + _context_remarks(context_labels, key, detail)))
+    for name in _COUNTERPARTS:
+        side = _counterpart(extra, name, example.get(name))
+        if side:
+            rows.append((name.capitalize(), side[1] or '', [str(side[0])] if side[0] else []))
     return [{'fields': [
         _field('Function', function),
         _field('Context', context),
         _field('Command', _code(code)),
-        _field('Note', ' '.join(note + ([_BACKTICKS] if '`' in code else []))),
+        _field('Note', ' '.join(note + ([_BACKTICKS] if '`' in str(code) else []))),
     ]} for context, code, note in rows]
 
 
@@ -186,7 +243,7 @@ def _answer(index, query):
     for key, examples in functions.items():
         for example in examples if isinstance(examples, list) else ():
             if isinstance(example, dict):
-                records.extend(_example_records(_label(function_labels, key), example, context_labels))
+                records.extend(_example_records(function_labels, key, example, context_labels))
     if records:
         responses.append({'paragraph': 'Commands', 'records': records, 'render': 'table'})
     return {'source': 'GTFOBins', 'responses': responses}

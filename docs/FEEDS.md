@@ -609,6 +609,9 @@ articles, 1,070 values):
   names too (`svchost[.]exe`).
 - Never the article's own site, and never a value on one of the bundled MISP
   warninglists (below).
+- An IPv6 address in its short lowercase form, and a URL with its scheme and
+  host in lowercase. `@feedsearch` puts what it is asked in the same form, so
+  `2001:DB8:0:0:0:0:0:1` finds an article that wrote `2001:db8::1`.
 
 The article itself is not kept, only the values. A post that mentions nothing
 and whose article named nothing is deleted again.

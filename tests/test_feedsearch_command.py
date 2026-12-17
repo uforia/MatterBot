@@ -131,10 +131,25 @@ class FeedsearchTests(unittest.TestCase):
                 self.assertIn('`https://evil.example/a%60@all`', text)
 
     def test_a_value_only_the_article_names_says_so(self):
-        self.from_article('185.196.9.74')
-        text = self.run_query('185.196.9.74')['text']
+        self.from_article('192.0.2.74')
+        text = self.run_query('192.0.2.74')['text']
         self.assertIn('Found in the article', text)
         self.assertIn('| `the article` |', text)
+
+    # feedarticles keeps the form feedstore.canonical() gives, and the query is put in that form too.
+    def test_an_ipv6_address_is_found_however_it_is_written(self):
+        self.from_article(feedstore.canonical('2001:DB8:0:0:0:0:0:1', 'ipv6'))
+        self.assertIn('mention `2001:db8::1`', self.run_query('2001:db8::1')['text'])
+        self.assertIn('mention `2001:db8::1`', self.run_query('2001:DB8:0:0:0:0:0:1')['text'])
+
+    def test_a_url_is_found_whatever_the_case_of_its_host(self):
+        self.from_article(feedstore.canonical('https://EVIL.example.net/A.php', 'url'))
+        self.assertIn('1 feed post(s)', self.run_query('hxxps://evil[.]EXAMPLE[.]net/A.php')['text'])
+        self.assertIn('1 feed post(s)', self.run_query('HXXPS://evil[.]example[.]net/A.php')['text'])
+        self.assertIn('no feed post', self.run_query('https://evil.example.net/a.php')['text'])
+
+    def test_the_echoed_value_stays_on_its_line(self):
+        self.assertEqual(command._code('a`b\nc\rd'), 'a%60b%0Ac%0Dd')
 
     def test_only_web_links_are_links(self):
         for link in ('javascript:alert(1)', 'ftp://files.example/a', 'https://', None, 'http://[::1'):

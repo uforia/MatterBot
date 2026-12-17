@@ -1,0 +1,33 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The answer is what the feed store gives a search (the `feedstore` fake): the newest posts that mention the value, and how many there are.",
+ "query": "CVE-2026-1234",
+ "fakes": [
+  "feedstore"
+ ],
+ "answer": {
+  "total": 3,
+  "posts": [
+   {
+    "module": "blog",
+    "ts": 1765000000,
+    "link": "https://blog.example/a",
+    "text": "Blog: [A loader exploits CVE-2026-1234](https://blog.example/a)\nMore text",
+    "origin": "post"
+   },
+   {
+    "module": "advisories",
+    "ts": 1764000000,
+    "link": "https://advisories.example/b",
+    "text": "Advisories: [Patch these now](https://advisories.example/b)",
+    "origin": "article"
+   }
+  ]
+ },
+ "reply": "**Feed search**\n\n3 feed post(s) of the last 90 days mention `CVE-2026-1234`; the 2 newest:\n\nFound in the article: the post links to an article that names it. That is what the article's author wrote, not a finding of ours.\n\n| Sent | Feed | Post | Found in | Link |\n| :- | :- | :- | :- | :- |\n| `2025-12-06` | `blog` | `Blog: A loader exploits CVE-2026-1234` | `the post` | [open](https://blog.example/a) |\n| `2025-11-24` | `advisories` | `Advisories: Patch these now` | `the article` | [open](https://advisories.example/b) |\n**Feed search**\n\n3 feed post(s) of the last 90 days mention `CVE-2026-1234`; the 2 newest:\n\nFound in the article: the post links to an article that names it. That is what the article's author wrote, not a finding of ours.\n- **Sent**: `2025-12-06` · **Feed**: `blog` · **Post**: `Blog: A loader exploits CVE-2026-1234` · **Found in**: `the post` · **Link**: [open](https://blog.example/a)\n- **Sent**: `2025-11-24` · **Feed**: `advisories` · **Post**: `Advisories: Patch these now` · **Found in**: `the article` · **Link**: [open](https://advisories.example/b)",
+ "unreached": {
+  "posts.0.link": "a link is shown only for an http(s) address; hostile text is none",
+  "posts.1.link": "a link is shown only for an http(s) address; hostile text is none",
+  "posts.0.origin": "compared with 'article', not shown",
+  "posts.1.origin": "compared with 'article', not shown"
+ }
+}

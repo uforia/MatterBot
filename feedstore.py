@@ -30,10 +30,12 @@ Stdlib only, like feedutils and cmdutils, so it runs under the test runner.
 import ast
 import collections
 import hashlib
+import ipaddress
 import os
 import re
 import sqlite3
 import time
+import urllib.parse
 from pathlib import Path
 
 DEFAULT_DAYS = 365
@@ -133,6 +135,30 @@ def mentions(text):
         if sub:
             found.add(f'T{technique}.{sub}')
     return found
+
+
+
+def canonical(value, kind):
+    """The form the store keeps a value in, so that a search finds it however it was written.
+
+    `kind` is cmdutils' name for it. An IPv6 address in its short lowercase form,
+    a URL with its scheme and host in lowercase (urlsplit lowercases the scheme);
+    cmdutils.classify() already gives the other kinds one form.
+    """
+    if kind == 'ipv6':
+        try:
+            return ipaddress.ip_address(value).compressed
+        except ValueError:
+            return value
+    if kind == 'url':
+        try:
+            parts = urllib.parse.urlsplit(value)
+        except ValueError:
+            return value
+        userinfo, at, hostport = parts.netloc.rpartition('@')
+        return urllib.parse.urlunsplit((parts.scheme, userinfo + at + hostport.lower(),
+                                        parts.path, parts.query, parts.fragment))
+    return value
 
 
 def link_of(text, identity=None):

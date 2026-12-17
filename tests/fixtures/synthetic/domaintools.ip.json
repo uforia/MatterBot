@@ -1,0 +1,43 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Built from the Iris Investigate schema; an address answers with the domains that point at it, highest risk score first.",
+ "query": "192.0.2.10",
+ "answer": {
+  "response": {
+   "limit_exceeded": false,
+   "has_more_results": true,
+   "results_count": 2,
+   "total_count": 40,
+   "results": [
+    {
+     "domain": "a.example.com",
+     "domain_risk": {
+      "risk_score": 70
+     },
+     "create_date": {
+      "value": "2020-01-01",
+      "count": 1
+     },
+     "registrar": {
+      "value": "Example Registrar, Inc.",
+      "count": 100
+     }
+    },
+    {
+     "domain": "b.example.com",
+     "domain_risk": {
+      "risk_score": 12
+     },
+     "create_date": {
+      "value": "2024-05-06",
+      "count": 1
+     },
+     "registrar": {
+      "value": "Example Registrar, Inc.",
+      "count": 1
+     }
+    }
+   ]
+  }
+ },
+ "reply": "**DomainTools**\n\nDomains that point at `192.0.2.10`: 2 shown of 40, highest risk score first.\n\n| Domain | Risk score | Created | Registrar |\n| :- | :- | :- | :- |\n| `a[.]example.com` | `70` | `2020-01-01` | `Example Registrar, Inc.` |\n| `b[.]example.com` | `12` | `2024-05-06` | `Example Registrar, Inc.` |\n**DomainTools**\n\nDomains that point at `192.0.2.10`: 2 shown of 40, highest risk score first.\n- **Domain**: `a[.]example.com` · **Risk score**: `70` · **Created**: `2020-01-01` · **Registrar**: `Example Registrar, Inc.`\n- **Domain**: `b[.]example.com` · **Risk score**: `12` · **Created**: `2024-05-06` · **Registrar**: `Example Registrar, Inc.`"
+}

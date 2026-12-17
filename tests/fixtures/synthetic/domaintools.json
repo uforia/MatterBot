@@ -1,0 +1,116 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. Built from the Iris Investigate schema (InvestigateResult in https://docs.domaintools.com/specs/iris.yml).",
+ "query": "example.com",
+ "answer": {
+  "response": {
+   "limit_exceeded": false,
+   "has_more_results": false,
+   "results_count": 1,
+   "total_count": 1,
+   "results": [
+    {
+     "domain": "example.com",
+     "active": true,
+     "domain_risk": {
+      "risk_score": 70,
+      "components": [
+       {
+        "name": "proximity",
+        "risk_score": 70
+       },
+       {
+        "name": "threat_profile",
+        "risk_score": 42
+       }
+      ]
+     },
+     "first_seen": {
+      "value": "2020-01-02T03:04:05Z",
+      "count": 1
+     },
+     "create_date": {
+      "value": "2020-01-01",
+      "count": 1
+     },
+     "expiration_date": {
+      "value": "2027-01-01",
+      "count": 1
+     },
+     "registrar": {
+      "value": "Example Registrar, Inc.",
+      "count": 100
+     },
+     "registrant_org": {
+      "value": "Example Org",
+      "count": 1
+     },
+     "registrant_name": {
+      "value": "Example Person",
+      "count": 1
+     },
+     "ip": [
+      {
+       "address": {
+        "value": "192.0.2.10",
+        "count": 5
+       },
+       "country_code": {
+        "value": "nl",
+        "count": 1
+       },
+       "isp": {
+        "value": "Example Hosting B.V.",
+        "count": 1
+       }
+      },
+      {
+       "address": {
+        "value": "192.0.2.11",
+        "count": 5
+       },
+       "country_code": {
+        "value": "de",
+        "count": 1
+       },
+       "isp": {
+        "value": "Example Cloud GmbH",
+        "count": 1
+       }
+      }
+     ],
+     "name_server": [
+      {
+       "host": {
+        "value": "ns1.example.net",
+        "count": 1
+       }
+      },
+      {
+       "host": {
+        "value": "ns2.example.net",
+        "count": 1
+       }
+      }
+     ],
+     "mx": [
+      {
+       "host": {
+        "value": "mail.example.org",
+        "count": 1
+       }
+      }
+     ],
+     "tags": [
+      {
+       "label": "example-campaign"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "reply": "**DomainTools**\n\nIris Investigate profile of `example.com`:\n\n| Field | Value |\n| :- | :- |\n| **Domain** | `example[.]com` |\n| **Risk score** | `70` |\n| **Risk components** | `proximity 70, threat_profile 42` |\n| **Active** | `Yes` |\n| **First seen** | `2020-01-02T03:04:05Z` |\n| **Created** | `2020-01-01` |\n| **Expires** | `2027-01-01` |\n| **Registrar** | `Example Registrar, Inc.` |\n| **Registrant** | `Example Org` |\n| **IP address** | `192[.]0.2.10` |\n| **IP address** | `192[.]0.2.11` |\n| **Hosting** | `Example Hosting B.V., Example Cloud GmbH` |\n| **Country** | `nl, de` |\n| **Name servers** | `ns1.example.net, ns2.example.net` |\n| **Mail servers** | `mail.example.org` |\n| **Tags** | `example-campaign` |\n**DomainTools**\n\nIris Investigate profile of `example.com`:\nDomain\n`example[.]com`\nRisk score\n`70`\nRisk components\n`proximity 70, threat_profile 42`\nActive\n`Yes`\nFirst seen\n`2020-01-02T03:04:05Z`\nCreated\n`2020-01-01`\nExpires\n`2027-01-01`\nRegistrar\n`Example Registrar, Inc.`\nRegistrant\n`Example Org`\nIP address\n`192[.]0.2.10`\nIP address\n`192[.]0.2.11`\nHosting\n`Example Hosting B.V., Example Cloud GmbH`\nCountry\n`nl, de`\nName servers\n`ns1.example.net, ns2.example.net`\nMail servers\n`mail.example.org`\nTags\n`example-campaign`",
+ "unreached": {
+  "response.results.0.registrant_name.value": "shown only when there is no registrant_org"
+ }
+}
