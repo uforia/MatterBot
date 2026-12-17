@@ -210,8 +210,12 @@ def _channels_cell(row):
                      for channel in row.channels)
 
 
-def status_text(rows, names=(), failed=None):
-    """The overview as Markdown.
+def _where(row):
+    return 'bound to ' + _channels_cell(row) if row.channels else 'bound to no channel'
+
+
+def status_result(rows, names=(), failed=None):
+    """The overview as a structured result: the channel shows it as a card.
 
     With no `names`: the modules that need attention. With names or groups
     (`all`, `shodan free`): those modules, whatever their state. `failed` is
@@ -220,7 +224,7 @@ def status_text(rows, names=(), failed=None):
     `all` are given, or when they are named.
     """
     failed = dict(failed or {})
-    lines = []
+    head = []
     if names:
         modules, unknown, _empty = select(names, {row.module: None for row in rows},
                                           [row.module for row in rows if row.group == 'paid'])
@@ -229,32 +233,50 @@ def status_text(rows, names=(), failed=None):
         broken = sorted(failed) if everything else [name for name in unknown if name in failed]
         unknown = [name for name in unknown if name not in failed]
         if unknown:
-            lines.append(f"Not loaded: {_names(unknown)}.")
+            head.append(f"Not loaded: {_names(unknown)}.")
+        head.append('Every module.' if everything else 'The modules you named.')
     else:
         shown = [row for row in rows if row.attention]
         broken = sorted(failed)
+        head.append('The modules that need attention.' if shown or broken else 'Nothing needs attention.')
     placeholders = sum(1 for row in rows if row.placeholders)
     unreachable = sum(1 for row in rows if not row.reachable)
-    lines.append(f'**Module status**: {len(rows)} modules are loaded'
-                 + (f', {len(failed)} could not be' if failed else '')
-                 + f'. {placeholders} have a setting that still holds its placeholder, {unreachable} cannot '
-                 'be used in any channel.')
+    counts = [('Loaded', len(rows))]
+    if failed:
+        counts.append(('Could not be imported', len(failed)))
+    counts += [('With a setting to fill in', placeholders), ('Usable in no channel', unreachable)]
+    responses = [{
+        'preamble': ' '.join(head),
+        'records': [{'fields': [{'name': name, 'value': str(count)} for name, count in counts]}],
+        'render': 'kv',
+        'tone': 'warning' if failed or placeholders or unreachable else 'good',
+    }]
     if broken:
-        lines += ['', 'Not loaded, because they cannot be imported: a package they need is missing, or their '
-                  'code has an error. The bot log has the file.', '',
-                  '| Module | Error |', '| :- | :- |']
-        lines += [f'| {_plain(name)} | `{_error_cell(failed[name])}` |' for name in broken]
-        lines.append('')
+        responses.append({
+            'paragraph': f'Could not be imported ({len(broken)})',
+            'preamble': 'A package they need is missing, or their code has an error. The bot log has the file.',
+            # The error is shown as data: in a code span it cannot leave, cut to one line.
+            'records': [{'fields': [{'name': _plain(name), 'value': _error_cell(failed[name])} for name in broken]}],
+            'render': 'kv',
+            'tone': 'danger',
+        })
     if shown:
-        lines += ['', '| Module | Group | Settings | Channels |', '| :- | :- | :- | :- |']
-        lines += [f'| {_plain(row.module)} | {row.group} | {_settings_cell(row)} | {_channels_cell(row)} |'
-                  for row in shown]
-        lines.append('')
+        responses.append({
+            'paragraph': (f'Modules ({len(shown)})' if names else f'Needs attention ({len(shown)})'),
+            'records': [{'fields': [{'name': _plain(row.module), 'stixtype': 'x-mb:markdown',
+                                     'value': f'{row.group} · {_settings_cell(row)} · {_where(row)}'}
+                                    for row in shown]}],
+            'render': 'kv',
+            **({} if names else {'tone': 'warning'}),
+        })
     if not names:
         keyless = [row.module for row in rows if row.empty and not row.attention]
         if keyless:
-            lines += [f'Running without a key, which not every module needs: {_names(keyless)}.', '']
-    lines.append('Settings go in `commands/<module>/settings.py`, followed by a restart. Channels are set with '
-                 '`!bind` and `!unbind`. `!map status all` lists every module, `!map status <module|group> ...` '
-                 'the ones you name.')
-    return '\n'.join(lines)
+            responses.append({
+                'paragraph': f'Running without a key ({len(keyless)})',
+                'preamble': 'Not every module needs one: ' + ', '.join(f'`{_plain(m)}`' for m in keyless) + '.',
+            })
+    responses.append({'raw_markdown': 'Settings go in `commands/<module>/settings.py`, followed by a restart. '
+                                      'Channels are set with `!bind` and `!unbind`. `!map status all` lists every '
+                                      'module, `!map status <module|group> ...` the ones you name.'})
+    return {'source': 'Module status', 'responses': responses}
