@@ -1,29 +1,88 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "example.com",
+ "note": "Not recorded from httpx: built from httpx's Result type and tlsx's Response type (runner/types.go in projectdiscovery/httpx, pkg/tlsx/clients/clients.go in projectdiscovery/tlsx), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "www.example.com",
  "fakes": [
   "tool"
  ],
  "answer": [
   {
-   "url": "https://example.com",
-   "status_code": 200,
+   "timestamp": "2026-12-17T07:00:00Z",
+   "url": "https://www.example.com",
+   "input": "www.example.com",
+   "final_url": "https://www.example.com/en/",
    "title": "Example Domain",
-   "webserver": "ECS (nyd/D11D)",
+   "scheme": "https",
+   "webserver": "nginx/1.26.0",
    "content_type": "text/html",
-   "content_length": 1256,
+   "method": "GET",
+   "host": "www.example.com",
+   "host_ip": "192.0.2.50",
+   "port": "443",
+   "path": "/",
+   "time": "118.4ms",
+   "a": [
+    "192.0.2.50"
+   ],
    "tech": [
-    "Nginx",
+    "Nginx:1.26.0",
     "HSTS"
    ],
-   "host": "93.184.215.14",
-   "cdn_name": "edgecast",
+   "words": 120,
+   "lines": 40,
+   "status_code": 200,
+   "content_length": 1256,
+   "chain_status_codes": [
+    301,
+    200
+   ],
+   "failed": false,
+   "cdn": true,
+   "cdn_name": "examplecdn",
+   "cdn_type": "cdn",
    "tls": {
-    "subject_cn": "example.com",
-    "issuer_cn": "DigiCert Global G3"
-   },
-   "time": "118.4ms"
+    "host": "www.example.com",
+    "ip": "192.0.2.50",
+    "port": "443",
+    "probe_status": true,
+    "tls_version": "tls13",
+    "cipher": "TLS_AES_128_GCM_SHA256",
+    "not_before": "2026-10-01T00:00:00Z",
+    "not_after": "2027-01-01T00:00:00Z",
+    "subject_dn": "CN=www.example.com",
+    "subject_cn": "www.example.com",
+    "subject_an": [
+     "www.example.com",
+     "example.com"
+    ],
+    "issuer_dn": "CN=Example CA, O=Example Trust",
+    "issuer_cn": "Example CA",
+    "issuer_org": [
+     "Example Trust"
+    ],
+    "expired": false,
+    "self_signed": false,
+    "mismatched": false
+   }
   }
  ],
- "reply": "httpx probe for `https://example.com`:\n| Field | Value |\n| :- | :- |\n| **Status** | `200` |\n| **Title** | `Example Domain` |\n| **Server** | `ECS (nyd/D11D)` |\n| **Content-Type** | `text/html` |\n| **Content-Length** | `1256` |\n| **Tech** | `Nginx, HSTS` |\n| **Resolved IP** | `93.184.215.14` |\n| **CDN** | `edgecast` |\n| **TLS CN** | `example.com` |\n| **TLS Issuer** | `DigiCert Global G3` |\n| **Response time** | `118.4ms` |"
+ "reply": "**httpx**\n\nhttpx probe of `www.example.com`:\n\n| Field | Value |\n| :- | :- |\n| **URL** | `hxxps://www[.]example.com` |\n| **Final URL** | `hxxps://www[.]example.com/en/` |\n| **Status** | `301 → 200` |\n| **Title** | `Example Domain` |\n| **Server** | `nginx/1.26.0` |\n| **Content-Type** | `text/html` |\n| **Content-Length** | `1256` |\n| **Technologies** | `Nginx:1.26.0, HSTS` |\n| **IP Address** | `192[.]0.2.50` |\n| **CDN** | `examplecdn (cdn)` |\n| **TLS Subject** | `www[.]example.com` |\n| **TLS Other Names** | `example.com` |\n| **TLS Issuer** | `Example Trust` |\n| **TLS Version** | `tls13` |\n| **TLS Valid Until** | `2027-01-01T00:00:00Z` |\n| **Response Time** | `118.4ms` |\n**httpx**\n\nhttpx probe of `www.example.com`:\nURL\n`hxxps://www[.]example.com`\nFinal URL\n`hxxps://www[.]example.com/en/`\nStatus\n`301 → 200`\nTitle\n`Example Domain`\nServer\n`nginx/1.26.0`\nContent-Type\n`text/html`\nContent-Length\n`1256`\nTechnologies\n`Nginx:1.26.0, HSTS`\nIP Address\n`192[.]0.2.50`\nCDN\n`examplecdn (cdn)`\nTLS Subject\n`www[.]example.com`\nTLS Other Names\n`example.com`\nTLS Issuer\n`Example Trust`\nTLS Version\n`tls13`\nTLS Valid Until\n`2027-01-01T00:00:00Z`\nResponse Time\n`118.4ms`",
+ "unreached": {
+  "0.a.0": "the address httpx connected to is shown, from host_ip",
+  "0.host": "shown only when it is an address and host_ip is not",
+  "0.host_ip": "shown only when it is an address",
+  "0.input": "the target asked is shown",
+  "0.method": "always GET",
+  "0.path": "part of the URL",
+  "0.port": "part of the URL",
+  "0.scheme": "part of the URL",
+  "0.timestamp": "not shown",
+  "0.tls.cipher": "not shown",
+  "0.tls.host": "the target asked is shown",
+  "0.tls.ip": "the address is shown, from host_ip",
+  "0.tls.issuer_cn": "shown only when issuer_org is empty",
+  "0.tls.issuer_dn": "issuer_org is shown",
+  "0.tls.not_before": "the end of validity is shown",
+  "0.tls.port": "part of the URL",
+  "0.tls.subject_dn": "subject_cn is shown"
+ }
 }

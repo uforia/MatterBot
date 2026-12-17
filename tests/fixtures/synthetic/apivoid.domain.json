@@ -1,0 +1,55 @@
+{
+ "note": "Not recorded from the API: built from the examples in APIVoid's v2 OpenAPI reference (https://docs.apivoid.com/openapi.json), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "domainrep",
+ "params": [
+  "domainrep",
+  "example.com"
+ ],
+ "answer": {
+  "host": "example.com",
+  "blacklists": {
+   "engines": {
+    "1": {
+     "name": "Backscatterer",
+     "detected": true,
+     "reference": "https://backscatterer.example.org/",
+     "elapsed_ms": 0,
+     "confidence": "high"
+    }
+   },
+   "detections": 1,
+   "engines_count": 60,
+   "detection_rate": "2%"
+  },
+  "server_details": {
+   "ip": "192.0.2.20",
+   "reverse_dns": "web.example.net",
+   "country_code": "US",
+   "country_name": "United States",
+   "isp": "Example ISP",
+   "asn": "AS64497"
+  },
+  "category": {
+   "is_free_hosting": false,
+   "is_url_shortener": true
+  },
+  "security_checks": {
+   "is_most_abused_tld": false,
+   "is_domain_blacklisted": true,
+   "is_possible_typosquatting": true,
+   "website_popularity": "low",
+   "is_domain_recent": "yes",
+   "domain_creation_date": "2026-10-01",
+   "domain_age_in_days": 77
+  },
+  "risk_score": {
+   "result": 60
+  }
+ },
+ "reply": "**APIVoid**\n\nAPIVoid domain reputation for `example.com`:\n\n| Field | Value |\n| :- | :- |\n| **Domain** | `example[.]com` |\n| **Risk Score** | `60 / 100` |\n| **Detections** | `1 of 60 engines (2%)` |\n| **IP Address** | `192[.]0.2.20` |\n| **Reverse DNS** | `web[.]example.net` |\n| **Country** | :flag-us: `United States` |\n| **ISP** | `Example ISP` |\n| **AS** | `AS64497` |\n| **Category** | `URL shortener` |\n| **Checks** | `possible typosquatting` |\n| **Popularity** | `low` |\n| **Registered** | `2026-10-01 (77 days ago)` |\n\n#### Listed by (1 of 1)\n\n| Engine | Confidence | Reference |\n| :- | :- | :- |\n| `Backscatterer` | `high` | `hxxps://backscatterer[.]example.org/` |\n**APIVoid**\n\nAPIVoid domain reputation for `example.com`:\nDomain\n`example[.]com`\nRisk Score\n`60 / 100`\nDetections\n`1 of 60 engines (2%)`\nIP Address\n`192[.]0.2.20`\nReverse DNS\n`web[.]example.net`\nCountry\n:flag-us: `United States`\nISP\n`Example ISP`\nAS\n`AS64497`\nCategory\n`URL shortener`\nChecks\n`possible typosquatting`\nPopularity\n`low`\nRegistered\n`2026-10-01 (77 days ago)`\nListed by (1 of 1)\n- **Engine**: `Backscatterer` · **Confidence**: `high` · **Reference**: `hxxps://backscatterer[.]example.org/`",
+ "unreached": {
+  "host": "the domain asked is shown",
+  "security_checks.is_domain_recent": "the registration date is shown",
+  "server_details.country_code": "the flag; only a two-letter code is used, and the name is shown"
+ }
+}

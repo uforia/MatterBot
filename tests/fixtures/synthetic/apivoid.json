@@ -1,31 +1,73 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built from the examples in APIVoid's v2 OpenAPI reference (https://docs.apivoid.com/openapi.json), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
-  "credits_remained": "24.5",
-  "data": {
-   "report": {
-    "information": {
-     "country_name": "United States",
-     "country_code": "US",
-     "isp": "Google LLC",
-     "asn_number": "AS15169"
+  "ip": "192.0.2.10",
+  "version": "IPv4",
+  "blacklists": {
+   "engines": {
+    "0": {
+     "name": "0spam",
+     "detected": false,
+     "reference": "https://0spam.example.org/",
+     "elapsed_ms": 0
     },
-    "blacklists": {
-     "detections": "1",
-     "engines_count": "80",
-     "engines": {
-      "Example DNSBL": {
-       "detected": true,
-       "reference": "https://dnsbl.example.com/"
-      }
-     }
+    "5": {
+     "name": "Backscatterer",
+     "detected": true,
+     "reference": "https://backscatterer.example.org/",
+     "elapsed_ms": 0
     },
-    "risk_score": {
-     "result": "20"
+    "7": {
+     "name": "BitNinja",
+     "detected": true,
+     "reference": "https://bitninja.example.com/",
+     "elapsed_ms": 0
     }
-   }
-  }
+   },
+   "detections": 2,
+   "engines_count": 80,
+   "detection_rate": "3%",
+   "scan_time_ms": 5
+  },
+  "information": {
+   "reverse_dns": "scanner.example.net",
+   "is_eu": true,
+   "country_code": "NL",
+   "country_name": "Netherlands",
+   "region_name": "North Holland",
+   "city_name": "Amsterdam",
+   "isp": "Example Hosting B.V.",
+   "asn": "AS64496",
+   "is_bogon": false,
+   "is_spamhaus_drop": false,
+   "is_public_dns": false,
+   "cloud_provider": ""
+  },
+  "asn": {
+   "asn": "AS64496",
+   "asname": "EXAMPLE-AS",
+   "route": "192.0.2.0/24",
+   "type": "hosting"
+  },
+  "anonymity": {
+   "is_proxy": false,
+   "is_vpn": false,
+   "is_hosting": true,
+   "is_tor": false
+  },
+  "risk_score": {
+   "result": 100
+  },
+  "elapsed_ms": 98
  },
- "reply": "APIVoid iprep for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Target** | `8.8.8.8 (IP reputation)` |\n| **Credits remaining** | `24.5` |\n| **Country** | `United States` |\n| **Country code** | `US` |\n| **ISP** | `Google LLC` |\n| **ASN** | `AS15169` |\n| **Detection ratio** | `1 / 80` |\n| **Risk score** | `20` |\n\n**Engine detections (1 of 1):**\n| Engine | Reference | Detected |\n| :- | :- | :- |\n| `Example DNSBL` | `https://dnsbl.example.com/` | `yes` |"
+ "reply": "**APIVoid**\n\nAPIVoid IP reputation for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| **Risk Score** | `100 / 100` |\n| **Detections** | `2 of 80 engines (3%)` |\n| **Reverse DNS** | `scanner[.]example.net` |\n| **Country** | :flag-nl: `Netherlands` |\n| **Place** | `Amsterdam, North Holland` |\n| **ISP** | `Example Hosting B.V.` |\n| **AS** | `AS64496 EXAMPLE-AS` |\n| **Network** | `192.0.2.0/24` |\n| **AS Type** | `hosting` |\n| **Anonymity** | `hosting` |\n\n#### Listed by (2 of 2)\n\n| Engine | Reference |\n| :- | :- |\n| `Backscatterer` | `hxxps://backscatterer[.]example.org/` |\n| `BitNinja` | `hxxps://bitninja[.]example.com/` |\n**APIVoid**\n\nAPIVoid IP reputation for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nRisk Score\n`100 / 100`\nDetections\n`2 of 80 engines (3%)`\nReverse DNS\n`scanner[.]example.net`\nCountry\n:flag-nl: `Netherlands`\nPlace\n`Amsterdam, North Holland`\nISP\n`Example Hosting B.V.`\nAS\n`AS64496 EXAMPLE-AS`\nNetwork\n`192.0.2.0/24`\nAS Type\n`hosting`\nAnonymity\n`hosting`\nListed by (2 of 2)\n- **Engine**: `Backscatterer` · **Reference**: `hxxps://backscatterer[.]example.org/`\n- **Engine**: `BitNinja` · **Reference**: `hxxps://bitninja[.]example.com/`",
+ "unreached": {
+  "blacklists.engines.0.name": "an engine that does not list the address is not shown",
+  "blacklists.engines.0.reference": "an engine that does not list the address is not shown",
+  "information.asn": "shown only when the asn object has no number",
+  "information.country_code": "the flag; only a two-letter code is used, and the name is shown",
+  "ip": "the address asked is shown",
+  "version": "not shown"
+ }
 }

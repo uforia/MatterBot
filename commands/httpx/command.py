@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+import datetime
+import ipaddress
 import json
 import re
 import shutil
@@ -66,67 +68,150 @@ def _normalize(raw):
     return q
 
 
-def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+HOSTNAME_RE = re.compile(r'^(?=.{1,253}$)(?:\*\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$')
+URL_RE = re.compile(r'^https?://[^\s\x00-\x1f]{1,2048}$', re.IGNORECASE)
+_STRIP_RE = re.compile('[`|\n\r\'"]')
+_TLS_PROBLEMS = (('expired', 'expired'), ('self_signed', 'self-signed'), ('mismatched', 'name mismatch'),
+                 ('untrusted', 'untrusted'), ('revoked', 'revoked'))
 
 
-def _format_result(target, rec):
-    """Render a single httpx -json record as a markdown table."""
-    if not isinstance(rec, dict):
+def _plain(value, limit=100):
+    """A value as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
+
+
+def _text(value, limit=None):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ''
+    text = ' '.join(''.join(c if c.isprintable() else ' ' for c in str(value)).split())
+    return text[:limit] + '…' if limit and len(text) > limit else text
+
+
+def _number(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _strings(value, limit=None):
+    """A list of names as text, or the one name a string is."""
+    items = value if isinstance(value, list) else [value]
+    return [text for text in (_text(item, limit) for item in items) if text]
+
+
+def _address(value):
+    try:
+        return ipaddress.ip_address(_text(value))
+    except ValueError:
         return None
-    rows = []
-    url = rec.get('url') or target
-    status = rec.get('status_code')
-    if status is not None:
-        rows.append(('Status', status))
-    title = rec.get('title')
-    if title:
-        rows.append(('Title', title))
-    server = rec.get('webserver') or rec.get('server')
-    if server:
-        rows.append(('Server', server))
-    content_type = rec.get('content_type')
-    if content_type:
-        rows.append(('Content-Type', content_type))
-    length = rec.get('content_length')
-    if length is not None:
-        rows.append(('Content-Length', length))
-    tech = rec.get('tech') or rec.get('technologies')
+
+
+def _url_field(name, value):
+    return {'name': name, 'value': value, 'stixtype': 'url'} if URL_RE.match(value) else {'name': name, 'value': value}
+
+
+def _status(rec):
+    """The status code, after the codes of the redirects that led to it."""
+    status = _number(rec.get('status_code'))
+    if status is None:
+        return None
+    chain = [code for code in rec.get('chain_status_codes') or [] if _number(code) is not None] \
+        if isinstance(rec.get('chain_status_codes'), list) else []
+    if chain and chain[-1] == status:
+        chain = chain[:-1]
+    return ' → '.join(str(code) for code in chain + [status])
+
+
+def _web_fields(rec):
+    fields = []
+    url = _text(rec.get('url'), 2048)
+    if url:
+        fields.append(_url_field('URL', url))
+    final = _text(rec.get('final_url'), 2048)
+    if final and final != url:
+        fields.append(_url_field('Final URL', final))
+    if _status(rec):
+        fields.append({'name': 'Status', 'value': _status(rec)})
+    for name, key, limit in (('Title', 'title', 200), ('Server', 'webserver', 100), ('Content-Type', 'content_type', 100)):
+        if _text(rec.get(key), limit):
+            fields.append({'name': name, 'value': _text(rec.get(key), limit)})
+    if _number(rec.get('content_length')) is not None:
+        fields.append({'name': 'Content-Length', 'value': str(rec['content_length'])})
+    tech = _strings(rec.get('tech'), 60)
     if tech:
-        if isinstance(tech, list):
-            tech_str = ', '.join(str(t) for t in tech[:30])
-            if len(tech) > 30:
-                tech_str += f", …(+{len(tech) - 30})"
-        else:
-            tech_str = str(tech)
-        rows.append(('Tech', tech_str))
-    host = rec.get('host')
-    if host:
-        rows.append(('Resolved IP', host))
-    cdn = rec.get('cdn_name') or rec.get('cdn')
+        more = ' (+%d)' % (len(tech) - 30,) if len(tech) > 30 else ''
+        fields.append({'name': 'Technologies', 'value': ', '.join(tech[:30]) + more})
+    return fields
+
+
+def _host_fields(rec):
+    fields = []
+    # httpx puts the address it connected to in `host_ip`; before it had that field, in `host`.
+    address = _address(rec.get('host_ip')) or _address(rec.get('host'))
+    if address:
+        fields.append({'name': 'IP Address', 'value': str(address), 'stixtype': 'ipv%d-addr' % (address.version,)})
+    cdn = _text(rec.get('cdn_name'), 60)
     if cdn:
-        rows.append(('CDN', cdn))
-    tls = rec.get('tls')
-    if isinstance(tls, dict):
-        cn = tls.get('subject_cn') or tls.get('subject_common_name')
-        issuer = tls.get('issuer_cn') or tls.get('issuer_organization')
-        if cn:
-            rows.append(('TLS CN', cn))
-        if issuer:
-            rows.append(('TLS Issuer', issuer if isinstance(issuer, str) else ', '.join(map(str, issuer))[:200]))
-    time = rec.get('time') or rec.get('response_time')
-    if time:
-        rows.append(('Response time', time))
+        kind = _text(rec.get('cdn_type'), 20)
+        fields.append({'name': 'CDN', 'value': cdn + (' (%s)' % (kind,) if kind else '')})
+    return fields
 
-    if not rows:
-        return None
 
-    lines = [f"httpx probe for `{_cell(url)}`:"]
-    lines.append('| Field | Value |')
-    lines.append('| :- | :- |')
-    for k, v in rows:
-        lines.append(f"| **{_cell(k)}** | `{_cell(v)}` |")
-    return '\n'.join(lines)
+def _tls_fields(tls):
+    if not isinstance(tls, dict):
+        return []
+    fields = []
+    subject = _text(tls.get('subject_cn'), 253)
+    if subject:
+        typed = HOSTNAME_RE.match(subject) and not subject.startswith('*.')
+        fields.append({'name': 'TLS Subject', 'value': subject, **({'stixtype': 'domain-name'} if typed else {})})
+    names = [name for name in _strings(tls.get('subject_an'), 253) if name != subject]
+    if names:
+        more = ' (+%d)' % (len(names) - 10,) if len(names) > 10 else ''
+        fields.append({'name': 'TLS Other Names', 'value': ', '.join(names[:10]) + more})
+    issuer = ', '.join(_strings(tls.get('issuer_org'), 100)) or _text(tls.get('issuer_cn'), 100)
+    if issuer:
+        fields.append({'name': 'TLS Issuer', 'value': issuer})
+    for name, key in (('TLS Version', 'tls_version'), ('TLS Valid Until', 'not_after')):
+        if _text(tls.get(key), 40):
+            fields.append({'name': name, 'value': _text(tls.get(key), 40)})
+    problems = [label for key, label in _TLS_PROBLEMS if tls.get(key) is True]
+    if problems:
+        fields.append({'name': 'TLS Problems', 'value': ', '.join(problems)})
+    return fields
+
+
+def _fields(rec):
+    fields = _web_fields(rec) + _host_fields(rec) + _tls_fields(rec.get('tls'))
+    if _text(rec.get('time'), 20):
+        fields.append({'name': 'Response Time', 'value': _text(rec.get('time'), 20)})
+    return fields
+
+
+def _no_binary():
+    """Why no ProjectDiscovery httpx was found: none on PATH, or another program called httpx."""
+    on_path = shutil.which('httpx')
+    if on_path:
+        return ("httpx: the `httpx` on the bot's PATH is not ProjectDiscovery's httpx (it did not answer "
+                "`-version` as that does). It is most likely the Python HTTP client's command-line tool, from "
+                "`pip install httpx[cli]`. Install ProjectDiscovery's "
+                "(`go install github.com/projectdiscovery/httpx/cmd/httpx@latest`) and put it earlier in the PATH, "
+                "or set `HTTPX_BIN` in `settings.py` to its full path.")
+    return ("httpx: ProjectDiscovery's httpx is not installed. Install it "
+            "(`go install github.com/projectdiscovery/httpx/cmd/httpx@latest`) and put it on the bot's PATH, "
+            "or set `HTTPX_BIN` in `settings.py` to its full path.")
+
+
+def _first_record(stdout):
+    """httpx -json prints one JSON object per line; the first is the target's."""
+    for line in (stdout or '').splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(rec, dict):
+            return rec, line
+    return None, None
 
 
 def _is_projectdiscovery_httpx(path):
@@ -187,106 +272,42 @@ def _resolve_binary():
 
 
 def process(command, channel, username, params, files, conn):
-    messages = []
     if not params:
-        return {'messages': messages}
-
-    raw = params[0]
-    target = _normalize(raw)
+        return {'messages': [{'text': 'Usage: `@httpx <URL|host[:port]>`.'}]}
+    target = _normalize(params[0])
     if not target:
-        return {'messages': [{'text': f"httpx: `{raw}` doesn't look like a URL or hostname (rejected)."}]}
-
+        quoted = _plain(params[0])
+        return {'messages': [{'text': "httpx: `%s` is not a URL or host name." % (quoted,)}]}
     binary = _resolve_binary()
     if not binary:
-        # Distinguish "nothing on PATH" from "wrong tool on PATH" so the
-        # operator gets actionable guidance.
-        on_path = shutil.which('httpx')
-        if on_path:
-            return {'messages': [{
-                'text': (
-                    f"httpx binary at `{on_path}` does NOT look like "
-                    "ProjectDiscovery httpx (`-version` probe failed). "
-                    "It's almost certainly the **Python httpx HTTP-client CLI** "
-                    "(installed by `pip install httpx[cli]` or pulled in as a "
-                    "transitive dep). Install ProjectDiscovery's separately — "
-                    "`go install github.com/projectdiscovery/httpx/cmd/httpx@latest` — "
-                    "and either put it earlier in `$PATH` or set `HTTPX_BIN` in "
-                    "`settings.py` to an absolute path."
-                )
-            }]}
-        return {'messages': [{
-            'text': (
-                "httpx binary not found. Install ProjectDiscovery httpx "
-                "(`go install github.com/projectdiscovery/httpx/cmd/httpx@latest`) "
-                "and ensure it's on $PATH, or set `HTTPX_BIN` in `settings.py`. "
-                "Note: this is NOT the python `httpx` HTTP-client library."
-            )
-        }]}
-
-    timeout_secs = int(getattr(settings, 'TIMEOUT_SECS', 30))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
-
-    # List-form subprocess: each arg is a separate list entry so the target
-    # value cannot be re-interpreted by a shell. No shell=True, no string
-    # concatenation.
-    argv = [
-        binary,
-        '-u', target,
-        '-json',
-        '-no-color',
-        '-silent',
-        '-tech-detect',
-        '-title',
-        '-status-code',
-        '-content-length',
-        '-content-type',
-        '-server',
-        '-tls-probe',
-        '-timeout', '15',
-        '-follow-redirects',
-        '-max-redirects', '5',
-    ]
-
+        return {'messages': [{'text': _no_binary()}]}
     try:
-        proc = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout_secs,
-            check=False,
-        )
+        timeout_secs = max(1, int(getattr(settings, 'TIMEOUT_SECS', 30)))
+    except (TypeError, ValueError):
+        timeout_secs = 30
+    # A list, not a shell line: the target cannot be read as anything but the target.
+    # -tls-grab reads the certificate; -tls-probe would also probe every name in it.
+    argv = [binary, '-u', target, '-json', '-no-color', '-silent', '-tech-detect', '-title', '-status-code',
+            '-content-length', '-content-type', '-server', '-tls-grab', '-timeout', '15',
+            '-follow-redirects', '-max-redirects', '5']
+    quoted = _plain(target, 300)
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout_secs, check=False)
     except subprocess.TimeoutExpired:
-        return {'messages': [{'text': f"httpx timed out after {timeout_secs}s on `{target}`."}]}
+        return {'messages': [{'text': 'httpx: no answer from `%s` within %d seconds.' % (quoted, timeout_secs)}]}
     except (OSError, ValueError):
         log.exception("httpx subprocess failed")
-        return {'messages': [{'text': 'httpx failed to launch; see the bot log for details.'}]}
-
-    if proc.returncode != 0 and not proc.stdout.strip():
-        stderr_tail = (proc.stderr or '').strip().splitlines()[-1:] or ['(no stderr)']
-        return {'messages': [{'text': f"httpx exited with code {proc.returncode}: {_cell(stderr_tail[0])}"}]}
-
-    # httpx -json emits one JSON object per line. With -u <single>, expect 1.
-    rec = None
-    for line in proc.stdout.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        # First valid record wins.
-        break
-
+        return {'messages': [{'text': 'httpx failed to start; see the bot log for details.'}]}
+    rec, line = _first_record(proc.stdout)
     if rec is None:
-        return {'messages': [{'text': f"httpx returned no probe result for `{target}` — host may be unreachable or filtered."}]}
-
-    text = _format_result(target, rec)
-    if not text:
-        return {'messages': [{'text': f"httpx returned an unparseable record for `{target}`."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+        if proc.returncode != 0:
+            log.warning("httpx exited with %s: %s", proc.returncode, (proc.stderr or '').strip()[-500:])
+            return {'messages': [{'text': 'httpx exited with code %d; see the bot log for details.' % (proc.returncode,)}]}
+        return {'messages': [{'text': 'httpx got no answer from `%s`: it may be down or filtered.' % (quoted,)}]}
+    fields = _fields(rec)
+    if rec.get('failed') is True or not fields:
+        return {'messages': [{'text': 'httpx got no answer from `%s`: it may be down or filtered.' % (quoted,)}]}
+    stamp = datetime.datetime.now().strftime('%Y%m%dT%H%M%S')
+    return {'source': 'httpx', 'responses': [{'preamble': 'httpx probe of `%s`:' % (quoted,), 'render': 'kv',
+                                              'records': [{'fields': fields}]}],
+            'uploads': [{'filename': 'httpx-%s.json' % (stamp,), 'bytes': line.encode('utf-8')}]}

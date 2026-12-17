@@ -1,0 +1,54 @@
+{
+ "note": "Not recorded from the API: built from the examples in APIVoid's v2 OpenAPI reference (https://docs.apivoid.com/openapi.json), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "urlrep",
+ "params": [
+  "urlrep",
+  "https://www.example.com/login.php"
+ ],
+ "answer": {
+  "url": "https://www.example.com/login.php",
+  "domain_blacklist": {
+   "engines": {},
+   "detections": 0,
+   "engines_count": 40
+  },
+  "html_info": {
+   "title": "Sign in"
+  },
+  "redirection": {
+   "found": true,
+   "external": true,
+   "url": "https://example.org/next"
+  },
+  "file_type": {
+   "signature": "",
+   "extension": "php"
+  },
+  "server_details": {
+   "ip": "192.0.2.30",
+   "hostname": "",
+   "country_code": "DE",
+   "country_name": "Germany",
+   "asn": "AS64498"
+  },
+  "site_category": {
+   "is_pastebin": false
+  },
+  "security_checks": {
+   "is_phishing_heuristic": true,
+   "is_password_field": true,
+   "is_url_accessible": true,
+   "is_valid_https": true,
+   "http_status_code": 200
+  },
+  "risk_score": {
+   "result": 90
+  }
+ },
+ "reply": "**APIVoid**\n\nAPIVoid URL reputation for `https://www.example.com/login.php`:\n\n| Field | Value |\n| :- | :- |\n| **URL** | `hxxps://www[.]example.com/login.php` |\n| **Risk Score** | `90 / 100` |\n| **Detections** | `0 of 40 engines` |\n| **HTTP Status** | `200` |\n| **Title** | `Sign in` |\n| **Redirects To** | `hxxps://example[.]org/next` |\n| **File Type** | `php` |\n| **IP Address** | `192[.]0.2.30` |\n| **Country** | :flag-de: `Germany` |\n| **AS** | `AS64498` |\n| **Checks** | `phishing heuristic, password field` |\n**APIVoid**\n\nAPIVoid URL reputation for `https://www.example.com/login.php`:\nURL\n`hxxps://www[.]example.com/login.php`\nRisk Score\n`90 / 100`\nDetections\n`0 of 40 engines`\nHTTP Status\n`200`\nTitle\n`Sign in`\nRedirects To\n`hxxps://example[.]org/next`\nFile Type\n`php`\nIP Address\n`192[.]0.2.30`\nCountry\n:flag-de: `Germany`\nAS\n`AS64498`\nChecks\n`phishing heuristic, password field`",
+ "unreached": {
+  "redirection.url": "shown only when it is a URL",
+  "server_details.country_code": "the flag; only a two-letter code is used, and the name is shown",
+  "url": "the URL asked is shown"
+ }
+}

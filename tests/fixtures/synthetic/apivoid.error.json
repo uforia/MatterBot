@@ -1,8 +1,9 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: an error in the shape documented at https://docs.apivoid.com/errors/, built from the examples in APIVoid's v2 OpenAPI reference (https://docs.apivoid.com/openapi.json), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "8.8.8.8",
  "answer": {
   "error": "Not enough credits"
  },
- "reply": "APIVoid iprep: `Not enough credits`"
+ "reply": "APIVoid says the credits are used up: `Not enough credits`.",
+ "status": 402
 }

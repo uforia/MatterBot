@@ -1,0 +1,56 @@
+{
+ "note": "Not recorded from the API: built from the examples in APIVoid's v2 OpenAPI reference (https://docs.apivoid.com/openapi.json), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "dnslookup",
+ "params": [
+  "dnslookup",
+  "example.com"
+ ],
+ "answer": {
+  "host": "example.com",
+  "records": {
+   "a": [
+    {
+     "target": "192.0.2.40",
+     "ttl": 300
+    }
+   ],
+   "aaaa": [
+    {
+     "target": "2001:db8::40",
+     "ttl": 300
+    }
+   ],
+   "mx": [
+    {
+     "pref": 10,
+     "target": "mail.example.com",
+     "ttl": 300
+    }
+   ],
+   "ns": [
+    {
+     "target": "ns1.example.net",
+     "ttl": 3600
+    }
+   ],
+   "txt": [
+    {
+     "target": "v=spf1 -all",
+     "ttl": 300
+    }
+   ],
+   "soa": [
+    {
+     "mname": "ns1.example.net",
+     "rname": "hostmaster.example.com",
+     "serial": 2026121701,
+     "ttl": 3600
+    }
+   ]
+  }
+ },
+ "reply": "**APIVoid**\n\n#### Records (6 of 6)\n\nAPIVoid DNS lookup for `example.com`:\n\n| Type | Value | TTL |\n| :- | :- | :- |\n| `A` | `192[.]0.2.40` | `300` |\n| `AAAA` | `2001:db8::40` | `300` |\n| `MX` | `10 mail.example.com` | `300` |\n| `NS` | `ns1[.]example.net` | `3600` |\n| `TXT` | `v=spf1 -all` | `300` |\n| `SOA` | `ns1.example.net hostmaster.example.com 2026121701` | `3600` |\n**APIVoid**\n\nAPIVoid DNS lookup for `example.com`:\nRecords (6 of 6)\n- **Type**: `A` · **Value**: `192[.]0.2.40` · **TTL**: `300`\n- **Type**: `AAAA` · **Value**: `2001:db8::40` · **TTL**: `300`\n- **Type**: `MX` · **Value**: `10 mail.example.com` · **TTL**: `300`\n- **Type**: `NS` · **Value**: `ns1[.]example.net` · **TTL**: `3600`\n- **Type**: `TXT` · **Value**: `v=spf1 -all` · **TTL**: `300`\n- **Type**: `SOA` · **Value**: `ns1.example.net hostmaster.example.com 2026121701` · **TTL**: `3600`",
+ "unreached": {
+  "host": "the domain asked is shown"
+ }
+}

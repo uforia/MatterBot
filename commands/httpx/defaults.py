@@ -8,13 +8,11 @@ CHANS = ['debug']
 # pick it up from $PATH via shutil.which('httpx'). Useful when httpx is
 # installed at ~/go/bin/httpx and not on the bot's PATH.
 HTTPX_BIN = ''
-# Operator-configurable safety knobs.
+# Seconds the bot waits for httpx, which waits up to 15 seconds for the target.
 TIMEOUT_SECS = 30
-MAX_TARGETS = 1
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<URL|host[:port]>',
-        'desc': 'Probe a single URL or hostname with the ProjectDiscovery httpx CLI and surface status, title, server, technologies, content length, and TLS. Requires the httpx binary on $PATH (or set HTTPX_BIN in settings.py).',
+        'desc': 'Probe one URL or host name with ProjectDiscovery\'s httpx: status, title, server, technologies, address, CDN and TLS certificate. Requires the httpx binary on the bot\'s PATH, or `HTTPX_BIN` in settings.py.',
     },
 }

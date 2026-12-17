@@ -1,31 +1,44 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built from the samples in Qualys's reference for the asset search (Get Host Details of All Assets, /rest/2.0/search/am/asset), with values reserved for documentation. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "e",
  "params": [
   "sw",
   "e"
  ],
  "answer": {
+  "responseMessage": "Valid API Access",
+  "count": 1,
   "responseCode": "SUCCESS",
-  "hasMore": "0",
+  "lastSeenAssetId": 6920718,
+  "hasMore": 0,
   "assetListData": {
    "asset": [
     {
-     "address": "192.0.2.10",
-     "dnsName": "srv01.example.com",
+     "assetId": 1,
      "assetName": "SRV01",
+     "address": "192.0.2.1",
+     "dnsName": "srv01.example.com",
      "tagList": {
       "tag": [
        {
         "tagName": "Production"
+       },
+       {
+        "tagName": "Cloud Agent"
        }
       ]
      },
      "softwareListData": {
       "software": [
        {
-        "discoveredName": "OpenSSL",
+        "discoveredName": "openssl",
+        "fullName": "OpenSSL 3.0",
         "version": "3.0.13"
+       },
+       {
+        "discoveredName": "libressl",
+        "fullName": "LibreSSL 3.9",
+        "version": "3.9.2"
        }
       ]
      }
@@ -33,13 +46,16 @@
    ]
   }
  },
- "reply": "\n**Qualys Cyber Security Asset Management query results**\n*Querytype*: `software` | *Query*: `e` | *Assets*: `1` \n\n\n| Product | Version | Count |\n| :- | -: | -: |\n| `Openssl` | `3.0.13` | 1 |\n\n\nCSV of Qualys results:",
+ "reply": "**Qualys**\n\nQualys software search for `e`: 1 asset.\n\n| Product | Version | Count |\n| :- | :- | :- |\n| `Libressl` | `3.9.2` | `1` |\n| `Openssl` | `3.0.13` | `1` |\n**Qualys**\n\nQualys software search for `e`: 1 asset.\n- **Product**: `Libressl` · **Version**: `3.9.2` · **Count**: `1`\n- **Product**: `Openssl` · **Version**: `3.0.13` · **Count**: `1`",
  "unreached": {
   "assetListData.asset.0.address": "only in the CSV file",
   "assetListData.asset.0.assetName": "only in the CSV file",
   "assetListData.asset.0.dnsName": "only in the CSV file",
+  "assetListData.asset.0.softwareListData.software.0.fullName": "used only when discoveredName is empty",
+  "assetListData.asset.0.softwareListData.software.1.fullName": "used only when discoveredName is empty",
   "assetListData.asset.0.tagList.tag.0.tagName": "only in the CSV file",
-  "hasMore": "a count of pages; other text fails the lookup",
-  "responseCode": "checked, not shown"
+  "assetListData.asset.0.tagList.tag.1.tagName": "only in the CSV file",
+  "responseCode": "checked, not shown",
+  "responseMessage": "shown only when the search failed"
  }
 }
