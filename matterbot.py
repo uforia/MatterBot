@@ -697,7 +697,8 @@ class MattermostManager(object):
                     # The overview names every channel a module is bound to.
                     messages.append("@" + username + ", the module status is shown in a direct message to me, not in a channel.")
                 else:
-                    messages.append(self._module_status(params[1:]))
+                    # A card, like `!map`: sent here, not with the messages below.
+                    await self._send_result(chanid, self._module_status(params[1:]), rootid)
             else:
                 all_channel_types = [self.chanid_to_channame(_['id']) for _ in self.mmDriver.channels.get_channels_for_user(self.my_id,self.my_team_id) if self.is_in_channel(_['id'])]
                 my_channels = [_ for _ in all_channel_types if self.my_id not in _]
@@ -727,7 +728,7 @@ class MattermostManager(object):
         rows = matterbot_admin.module_status(
             self.commands, lambda module: matterbot_core.command_settings(commanddir, module),
             joined=joined, paid=options.MCP.get('paid_modules'))
-        return matterbot_admin.status_text(rows, names, failed=self._load_failures)
+        return matterbot_admin.status_result(rows, names, failed=self._load_failures)
 
     def _mcp_store(self):
         return matterbot_keys.KeyStore(self._runner.quota.path)

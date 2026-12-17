@@ -112,7 +112,9 @@ read the text, which is the same either way.
   `!help` alone: a card of what to type first and the modules here with their
   binds; with a command, one post with a section for every module it reaches.
   `!map`: every module here with its binds and what it does, and for a bot
-  admin the modules not bound here.
+  admin the modules not bound here. `!map status` (`matterbot_admin.status_result()`):
+  the counts, then the modules that could not be imported and those that need
+  attention, one row each.
 
 ## Where it happens
 

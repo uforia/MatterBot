@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import matterbot_admin
 import matterbot_core
+import matterbot_structured
 from test_matterbot_core import SETTINGS, CommandTree
 
 MATTERBOT = ROOT / 'matterbot.py'
@@ -180,59 +181,97 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(rows['shodan'].missing, [])
         self.assertTrue(rows['shodan'].reachable)
 
+    def status(self, names=(), failed=None):
+        """(the post's message, its card's attachments, the text with cards off) of `!map status`."""
+        message = matterbot_structured.to_legacy(
+            matterbot_admin.status_result(self.rows(), names, failed=failed))['messages'][0]
+        return message['card']['text'], message['card']['attachments'], message['text']
+
+    @staticmethod
+    def fields(attachment):
+        return {field['title']: field['value'] for field in attachment.get('fields', [])}
+
     def test_the_overview_shows_what_needs_attention(self):
-        text = matterbot_admin.status_text(self.rows())
-        self.assertIn('4 modules are loaded. 1 have a setting that still holds its placeholder, '
-                      '2 cannot be used in any channel.', text)
-        self.assertIn('| shodan | paid | to fill in: `APIURL.shodan.key` | `debug` (I am not in it) |', text)
-        self.assertIn('| virustotal | paid | ready | none |', text)
-        self.assertNotIn('| crtsh |', text)
-        self.assertNotIn('| whois |', text)
-        self.assertIn('Running without a key, which not every module needs: `whois`.', text)
+        head, (summary, attention, keyless, hint), text = self.status()
+        self.assertEqual(head, '**Module status**\n\nThe modules that need attention.')
+        self.assertEqual(self.fields(summary), {'Loaded': '`4`', 'With a setting to fill in': '`1`',
+                                                'Usable in no channel': '`2`'})
+        self.assertEqual(summary['color'], matterbot_structured.TONES['warning'])
+        self.assertEqual(attention['title'], 'Needs attention (2)')
+        self.assertEqual(self.fields(attention), {
+            'shodan': 'paid · to fill in: `APIURL.shodan.key` · bound to `debug` (I am not in it)',
+            'virustotal': 'paid · ready · bound to no channel',
+        })
+        self.assertEqual(keyless['title'], 'Running without a key (1)')
+        self.assertEqual(keyless['text'], 'Not every module needs one: `whois`.')
+        self.assertIn('`!map status all` lists every module', hint['text'])
+        # With cards off, the same as a table.
+        self.assertIn('| **shodan** | paid · to fill in: `APIURL.shodan.key` · bound to `debug` (I am not in it) |', text)
+        self.assertNotIn('crtsh', text)
+
+    def test_nothing_that_needs_attention_is_green(self):
+        rows = [row for row in self.rows() if not row.attention]
+        message = matterbot_structured.to_legacy(matterbot_admin.status_result(rows))['messages'][0]
+        self.assertTrue(message['card']['text'].endswith('Nothing needs attention.'))
+        self.assertEqual(message['card']['attachments'][0]['color'], matterbot_structured.TONES['good'])
 
     def test_named_modules_and_groups_are_shown_whatever_their_state(self):
-        text = matterbot_admin.status_text(self.rows(), ['free', 'nosuch'])
-        self.assertIn('| crtsh | free | ready | `soc` |', text)
-        self.assertIn('| whois | free | no value: `APIURL.whois.key` | `any` |', text)
-        self.assertNotIn('| shodan |', text)
-        self.assertIn('Not loaded: `nosuch`.', text)
-        # The header, the separator and one row for each of the four modules.
-        self.assertEqual(matterbot_admin.status_text(self.rows(), ['all']).count('\n| '), 6)
+        head, attachments, _text = self.status(['free', 'nosuch'])
+        self.assertEqual(head, '**Module status**\n\nNot loaded: `nosuch`. The modules you named.')
+        modules = attachments[1]
+        self.assertEqual(modules['title'], 'Modules (2)')
+        self.assertNotIn('color', modules)
+        self.assertEqual(self.fields(modules), {'crtsh': 'free · ready · bound to `soc`',
+                                                'whois': 'free · no value: `APIURL.whois.key` · bound to `any`'})
+        # No `Running without a key` when modules are named: they are all shown.
+        self.assertEqual(len(attachments), 3)
+        head, attachments, _text = self.status(['all'])
+        self.assertTrue(head.endswith('Every module.'))
+        self.assertEqual(list(self.fields(attachments[1])), ['crtsh', 'shodan', 'virustotal', 'whois'])
 
     FAILED = {'needspkg': "ModuleNotFoundError: No module named 'pkg'"}
 
     def test_the_overview_shows_the_modules_that_could_not_be_imported(self):
-        text = matterbot_admin.status_text(self.rows(), failed=self.FAILED)
-        self.assertIn('4 modules are loaded, 1 could not be. 1 have a setting', text)
-        self.assertIn("| needspkg | `ModuleNotFoundError: No module named 'pkg'` |", text)
-        self.assertIn('| shodan | paid |', text)
+        _head, (summary, broken, attention, _keyless, _hint), text = self.status(failed=self.FAILED)
+        self.assertEqual(self.fields(summary)['Could not be imported'], '`1`')
+        self.assertEqual(broken['title'], 'Could not be imported (1)')
+        self.assertEqual(broken['color'], matterbot_structured.TONES['danger'])
+        self.assertEqual(self.fields(broken), {'needspkg': "`ModuleNotFoundError: No module named 'pkg'`"})
+        self.assertIn('shodan', self.fields(attention))
+        self.assertIn("| **needspkg** | `ModuleNotFoundError: No module named 'pkg'` |", text)
 
     def test_a_broken_module_is_shown_when_named_or_with_all_and_not_otherwise(self):
-        named = matterbot_admin.status_text(self.rows(), ['needspkg'], failed=self.FAILED)
-        self.assertIn('| needspkg |', named)
-        self.assertNotIn('Not loaded: `needspkg`', named)
-        self.assertIn('| needspkg |', matterbot_admin.status_text(self.rows(), ['all'], failed=self.FAILED))
-        other = matterbot_admin.status_text(self.rows(), ['crtsh'], failed=self.FAILED)
-        self.assertNotIn('needspkg', other.split('**Module status**')[1].split('\n', 1)[1])
+        self.assertIn('needspkg', self.fields(self.status(['needspkg'], self.FAILED)[1][1]))
+        self.assertNotIn('Not loaded: `needspkg`', self.status(['needspkg'], self.FAILED)[0])
+        self.assertIn('needspkg', self.fields(self.status(['all'], self.FAILED)[1][1]))
+        _head, attachments, text = self.status(['crtsh'], self.FAILED)
+        self.assertNotIn('needspkg', str(attachments[1:]))
+        self.assertNotIn('| **needspkg**', text)
 
     def test_an_error_stays_in_its_cell(self):
         failed = {'evil': "Error: `x` | y\n| forged | row |"}
-        text = matterbot_admin.status_text(self.rows(), failed=failed)
-        row = [line for line in text.splitlines() if line.startswith('| evil |')]
-        self.assertEqual(row, ["| evil | `Error: 'x' / y / forged / row /` |"])
+        _head, attachments, text = self.status(failed=failed)
+        row = [line for line in text.splitlines() if line.startswith('| **evil** |')]
+        self.assertEqual(row, ["| **evil** | `Error: 'x' / y / forged / row /` |"])
         self.assertNotIn('| forged |', text)
+        self.assertEqual(self.fields(attachments[1]), {'evil': "`Error: 'x' / y / forged / row /`"})
 
     def test_without_failures_the_overview_is_as_before(self):
-        self.assertEqual(matterbot_admin.status_text(self.rows(), failed={}),
-                         matterbot_admin.status_text(self.rows()))
+        self.assertEqual(matterbot_admin.status_result(self.rows(), failed={}),
+                         matterbot_admin.status_result(self.rows()))
 
     def test_no_value_of_a_setting_is_ever_shown(self):
         settings = {'shodan': {'APIURL': {'shodan': {'key': 'sk-very-secret', 'other': '<your-other>'}}}}
         rows = matterbot_admin.module_status({'shodan': {'chans': ['any']}}, settings.get)
-        text = matterbot_admin.status_text(rows, ['all'])
-        self.assertNotIn('sk-very-secret', text)
-        self.assertNotIn('<your-other>', text)
-        self.assertIn('`APIURL.shodan.other`', text)
+        message = matterbot_structured.to_legacy(matterbot_admin.status_result(rows, ['all']))['messages'][0]
+        posted = message['text'] + repr(message['card'])
+        self.assertNotIn('sk-very-secret', posted)
+        self.assertNotIn('<your-other>', posted)
+        self.assertIn('`APIURL.shodan.other`', posted)
+
+    def test_what_a_person_typed_stays_one_word_in_its_code_span(self):
+        head = self.status(['`x` | @all\ny'])[0]
+        self.assertEqual(head, '**Module status**\n\nNot loaded: `x@ally`. The modules you named.')
 
 
 class CommandSettingsTests(unittest.TestCase):
@@ -276,7 +315,7 @@ class WiringTests(unittest.TestCase):
         # Taken between the two passes: the second one removes them from the registry.
         self.assertLess(init.index('self._unloaded_binds = '), init.index('matterbot_core.resolve_commands('))
         self.assertIn('cmdutils.bindmap_entries(self.commands, keep=self._unloaded_binds)', self.source)
-        self.assertIn('matterbot_admin.status_text(rows, names, failed=self._load_failures)', self.source)
+        self.assertIn('matterbot_admin.status_result(rows, names, failed=self._load_failures)', self.source)
 
     def test_the_status_is_for_admins_in_a_direct_message(self):
         start = self.source.index('# The logic is in matterbot_admin.py')
