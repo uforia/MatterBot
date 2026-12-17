@@ -673,31 +673,18 @@ class MattermostManager(object):
         messages = []
         if not params:
             if command in ('!map', '@map'):
-                if len(self.commands):
-                    chans = set()
-                    if chaninfo['type'] == 'D':
-                        text =  "**List of modules in direct message:**\n"
-                    else:
-                        text =  "**List of modules for channel: `%s`**\n" % (self.channame_to_chandisplayname(channame,))
-                    text += "\n"
-                    text += "\n| **Module Name** | **Available** | **Binds** | **Description** |"
-                    text += "\n| :- | :- | :- | :- |"
-                    for module in sorted(self.commands):
-                        if self.isallowed_module(userid,module,chaninfo):
-                            chans.add(module)
-                            if 'binds' in self.commands[module] and 'help' in self.commands[module]:
-                                text += "\n| %s | **YES** | `%s` | %s |" % (module,'`, `'.join(sorted(self.commands[module]['binds'])),self.commands[module]['help']['DEFAULT']['desc'].replace('|','/'))
-                        elif self.isadmin(userid):
-                            chans.add(module)
-                            if 'binds' in self.commands[module] and 'help' in self.commands[module]:
-                                text += "\n| %s | **NO** | `%s` | %s |" % (module,'`, `'.join(sorted(self.commands[module]['binds'])),self.commands[module]['help']['DEFAULT']['desc'].replace('|','/'))
-                    text += "\n\n"
-                if not len(chans):
-                    text = '@' + username + ", I don't know about any commands here.\n"
-                text += "*Remember that not every command works everywhere: this depends on the configuration. Modules may offer additional help if you add the subcommand.*"
-                if self.isadmin(userid):
-                    text += "\n" + matterbot_admin.ADMIN_HINT
-                messages.append(text)
+                # Built in matterbot_help.py, where it can be tested; it comes as a card.
+                admin = self.isadmin(userid)
+                listed = {module: self.commands[module] for module in self.commands if 'binds' in self.commands[module]}
+                available = {module: listed[module] for module in listed
+                             if self.isallowed_module(userid, module, chaninfo)}
+                result = matterbot_help.module_map(
+                    available,
+                    unbound={module: listed[module] for module in listed if module not in available} if admin else None,
+                    channel=None if chaninfo['type'] == 'D' else channame,
+                    admin_hint=matterbot_admin.ADMIN_HINT if admin else None,
+                    help_cmd=options.Matterbot['helpcmds'][0])
+                await self._send_result(chanid, result, rootid)
         else:
             # The logic is in matterbot_admin.py, where it can be tested.
             if not self.isadmin(userid):
@@ -935,6 +922,10 @@ class MattermostManager(object):
                 builtins, help_cmd=options.Matterbot['helpcmds'][0])
             if result is None:
                 return
+        await self._send_result(chanid, result, rootid)
+
+    async def _send_result(self, chanid, result, rootid):
+        """A structured result the bot wrote itself, as a card unless Matterbot.cards is off."""
         for message in matterbot_structured.to_legacy(result)['messages']:
             card = message.get('card') if options.Matterbot.get('cards', True) else None
             if card:

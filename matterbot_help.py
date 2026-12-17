@@ -1,4 +1,4 @@
-"""What `!help` answers, as a structured result, so the channel shows it as a card.
+"""What `!help` and `!map` answer, as a structured result, so the channel shows it as a card.
 
 matterbot_structured renders it the way it renders a module's lookup: the
 channel gets a card, or with `Matterbot.cards: False` the Markdown text. Built
@@ -12,7 +12,11 @@ last in it: then its word carries a backtick and is no command. In
 `!help @x sub`, `@x` would be a word of its own.
 """
 
+import re
+
 TITLE = 'MatterBot help'
+# What Mattermost allows in a channel's name (its URL), not its display name.
+CHANNEL_NAME = re.compile(r'[a-z0-9_-]+')
 # The bind most lookup modules share. The overview names it once, with how many
 # sources it reaches, instead of under every module.
 EVERY_SOURCE = '@ioc'
@@ -59,7 +63,8 @@ def overview(modules, help_cmd='!help', map_cmd='!map', ai=None, seen=None, mcp=
     }]
     listed = []
     for module in sorted(modules):
-        binds = sorted(set(modules[module]))
+        # In the order the module gives them: its own name first, as a rule.
+        binds = list(dict.fromkeys(modules[module]))
         # Under its module, @ioc would be on most of the rows. Unless it is all the module has.
         own = [bind for bind in binds if bind != EVERY_SOURCE] or binds
         if own:
@@ -74,6 +79,48 @@ def overview(modules, help_cmd='!help', map_cmd='!map', ai=None, seen=None, mcp=
     else:
         responses.append({'paragraph': 'Modules here', 'preamble': 'No module is bound here.'})
     return {'source': TITLE, 'responses': responses}
+
+
+def module_map(available, unbound=None, channel=None, admin_hint=None, help_cmd='!help'):
+    """`!map`: every module here, with its binds and what it does.
+
+    available is {module: {'binds': [...], 'help': HELP}} for the modules this
+    user may use here; unbound, for a bot admin, the ones that are not bound
+    here. channel is the channel's name, None in a direct message: as
+    `~name`, Mattermost makes it a link to the channel, and it holds no space,
+    so no word of it is a command.
+    admin_hint is what a bot admin is told about `!bind`, None for anyone else.
+    """
+    if not channel:
+        source = 'Modules in this direct message'
+    elif CHANNEL_NAME.fullmatch(channel):
+        source = f'Modules in ~{channel}'
+    else:
+        source = f'Modules in {_span(channel)}'
+    first = {'paragraph': f'Available here ({len(available)})' if available else 'Available here',
+             'preamble': f'{_span(help_cmd + " @command")} shows how one is used. '
+                         'Other channels can have other modules.'}
+    if available:
+        first.update(records=[{'fields': _map_rows(available)}], render='kv')
+    else:
+        first['raw_markdown'] = 'No module is bound here.'
+    responses = [first]
+    if unbound:
+        responses.append({'paragraph': f'Not bound here ({len(unbound)})',
+                          'records': [{'fields': _map_rows(unbound)}], 'render': 'kv'})
+    if admin_hint:
+        responses.append({'raw_markdown': admin_hint})
+    return {'source': source, 'responses': responses}
+
+
+def _map_rows(modules):
+    """A row a module: its name, then its binds and its description."""
+    rows = []
+    for module in sorted(modules):
+        entry = (modules[module].get('help') or {}).get('DEFAULT') or {}
+        parts = [_spans(dict.fromkeys(modules[module].get('binds') or ())), entry.get('desc') or '']
+        rows.append(_markdown(module, ' · '.join(part for part in parts if part)))
+    return rows
 
 
 def command_help(params, modules, builtins=(), help_cmd='!help'):

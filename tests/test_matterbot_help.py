@@ -1,4 +1,4 @@
-"""`!help` answers with a card, like a module's lookup: matterbot_help.py."""
+"""`!help` and `!map` answer with a card, like a module's lookup: matterbot_help.py."""
 
 import ast
 import pathlib
@@ -132,6 +132,50 @@ class CommandHelpTests(unittest.TestCase):
         self.assertIsNone(matterbot_help.command_help(['@x'], {'x': {'binds': ['@x'], 'help': {'sub': {}}}}))
 
 
+VIRUSTOTAL = {'binds': ['@virustotal', '@vt', '@ioc'],
+              'help': {'DEFAULT': {'args': '<ioc>', 'desc': 'Query VirusTotal | for the IoC.'}}}
+HINT = '*Bot admins: `!bind` and `!unbind` take module names.*'
+
+
+class MapTests(unittest.TestCase):
+    def test_every_module_here_with_its_binds_and_what_it_does(self):
+        text, attachments = card(matterbot_help.module_map({'virustotal': VIRUSTOTAL, 'crtsh': CRTSH}, channel='soc'))
+        # ~soc: Mattermost makes it a link to the channel.
+        self.assertEqual(text, '**Modules in ~soc**\n\n`!help @command` shows how one is used. '
+                               'Other channels can have other modules.')
+        self.assertEqual(attachments, [{
+            'fallback': 'Modules in ~soc', 'title': 'Available here (2)',
+            'fields': [{'title': 'crtsh', 'value': '`@crtsh` `@cs` `@ioc` · Certificates of a domain.', 'short': False},
+                       # Its own name first, as the module gives them; a pipe cannot end a table cell.
+                       {'title': 'virustotal', 'value': '`@virustotal` `@vt` `@ioc` · Query VirusTotal / for the IoC.',
+                        'short': False}]}])
+
+    def test_a_bot_admin_also_sees_what_is_not_bound_here_and_how_to_bind_it(self):
+        attachments = card(matterbot_help.module_map({'crtsh': CRTSH}, {'virustotal': VIRUSTOTAL}, 'SOC', HINT))[1]
+        self.assertEqual([attachment.get('title') for attachment in attachments],
+                         ['Available here (1)', 'Not bound here (1)', None])
+        self.assertEqual(fields(attachments[1]), {'virustotal': '`@virustotal` `@vt` `@ioc` · Query VirusTotal / for the IoC.'})
+        self.assertEqual(attachments[2]['text'], HINT)
+
+    def test_a_direct_message_and_an_empty_channel(self):
+        text, attachments = card(matterbot_help.module_map({}))
+        self.assertTrue(text.startswith('**Modules in this direct message**'))
+        self.assertEqual(attachments, [{'fallback': 'Modules in this direct message', 'title': 'Available here',
+                                        'text': 'No module is bound here.'}])
+
+    def test_a_module_without_help_still_shows_its_binds(self):
+        attachments = card(matterbot_help.module_map({'bare': {'binds': ['@bare']}}, channel='x'))[1]
+        self.assertEqual(fields(attachments[0]), {'bare': '`@bare`'})
+
+    def test_a_channel_name_mattermost_would_not_give_stays_in_a_code_span(self):
+        text = card(matterbot_help.module_map({}, channel='a`b @all\nc'))[0]
+        self.assertTrue(text.startswith('**Modules in `ab @all c`**'))
+
+    def test_with_cards_off_the_same_list_is_text(self):
+        text = matterbot_structured.to_legacy(matterbot_help.module_map({'crtsh': CRTSH}, channel='x'))['messages'][0]['text']
+        self.assertIn('| **crtsh** | `@crtsh` `@cs` `@ioc` · Certificates of a domain. |', text)
+
+
 def _defaults():
     """{module: (BINDS, HELP)} for every module whose defaults.py spells both out."""
     found = {}
@@ -155,6 +199,7 @@ class EveryModuleTests(unittest.TestCase):
         commands = {module: {'binds': binds, 'help': help_} for module, (binds, help_) in defaults.items()}
         overview = matterbot_help.overview({module: binds for module, (binds, _) in defaults.items()})
         self.assertEqual(matterbot_structured.validate_structured(overview), [])
+        self.assertEqual(matterbot_structured.validate_structured(matterbot_help.module_map(commands, commands, 'x')), [])
         for module, (binds, help_) in defaults.items():
             for params in ([binds[0]], [binds[0]] + [name for name in help_ if name != 'DEFAULT'][:1]):
                 with self.subTest(module=module, params=params):
@@ -169,7 +214,8 @@ class EveryModuleTests(unittest.TestCase):
         binds = {bind for module_binds, _ in defaults.values() for bind in module_binds} | {'!help', '!map', '@ai'}
         commands = {module: {'binds': b, 'help': h} for module, (b, h) in defaults.items()}
         results = [matterbot_help.overview({module: b for module, (b, _) in defaults.items()}, ai='@ai'),
-                   matterbot_help.command_help(['@ioc'], commands)]
+                   matterbot_help.command_help(['@ioc'], commands),
+                   matterbot_help.module_map(commands, commands, 'x', HINT)]
         for module, (module_binds, help_) in defaults.items():
             for params in ([module_binds[0]], [module_binds[0]] + [name for name in help_ if name != 'DEFAULT'][:1]):
                 results.append(matterbot_help.command_help(params, {module: commands[module]}))
