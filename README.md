@@ -28,13 +28,12 @@ grouped into topics you can subscribe to or unsubscribe from individually or in 
 
 **→ [Full source list](docs/FEEDS.md)**
 
-New `matterfeed` modules can be created — a boilerplate example lives in the `modules`
-directory.
+New `matterfeed` modules can be created — see [Adding a feed](docs/FEEDS.md#adding-a-feed).
 
 ## `matterbot` Commands
 
 `matterbot` listens for `@command` triggers in its channels and runs the matching
-module. It ships **95+ commands** spanning threat-intel reputation/enrichment
+module. It ships **100+ commands** spanning threat-intel reputation/enrichment
 (VirusTotal, Shodan, GreyNoise, AlienVault OTX, …), surface search (Onyphe, FOFA,
 ZoomEye, Hunter.how, Netlas, …), OSINT/recon (GHunt, Holehe, WiGLE, ChainAbuse, …),
 vulnerability management (OpenCVE, EUVD, VulnCheck, VARIoT, …), MITRE tooling
@@ -42,8 +41,12 @@ vulnerability management (OpenCVE, EUVD, VulnCheck, VARIoT, …), MITRE tooling
 
 **→ [Full command list](docs/COMMANDS.md)**
 
-New `matterbot` modules can be created — a boilerplate example lives in the `commands`
-directory.
+Most lookups are answered as a card (a Mattermost message attachment) with the fields of
+what was found. `Matterbot.cards: False` in `config.yaml`
+gives a Markdown table instead. The built-in commands answer to `!` as well as `@`
+(`!help`, `@help`).
+
+New `matterbot` modules can be created — see [Writing a command module](docs/MODULES.md).
 
 ## Requirements
 
@@ -163,16 +166,11 @@ A module that cannot be imported, because a package it needs is not installed or
 
 ### Rate limits and the lookup cache
 
-MatterBot keeps a small SQLite file, `matterbot-state.db` (`Modules.statefile` in `config.yaml`), next to `bindmap.json`. It holds:
+MatterBot keeps a small SQLite file, `matterbot-state.db` (`Modules.statefile` in `config.yaml`), next to `bindmap.json`. It holds the call counts per module (for a `RATELIMIT` you set), recent lookup results (reused for the AI analyst and MCP clients for 15 minutes; a command you type in a channel always runs) and, with `Modules.seen` on, which indicators people looked up, so that `@seen <indicator>` can say whether someone looked before. Set `statefile: ""` to switch all of it off.
 
-- **Call counts per module.** Nothing is limited until you say what an API allows, with a `RATELIMIT` in that module's `settings.py`. From then on a call over the limit is not made, and whoever asked is told when to try again.
-- **A reaction while it works.** When the bot starts on a command or a question for the AI analyst it puts :eyes: on the message, so whoever asked sees it is being worked on before the answer is there. `Matterbot.working_reaction` in `config.yaml` names another emoji, or `""` to switch it off.
-- **Recent lookup results.** The AI analyst and MCP clients get a repeated lookup of the same indicator from this cache for 15 minutes (`Modules.cache_seconds`). A command you type in a channel always runs.
-- **Who looked before.** With `Modules.seen` on, which indicators people looked up, where and when, for 90 days, so that `@seen <indicator>` can say whether someone looked before. See [Who looked before](docs/COMMANDS.md#who-looked-before-seen).
+When the bot starts on a command or a question for the AI analyst it puts :eyes: on the message, so whoever asked sees it is being worked on. `Matterbot.working_reaction` in `config.yaml` names another emoji, or `""` to switch it off.
 
-Set `statefile: ""` to switch both off, or `cache_seconds: 0` for the cache alone.
-
-**→ [Rate limits and the cache](docs/COMMANDS.md#rate-limits-and-the-cache)**
+**→ [Rate limits, the cache and `@seen`](docs/OPERATIONS.md)**
 
 ## AI Analyst (optional)
 
@@ -237,9 +235,7 @@ Keep in mind:
 
 - For `matterfeed.py`, it is relatively simple to copy an existing module and alter it to your own needs. Make sure to update the `pathlib` construct to reflect the right module and directory names.
 
-- `matterbot.py` is a fully asynchronous setup, which has both advantages and limitations. The `example` command is a good place to learn more and start developing your own command handler. Pay particular attention to the description in the `commands/example/command.py` file for more information on how to get started and to avoid common pitfalls.
-
-- If the API behind your `matterbot.py` module allows only so many calls, say so with a `RATELIMIT` in its `defaults.py`, and raise `cmdutils.RateLimited` when the API answers that the limit is reached. `commands/example/defaults.py` shows the first; [Rate limits and the cache](docs/COMMANDS.md#rate-limits-and-the-cache) explains both.
+- For `matterbot.py`, start from the `example` command and read **[Writing a command module](docs/MODULES.md)**: a module returns the data it found and MatterBot renders it, so that text from an API cannot post Markdown of its own in your channel.
 
 ## General known issues and to-do's
 

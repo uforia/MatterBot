@@ -55,7 +55,7 @@ at debug level.
 | one per module, e.g. `crtsh` | Looks one indicator up in that source. |
 | `ioc_lookup` | Looks one indicator up in every source that accepts its type, like `@ioc`. |
 | `list_modules` | Lists the sources and the indicator types each accepts. |
-| `seen_before` | Whether the team looked one indicator up before: when, where, with which command and how many sources had something. Asks no source. Only with a key, and only when `Modules.seen` is on and the file is shared with MatterBot ([Who looked before](COMMANDS.md#who-looked-before-seen)). |
+| `seen_before` | Whether the team looked one indicator up before: when, where, with which command and how many sources had something. Asks no source. Only with a key, and only when `Modules.seen` is on and the file is shared with MatterBot ([Who looked before](OPERATIONS.md#who-looked-before-seen)). |
 
 Every lookup takes one argument, `query`: an IP or IPv6 address, a CIDR range, a
 domain, a URL, a file hash, a CVE identifier, an AS number (`AS15169`) or an ATT&CK
@@ -205,7 +205,7 @@ Three limits apply to a call that comes with a key, in this order:
 1. **The cache.** A lookup that was answered in the last 15 minutes is returned
    from the cache and costs nothing: it is not taken from the key's budget.
 2. **The module's `RATELIMIT`,** if you set one (see "Rate limits and the cache"
-   in [COMMANDS.md](COMMANDS.md)). Keys together may use only a part of it,
+   in [OPERATIONS.md](OPERATIONS.md)). Keys together may use only a part of it,
    `MCP.quota_share`, half by default. The rest stays for commands typed in
    Mattermost, so an agent cannot leave the channel with nothing.
 3. **The key's own budget.**
@@ -266,7 +266,7 @@ Issue the key like any other, for the modules the AI should have, with
 ```
 
 With `Modules.seen` on, the server records the lookups made with each key
-([Who looked before](COMMANDS.md#who-looked-before-seen)). It does not record
+([Who looked before](OPERATIONS.md#who-looked-before-seen)). It does not record
 those of a `bot=yes` key: the bot records its analyst's lookups itself, with
 the person who asked and the channel, which the server never sees. Without
 `bot=yes` they are recorded twice, once under the key and once by the bot.
@@ -345,8 +345,9 @@ does not start without it.
   module is a read-only lookup, so that is the limit of what it can do.
 - **Every call spends your API quota,** unless it is answered from the cache.
   The limits you set per module count calls from MatterBot and from this server
-  together. See "Rate limits and the cache" in [COMMANDS.md](COMMANDS.md).
+  together. See "Rate limits and the cache" in [OPERATIONS.md](OPERATIONS.md).
 - **Everything is logged.** Each call and each refusal goes to the log file with
   the module, the argument and, over HTTP, the name of the key.
 - **File uploads are not returned.** Modules that attach files in Mattermost
-  return only their text here. None of the modules exposed today attach files.
+  return only their text here: Shodan's or Censys's JSON, a sample or a CSV of
+  a search stays in Mattermost.

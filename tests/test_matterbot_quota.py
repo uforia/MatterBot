@@ -326,7 +326,7 @@ class DeclarationTests(unittest.TestCase):
 
     def test_no_module_in_the_repo_declares_a_limit_yet(self):
         # A default limit changes what an existing deployment may do. If this
-        # fails, the number needs a source: see docs/COMMANDS.md.
+        # fails, the number needs a source: see docs/OPERATIONS.md.
         declaring = [str(path.parent.name) for path in sorted((ROOT / 'commands').glob('*/defaults.py'))
                      if '\nRATELIMIT' in '\n' + path.read_text(encoding='utf-8', errors='replace')]
         self.assertEqual(declaring, [])
