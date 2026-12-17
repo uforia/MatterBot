@@ -178,12 +178,14 @@ def _service(service):
     threats = sorted({str(threat['name']) for threat in _dicts(service.get('threats')) if threat.get('name')})
     tls = service.get('tls') if isinstance(service.get('tls'), dict) else {}
     version = str(tls.get('version_selected') or '')
+    # Without a version, Censys may still name the key exchange group (X25519MLKEM768 for 8.8.8.8 on 443 and 853).
+    group = tls.get('key_exchange_group') if isinstance(tls.get('key_exchange_group'), str) else ''
     banner = ' '.join(''.join(c if c.isprintable() else ' ' for c in str(service.get('banner') or '')).split())
     return {'fields': [
         {'name': 'Port', 'value': str(service.get('port', '-'))},
         {'name': 'Proto', 'value': str(service.get('transport_protocol') or '-')},
         {'name': 'Service', 'value': str(service.get('protocol') or '-')},
-        {'name': 'TLS', 'value': _TLS.get(version.lower(), version) or '-'},
+        {'name': 'TLS', 'value': _TLS.get(version.lower(), version) or group or '-'},
         {'name': 'Product', 'value': ', '.join(products) or '-'},
         {'name': 'Threats', 'value': ', '.join(threats) or '-'},
         {'name': 'Vulns', 'value': str(len(_vulns(service))) if _vulns(service) else '-'},

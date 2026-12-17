@@ -57,7 +57,7 @@
       "server": "192.0.2.53"
      }
     },
-    "service_count": 2,
+    "service_count": 3,
     "services": [
      {
       "port": 22,
@@ -109,6 +109,14 @@
        }
       ],
       "scan_time": "2026-12-01T00:00:00Z"
+     },
+     {
+      "port": 853,
+      "protocol": "DNS",
+      "transport_protocol": "tcp",
+      "tls": {
+       "key_exchange_group": "x25519"
+      }
      }
     ]
    },
@@ -147,5 +155,5 @@
   "result.resource.services.1.threats.0.type": "the table names each threat",
   "result.resource.services.1.tls.cipher_selected": "the table shows the TLS version"
  },
- "reply": "**Censys**\n\nCensys host record for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| **ASN** | `AS64496` |\n| **AS Name** | `EXAMPLE-NET` |\n| **Country** | :flag-nl: `Netherlands` |\n| **City** | `Example City` |\n| **OS** | `Canonical Ubuntu 24.04` |\n| **Labels** | `REMOTE_ACCESS` |\n| **DNS Name (A)** | `www[.]example.org` |\n| **Reverse DNS** | `host-10[.]example.net` |\n| **Vulnerabilities** | `CVE-2023-38408 (critical)` |\n\n#### Services (2 of 2)\n\n| Port | Proto | Service | TLS | Product | Threats | Vulns | Banner |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `22` | `tcp` | `SSH` | `-` | `OpenSSH 8.2` | `-` | `1` | `SSH-2.0-OpenSSH_8.2p1` |\n| `443` | `tcp` | `HTTP` | `TLSv1.3` | `nginx 1.27` | `Example Threat` | `-` | `HTTP/1.1 200 OK` |\n**Censys**\n\nCensys host record for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nASN\n`AS64496`\nAS Name\n`EXAMPLE-NET`\nCountry\n:flag-nl: `Netherlands`\nCity\n`Example City`\nOS\n`Canonical Ubuntu 24.04`\nLabels\n`REMOTE_ACCESS`\nDNS Name (A)\n`www[.]example.org`\nReverse DNS\n`host-10[.]example.net`\nVulnerabilities\n`CVE-2023-38408 (critical)`\nServices (2 of 2)\n- **Port**: `22` · **Proto**: `tcp` · **Service**: `SSH` · **TLS**: `-` · **Product**: `OpenSSH 8.2` · **Threats**: `-` · **Vulns**: `1` · **Banner**: `SSH-2.0-OpenSSH_8.2p1`\n- **Port**: `443` · **Proto**: `tcp` · **Service**: `HTTP` · **TLS**: `TLSv1.3` · **Product**: `nginx 1.27` · **Threats**: `Example Threat` · **Vulns**: `-` · **Banner**: `HTTP/1.1 200 OK`"
+ "reply": "**Censys**\n\nCensys host record for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP Address** | `192[.]0.2.10` |\n| **ASN** | `AS64496` |\n| **AS Name** | `EXAMPLE-NET` |\n| **Country** | :flag-nl: `Netherlands` |\n| **City** | `Example City` |\n| **OS** | `Canonical Ubuntu 24.04` |\n| **Labels** | `REMOTE_ACCESS` |\n| **DNS Name (A)** | `www[.]example.org` |\n| **Reverse DNS** | `host-10[.]example.net` |\n| **Vulnerabilities** | `CVE-2023-38408 (critical)` |\n\n#### Services (3 of 3)\n\n| Port | Proto | Service | TLS | Product | Threats | Vulns | Banner |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `22` | `tcp` | `SSH` | `-` | `OpenSSH 8.2` | `-` | `1` | `SSH-2.0-OpenSSH_8.2p1` |\n| `443` | `tcp` | `HTTP` | `TLSv1.3` | `nginx 1.27` | `Example Threat` | `-` | `HTTP/1.1 200 OK` |\n| `853` | `tcp` | `DNS` | `x25519` | `-` | `-` | `-` | `-` |\n**Censys**\n\nCensys host record for `192.0.2.10`:\nIP Address\n`192[.]0.2.10`\nASN\n`AS64496`\nAS Name\n`EXAMPLE-NET`\nCountry\n:flag-nl: `Netherlands`\nCity\n`Example City`\nOS\n`Canonical Ubuntu 24.04`\nLabels\n`REMOTE_ACCESS`\nDNS Name (A)\n`www[.]example.org`\nReverse DNS\n`host-10[.]example.net`\nVulnerabilities\n`CVE-2023-38408 (critical)`\nServices (3 of 3)\n- **Port**: `22` · **Proto**: `tcp` · **Service**: `SSH` · **TLS**: `-` · **Product**: `OpenSSH 8.2` · **Threats**: `-` · **Vulns**: `1` · **Banner**: `SSH-2.0-OpenSSH_8.2p1`\n- **Port**: `443` · **Proto**: `tcp` · **Service**: `HTTP` · **TLS**: `TLSv1.3` · **Product**: `nginx 1.27` · **Threats**: `Example Threat` · **Vulns**: `-` · **Banner**: `HTTP/1.1 200 OK`\n- **Port**: `853` · **Proto**: `tcp` · **Service**: `DNS` · **TLS**: `x25519` · **Product**: `-` · **Threats**: `-` · **Vulns**: `-` · **Banner**: `-`"
 }

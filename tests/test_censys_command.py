@@ -120,6 +120,17 @@ class HostTests(unittest.TestCase):
                 services = _run(['192.0.2.10'], {'/host/192.0.2.10': (200, answer)})[0]['responses'][1]
                 self.assertEqual(_values(services)['TLS'], shown)
 
+    def test_without_a_version_the_key_exchange_group_is_named(self):
+        # Censys's answer for 8.8.8.8 on 443/tcp and 853/tcp: a `tls` object without `version_selected`.
+        for tls, shown in (({'key_exchange_group': 'x25519', 'ecc_groups': ['x25519']}, 'x25519'),
+                           ({'version_selected': 'tlsv1_3', 'key_exchange_group': 'x25519'}, 'TLSv1.3'),
+                           ({'key_exchange_group': ['x25519']}, '-'),
+                           ({'key_exchange_group': ''}, '-')):
+            with self.subTest(tls=tls):
+                answer = {'result': {'resource': {'ip': '192.0.2.10', 'services': [{'port': 853, 'tls': tls}]}}}
+                services = _run(['192.0.2.10'], {'/host/192.0.2.10': (200, answer)})[0]['responses'][1]
+                self.assertEqual(_values(services)['TLS'], shown)
+
     def test_the_limits(self):
         answer = {'result': {'resource': {'ip': '192.0.2.10', 'services': [{'port': port} for port in range(30, 0, -1)],
                                           'dns': {'names': ['n%d.example.org' % n for n in range(12)]}}}}
