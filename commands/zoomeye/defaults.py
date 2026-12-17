@@ -16,16 +16,15 @@ APIURL = {
     },
 }
 CONTENTTYPE = 'application/json'
-MAX_RECORDS = 8
-MAX_OUTPUT_CHARS = 8000
+MAX_RECORDS = 8     # rows in the table; one page of at least 10 is read, and the JSON file has it
 HELP = {
     'DEFAULT': {
         'args': '<query|IP|domain>',
         'desc': (
             'Zoomeye surface search. Plain IP / domain input is auto-wrapped '
-            '(`ip:"…"` / `hostname:"…"`); anything else is passed verbatim '
-            'as a Zoomeye query. Requires a free Zoomeye account '
-            '(https://www.zoomeye.ai/).'
+            '(`ip="…"` / `domain="…"`, the domain and its subdomains); anything '
+            'else is passed verbatim as a Zoomeye query. Requires a free '
+            'Zoomeye account (https://www.zoomeye.ai/).'
         ),
     },
 }

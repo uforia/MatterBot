@@ -1,27 +1,48 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: built in the shapes of the Netlas API reference (https://docs.netlas.io/api-reference/ and the OpenAPI document it embeds: HostResponseByIP, HostResponseByDomain, the IP and domain WHOIS searches), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "example.com",
  "params": [
   "whois",
   "example.com"
  ],
  "answer": {
-  "data": {
-   "registrar": "RESERVED-Internet Assigned Numbers Authority",
-   "creation_date": "1995-08-14",
-   "updated_date": "2025-08-14",
-   "expiration_date": "2026-08-13",
-   "name_servers": [
-    "a.iana-servers.net",
-    "b.iana-servers.net"
-   ],
-   "status": [
-    "clientDeleteProhibited"
-   ],
-   "emails": [
-    "abuse@example.org"
-   ]
-  }
+  "items": [
+   {
+    "data": {
+     "domain": "example.com",
+     "name": "example",
+     "zone": "com",
+     "level": 2,
+     "registrar": {
+      "name": "Example Registrar, Inc.",
+      "referral_url": "https://registrar.example.net"
+     },
+     "registrant": {
+      "organization": "Example Holdings",
+      "country": "US",
+      "name": "Domain Administrator"
+     },
+     "created_date": "1995-08-14T04:00:00Z",
+     "updated_date": "2026-08-14T07:01:44Z",
+     "expiration_date": "2027-08-13T04:00:00Z",
+     "name_servers": [
+      "a.iana-servers.net",
+      "b.iana-servers.net"
+     ],
+     "status": [
+      "clientDeleteProhibited",
+      "clientTransferProhibited"
+     ],
+     "dnssec": true
+    }
+   }
+  ]
  },
- "reply": "Netlas WHOIS for `example.com`:\n| Field | Value |\n| :- | :- |\n| **Target** | `example.com (domain)` |\n| **Registrar** | `RESERVED-Internet Assigned Numbers Authority` |\n| **Created** | `1995-08-14` |\n| **Updated** | `2025-08-14` |\n| **Expires** | `2026-08-13` |\n| **Name servers** | `a.iana-servers.net, b.iana-servers.net` |\n| **Status** | `clientDeleteProhibited` |\n| **Emails** | `abuse@example.org` |"
+ "reply": "**Netlas**\n\nNetlas WHOIS for `example.com`:\n\n| Field | Value |\n| :- | :- |\n| **Domain** | `example[.]com` |\n| **Registrar** | `Example Registrar, Inc.` |\n| **Registrant** | `Example Holdings` |\n| **Registrant Country** | :flag-us: `US` |\n| **Created** | `1995-08-14T04:00:00Z` |\n| **Updated** | `2026-08-14T07:01:44Z` |\n| **Expires** | `2027-08-13T04:00:00Z` |\n| **Name Server** | `a[.]iana-servers.net` |\n| **Name Server** | `b[.]iana-servers.net` |\n| **Status** | `clientDeleteProhibited, clientTransferProhibited` |\n| **DNSSEC** | `yes` |\n**Netlas**\n\nNetlas WHOIS for `example.com`:\nDomain\n`example[.]com`\nRegistrar\n`Example Registrar, Inc.`\nRegistrant\n`Example Holdings`\nRegistrant Country\n:flag-us: `US`\nCreated\n`1995-08-14T04:00:00Z`\nUpdated\n`2026-08-14T07:01:44Z`\nExpires\n`2027-08-13T04:00:00Z`\nName Server\n`a[.]iana-servers.net`\nName Server\n`b[.]iana-servers.net`\nStatus\n`clientDeleteProhibited, clientTransferProhibited`\nDNSSEC\n`yes`",
+ "unreached": {
+  "items.0.data.name": "the domain is shown",
+  "items.0.data.registrant.name": "the organization is shown; the name only without one",
+  "items.0.data.registrar.referral_url": "not shown",
+  "items.0.data.zone": "not shown"
+ }
 }

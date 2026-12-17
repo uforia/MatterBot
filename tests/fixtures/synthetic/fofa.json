@@ -1,21 +1,38 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shape of the FOFA search API as github.com/fofapro/fofa-py (fofa/client.py) uses and documents it, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
   "error": false,
-  "size": 1,
+  "mode": "extended",
+  "query": "ip=\"192.0.2.10\"",
+  "page": 1,
+  "size": 2,
   "results": [
    [
-    "dns.google",
-    "8.8.8.8",
-    "53",
-    "dns",
-    "United States",
-    "Google LLC",
-    "",
-    ""
+    "https://www.example.com",
+    "192.0.2.10",
+    "443",
+    "https",
+    "Netherlands",
+    "Example Hosting B.V.",
+    "nginx/1.27.0",
+    "Example Home"
+   ],
+   [
+    "192.0.2.10:22",
+    "192.0.2.10",
+    "22",
+    "ssh",
+    "Netherlands",
+    "Example Hosting B.V.",
+    "OpenSSH",
+    "SSH server"
    ]
   ]
  },
- "reply": "Fofa — IP query (auto-wrapped from `8.8.8.8`) — total 1:\n\n| host | ip | port | protocol | country_name | as_organization | server | title |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `dns.google` | `8.8.8.8` | `53` | `dns` | `United States` | `Google LLC` | `—` | `—` |"
+ "reply": "**Fofa**\n\nFofa search for `ip=\"192.0.2.10\"`: 2 result(s):\n\n| Host | IP Address | Port | Protocol | Country | AS Organization | Server | Title |\n| :- | :- | :- | :- | :- | :- | :- | :- |\n| `hxxps://www[.]example.com` | `192[.]0.2.10` | `443` | `https` | `Netherlands` | `Example Hosting B.V.` | `nginx/1.27.0` | `Example Home` |\n| `192.0.2.10:22` | `192[.]0.2.10` | `22` | `ssh` | `Netherlands` | `Example Hosting B.V.` | `OpenSSH` | `SSH server` |\n**Fofa**\n\nFofa search for `ip=\"192.0.2.10\"`: 2 result(s):\n- **Host**: `hxxps://www[.]example.com` · **IP Address**: `192[.]0.2.10` · **Port**: `443` · **Protocol**: `https` · **Country**: `Netherlands` · **AS Organization**: `Example Hosting B.V.` · **Server**: `nginx/1.27.0` · **Title**: `Example Home`\n- **Host**: `192.0.2.10:22` · **IP Address**: `192[.]0.2.10` · **Port**: `22` · **Protocol**: `ssh` · **Country**: `Netherlands` · **AS Organization**: `Example Hosting B.V.` · **Server**: `OpenSSH` · **Title**: `SSH server`",
+ "unreached": {
+  "mode": "FOFA's search mode; not shown",
+  "query": "the query the module sent is shown, not the one FOFA echoes"
+ }
 }

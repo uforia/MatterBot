@@ -1,9 +1,9 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: an error in the shape of the FOFA search API as github.com/fofapro/fofa-py (fofa/client.py) uses and documents it, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "8.8.8.8",
  "answer": {
   "error": true,
   "errmsg": "[820001] API key is invalid"
  },
- "reply": "Fofa error: `[820001] API key is invalid`"
+ "reply": "Fofa refused the search: `[820001] API key is invalid`."
 }
