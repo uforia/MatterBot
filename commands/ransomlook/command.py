@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+`group` and `market`: what RansomLook says of it, a table of its sites
+(address typed, title, whether it is up, last update), a table of its last
+posts (the count asked, `LIMIT` by default, at most 100) and the sites'
+screenshots as uploads (at most 10). `groups` and `markets`: the names, `WIDTH`
+to a row. `posts`: the newest posts (the count asked, at most 100) with a link
+to each screenshot; with a word, those of the newest 100 whose group, title or
+description holds it.
+"""
 
 import base64
-import collections
+import binascii
+import logging
 import re
 import requests
 import urllib.parse
@@ -10,9 +21,6 @@ import urllib.parse
 from importlib import import_module
 from types import SimpleNamespace
 from pathlib import Path
-import logging
-
-log = logging.getLogger('MatterBot')
 _pkg = __package__ or Path(__file__).parent.name
 def _load(module_name):
     try:
@@ -34,16 +42,60 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+log = logging.getLogger('MatterBot')
+
+QUERYTYPES = ('group', 'groups', 'market', 'markets', 'posts')
+HEADERS = {
+    'accept': 'application/json',
+    'User-Agent': 'MatterBot RansomLook.io API integration',
+}
+_SOURCE = 'RansomLook'
+_STRIP_RE = re.compile('[`|\n\r\'"]')
+_BREAK_RE = re.compile(r'<br\s*/?>', re.IGNORECASE)
+_COUNT_RE = re.compile(r'^\d{1,6}$')
+# A post's screenshot is a path RansomLook serves from its site: screenshots/<group>/<file>.png.
+_SCREEN_RE = re.compile(r'^screenshots/[^\x00-\x1f\x7f\\?#]+\.png$')
+_FILENAME_RE = re.compile(r'[^\w.-]+')
+_NEWEST = 100       # RansomLook's own default for `recent`
+_SCREENSHOTS = 10
+_CANDIDATES = 20
+_FAILED = 'The RansomLook lookup failed; see the bot log for details.'
+
+
 class _Unanswered(Exception):
     """RansomLook answered with something other than 200."""
 
 
-def _answer(endpoint, headers):
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
+def _plain(value, limit=60):
+    """A value as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
+
+
+def _trim(value, n):
+    s = '' if value is None else str(value)
+    return s if len(s) <= n else s[:n - 1].rstrip() + '…'
+
+
+def _setting(name, default, most):
+    try:
+        return max(1, min(most, int(getattr(settings, name, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _answer(path):
     """The API's answer, or _Unanswered: an error page is HTML and has no JSON to read."""
-    response = requests.get(url=endpoint, headers=headers, timeout=(10, 30))
-    if response.status_code != 200:
-        raise _Unanswered(response.status_code)
-    return response
+    url = settings.APIURL['ransomlook']['url'].rstrip('/') + '/' + path
+    with requests.get(url=url, headers=HEADERS, timeout=(10, 30)) as response:
+        if response.status_code != 200:
+            raise _Unanswered(response.status_code)
+        return response.json()
 
 
 def _matches(query, names):
@@ -56,342 +108,162 @@ def _matches(query, names):
     return exact or found
 
 
-def _cell(value):
-    """A value from the API, safe in a code span in a table: no backtick, pipe or line break."""
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+def _split(words, alone):
+    """(the words, the count): a last word that is a number is the count, unless it is the only word and not alone."""
+    if words and _COUNT_RE.match(words[-1]) and (alone or len(words) > 1):
+        return words[:-1], max(1, min(_NEWEST, int(words[-1])))
+    return words, _setting('LIMIT', 10, _NEWEST)
+
+
+def _screen_link(screen):
+    """A link to a post's screenshot on RansomLook's site, or '' for a path that is not one."""
+    if not isinstance(screen, str) or not _SCREEN_RE.match(screen) or '..' in screen.split('/'):
+        return ''
+    site = settings.APIURL['ransomlook']['url'].rstrip('/')
+    site = site[:-len('/api')] if site.endswith('/api') else site
+    return '[screenshot](%s/%s)' % (site, urllib.parse.quote(screen, safe='/'))
+
+
+def _post_records(posts, with_group):
+    records = []
+    for post in posts:
+        fields = [{'name': 'Discovered', 'value': post.get('discovered')}]
+        if with_group:
+            fields.append({'name': 'Group', 'value': post.get('group_name')})
+        fields += [{'name': 'Title', 'value': _trim(post.get('post_title'), 120)},
+                   {'name': 'Description', 'value': _trim(post.get('description'), 200)},
+                   {'name': 'Screenshot', 'value': _screen_link(post.get('screen')), 'stixtype': 'x-mb:markdown'}]
+        records.append({'fields': fields})
+    return records
+
+
+def _screenshot(name, location):
+    """A site's screenshot as an upload, or None: RansomLook sends it as base64."""
+    screen = location.get('screen')
+    if not isinstance(screen, str) or not screen:
+        return None
+    try:
+        png = base64.b64decode(screen, validate=True)
+    except (binascii.Error, ValueError):
+        log.warning("ransomlook: a screenshot of %s is not base64", name)
+        return None
+    day = str(location.get('lastscrape') or '').split(' ')[0]
+    # Named after the name that was looked up, the site and the day it was taken.
+    return {'filename': _FILENAME_RE.sub('_', '%s-%s-%s' % (name, location.get('fqdn'), day)) + '.png', 'bytes': png}
+
+
+def _sites(name, locations):
+    records, uploads = [], []
+    for location in locations:
+        available = location.get('available')
+        records.append({'fields': [
+            {'name': 'Address', 'value': location.get('fqdn'), 'stixtype': 'domain-name'},
+            {'name': 'Title', 'value': _trim(location.get('title'), 80)},
+            {'name': 'Up', 'value': '' if available is None else ('yes' if available else 'no')},
+            {'name': 'Last update', 'value': location.get('updated')},
+        ]})
+        upload = _screenshot(name, location)
+        if upload and len(uploads) < _SCREENSHOTS:
+            uploads.append(upload)
+    return records, uploads
+
+
+def _record(kind, query, limit):
+    """A group or a market: what RansomLook says of it, its sites and its last posts."""
+    plural = kind + 's'
+    if not query:
+        return _text('Please specify a (partial) %s name to query!' % kind)
+    quoted = _plain(query)
+    candidates = _matches(query, _answer(plural))
+    if not candidates:
+        return _text(f"No {kind} matches `{quoted}`. `@ransomlook {plural}` lists them all.")
+    if len(candidates) > 1:
+        listed = ', '.join('`%s`' % _plain(candidate) for candidate in candidates[:_CANDIDATES])
+        more = '' if len(candidates) <= _CANDIDATES else ' and %d more' % (len(candidates) - _CANDIDATES)
+        return _text(f"Please be more specific, as multiple {plural} match your query: {listed}{more}")
+    name = candidates[0]
+    shown = _plain(name)
+    answer = _answer('%s/%s' % (kind, urllib.parse.quote(name, safe='')))
+    # RansomLook answers [record, posts], the posts newest first.
+    record = answer[0] if isinstance(answer, list) and answer and isinstance(answer[0], dict) else None
+    if not record:
+        return _text(f"RansomLook has no details of the {kind} `{shown}`.")
+    posts = answer[1] if len(answer) > 1 and isinstance(answer[1], list) else []
+    posts = [post for post in posts if isinstance(post, dict)]
+    locations = record.get('locations') if isinstance(record.get('locations'), list) else []
+    locations = [location for location in locations if isinstance(location, dict)]
+    meta = _BREAK_RE.sub(' / ', str(record.get('meta') or '')).strip()
+    responses = [{'preamble': f"RansomLook {kind} `{shown}`:", 'render': 'kv', 'records': [{'fields': [
+        {'name': kind.capitalize(), 'value': name},
+        {'name': 'Description', 'value': _trim(meta, 500)},
+        {'name': 'Sites', 'value': len(locations)},
+        {'name': 'Posts', 'value': len(posts)},
+    ]}]}]
+    sites, uploads = _sites(name, locations)
+    if sites:
+        responses.append({'paragraph': 'Sites', 'records': sites, 'render': 'table'})
+    if posts:
+        cut = '' if len(posts) <= limit else ', the last %d' % limit
+        responses.append({'paragraph': 'Posts (%d%s)' % (len(posts), cut),
+                          'records': _post_records(posts[:limit], False), 'render': 'table'})
+    result = {'source': _SOURCE, 'responses': responses}
+    if uploads:
+        result['uploads'] = uploads
+    return result
+
+
+def _names(plural):
+    answer = _answer(plural)
+    names = sorted((name for name in answer if isinstance(name, str)), key=str.lower) if isinstance(answer, list) else []
+    if not names:
+        return _text('RansomLook lists no %s.' % plural)
+    width = min(len(names), _setting('WIDTH', 6, 12))
+    label = plural[:-1].capitalize()
+    records = [{'fields': [{'name': label, 'value': row[column] if column < len(row) else ''} for column in range(width)]}
+               for row in (names[start:start + width] for start in range(0, len(names), width))]
+    return {'source': _SOURCE, 'responses': [{
+        'preamble': 'RansomLook tracks %d %s.' % (len(names), plural), 'records': records, 'render': 'table'}]}
+
+
+def _holds(post, word):
+    return any(word in str(post.get(key) or '').lower() for key in ('group_name', 'post_title', 'description'))
+
+
+def _recent(word, limit):
+    """The newest posts; with a word, those of the newest _NEWEST that hold it."""
+    asked = _NEWEST if word else limit
+    answer = _answer('recent/%d' % asked)
+    posts = [post for post in answer if isinstance(post, dict)] if isinstance(answer, list) else []
+    quoted = _plain(word)
+    if word:
+        posts = [post for post in posts if _holds(post, word.lower())]
+    if not posts:
+        return _text(f"None of the newest {asked} RansomLook posts holds `{quoted}`." if word
+                     else 'RansomLook has no recent posts.')
+    if word:
+        cut = '' if len(posts) <= limit else '; the first %d' % limit
+        preamble = f"{len(posts)} of the newest {asked} RansomLook posts hold `{quoted}`{cut}:"
+    else:
+        preamble = 'The newest %d RansomLook posts:' % min(len(posts), limit)
+    return {'source': _SOURCE, 'responses': [{
+        'preamble': preamble, 'records': _post_records(posts[:limit], True), 'render': 'table'}]}
 
 
 def process(command, channel, username, params, files, conn):
-    stripchars = r'\|\`\r\n\'\"'
-    regex = re.compile('[%s]' % stripchars)
-    messages = []
-    headers = {
-        'accept': 'application/json',
-        'Content-Type': 'application/json',
-        'User-Agent': 'MatterBot RansomLook.io API integration',
-    }
+    querytype = params[0].strip().lower() if params else ''
+    if querytype not in QUERYTYPES:
+        return _text('Please specify one of `%s`!' % '`, `'.join(QUERYTYPES))
+    words = [word for word in params[1:] if word.strip()]
     try:
-        query = None
-        querytype = None
-        limit = None
-        messages = []
-        uploads = []
-        if len(params)>0:
-            querytypes = (
-                'group',
-                'groups',
-                'market',
-                'markets',
-                'posts',
-            )
-            querytype = params[0].lower()
-            if querytype not in querytypes:
-                messages.append({'text': 'Please specify one of `%s`!' % '`, `'.join(querytypes)})
-            if len(params)>1:
-                query = params[1:]
-                try:
-                    if isinstance(int(query[-1]),int):
-                        limit = int(query[-1])
-                        query = query[:-1]
-                except ValueError:
-                    limit = int(settings.LIMIT)
-                query = ' '.join(query)
-            else:
-                limit = int(settings.LIMIT)
-        if querytype:
-            if querytype == 'group':
-                if query:
-                    endpoint = settings.APIURL['ransomlook']['url']+'groups'
-                    with _answer(endpoint, headers) as response:
-                        json_response = response.json()
-                        candidates = _matches(query, json_response)
-                        if not candidates:
-                            messages.append({'text': f"No group matches `{query}`. `@ransomlook groups` lists them all."})
-                        elif len(candidates)>1:
-                            message = 'Please be more specific, as multiple groups match your query: `%s`' % '`, `'.join(_cell(candidate) for candidate in candidates)
-                            messages.append({'text': message})
-                        else:
-                            endpoint = settings.APIURL['ransomlook']['url']+f"group/{candidates[0]}"
-                            with _answer(endpoint, headers) as response:
-                                groupinfo = response.json()[0]
-                                if len(response.json())>1:
-                                    posts = response.json()[1]
-                                if len(groupinfo):
-                                    message = f"**Ransomlook Group Information for `{query}`**\n"
-                                    message += '\n\n'
-                                    meta = groupinfo['meta'] if groupinfo['meta'] else 'N/A'
-                                    message += f"**Description:** `{_cell(meta)}`\n\n"
-                                    if 'locations' in groupinfo:
-                                        locations = groupinfo['locations']
-                                        fields = collections.OrderedDict({
-                                            'fqdn': 'FQDN',
-                                            'title': 'Title',
-                                            'available': 'Active',
-                                            'updated': 'Last Update',
-                                        })
-                                        for field in fields:
-                                            message += f"| {fields[field]} "
-                                        message += '|\n'
-                                        for field in fields:
-                                            if field in ('fqdn', 'title'):
-                                                message += "| :- "
-                                            else:
-                                                message += "| -: "
-                                        message += '|\n'
-                                        for location in locations:
-                                            for field in fields:
-                                                if field in location:
-                                                    if field in ('available',):
-                                                        value = 'Yes' if location[field] else 'No'
-                                                    else:
-                                                        value = location[field]
-                                                        if value:
-                                                            value = '`'+_cell(value)+'`'
-                                                        else:
-                                                            value = ' - '
-                                                    message += f"| {value} "
-                                            message += '|\n'
-                                            if len(uploads)<10:
-                                                if location.get('screen'):
-                                                    # Named after the group that was looked up; it was the last name in the list.
-                                                    filename = candidates[0]+'-'+str(location.get('fqdn'))+'-'+str(location.get('lastscrape')).split(' ')[0]+'.png'
-                                                    png = base64.b64decode(location['screen'])
-                                                    uploads.append({'filename': filename, 'bytes': png})
-                                        message += "\n\n"
-                                        if len(posts):
-                                            count = 1
-                                            fields = collections.OrderedDict({
-                                                'post_title': 'Title',
-                                                'description': 'Description',
-                                                'discovered': 'Timestamp',
-                                            })
-                                            for field in fields:
-                                                message += f"| {fields[field]} "
-                                            message += '|\n'
-                                            for field in fields:
-                                                if field in ('post_title', 'description'):
-                                                    message += "| :- "
-                                                else:
-                                                    message += "| -: "
-                                            message += '|\n'
-                                            for post in posts:
-                                                if count > limit:
-                                                    break
-                                                for field in fields:
-                                                    if field in post:
-                                                        value = _cell(post[field])
-                                                        value = '`'+value+'`' if len(value) else 'Unavailable'
-                                                        message += f"| {value} "
-                                                    else:
-                                                        message += '| - '
-                                                count += 1
-                                                message += '|\n'
-                                if len(uploads):
-                                    messages.append({'text': message, 'uploads': uploads})
-                                else:
-                                    messages.append({'text': message})
-                else:
-                    message = 'Please specify a (partial) group name to query!'
-                    messages.append({'text': message})
-            if querytype == 'groups':
-                endpoint = settings.APIURL['ransomlook']['url']+'groups'
-                with _answer(endpoint, headers) as response:
-                    json_response = response.json()
-                    if len(json_response):
-                        count = 1
-                        message = '**Ransomlook Groups List**\n\n'
-                        message += '| Group ' * settings.WIDTH + '|\n'
-                        message += '| :- ' * settings.WIDTH + '|\n'
-                        for group in sorted(json_response):
-                            message += f"| `{_cell(group)}` "
-                            if not count % settings.WIDTH:
-                                message += '|\n'
-                            count += 1
-                        message += '\n\n'
-                        messages.append({'text': message})
-            if querytype == 'market':
-                if query:
-                    endpoint = settings.APIURL['ransomlook']['url']+'markets'
-                    with _answer(endpoint, headers) as response:
-                        json_response = response.json()
-                        candidates = _matches(query, json_response)
-                        if not candidates:
-                            messages.append({'text': f"No market matches `{query}`. `@ransomlook markets` lists them all."})
-                        elif len(candidates)>1:
-                            message = 'Please be more specific, as multiple markets match your query: `%s`' % '`, `'.join(_cell(candidate) for candidate in candidates)
-                            messages.append({'text': message})
-                        else:
-                            endpoint = settings.APIURL['ransomlook']['url']+f"market/{candidates[0]}"
-                            with _answer(endpoint, headers) as response:
-                                marketinfo = response.json()[0]
-                                if len(response.json())>1:
-                                    posts = response.json()[1]
-                                if len(marketinfo):
-                                    message = f"**Ransomlook Market Information for `{query}`**\n"
-                                    message += '\n\n'
-                                    meta = marketinfo['meta'] if marketinfo['meta'] else 'N/A'
-                                    message += f"**Description:** `{_cell(meta)}`\n\n"
-                                    if 'locations' in marketinfo:
-                                        locations = marketinfo['locations']
-                                        fields = collections.OrderedDict({
-                                            'fqdn': 'FQDN',
-                                            'title': 'Title',
-                                            'available': 'Active',
-                                            'updated': 'Last Update',
-                                        })
-                                        for field in fields:
-                                            message += f"| {fields[field]} "
-                                        message += '|\n'
-                                        for field in fields:
-                                            if field in ('fqdn', 'title'):
-                                                message += "| :- "
-                                            else:
-                                                message += "| -: "
-                                        message += '|\n'
-                                        for location in locations:
-                                            for field in fields:
-                                                if field in location:
-                                                    if field in ('available',):
-                                                        value = 'Yes' if location[field] else 'No'
-                                                    else:
-                                                        value = location[field]
-                                                        if value:
-                                                            value = '`'+_cell(value)+'`'
-                                                        else:
-                                                            value = ' - '
-                                                    message += f"| {value} "
-                                            message += '|\n'
-                                            if len(uploads)<10:
-                                                if location.get('screen'):
-                                                    # Named after the market that was looked up; it was the last name in the list.
-                                                    filename = candidates[0]+'-'+str(location.get('fqdn'))+'-'+str(location.get('lastscrape')).split(' ')[0]+'.png'
-                                                    png = base64.b64decode(location['screen'])
-                                                    uploads.append({'filename': filename, 'bytes': png})
-                                        message += "\n\n"
-                                        if len(posts):
-                                            count = 1
-                                            fields = collections.OrderedDict({
-                                                'post_title': 'Title',
-                                                'description': 'Description',
-                                                'discovered': 'Timestamp',
-                                            })
-                                            for field in fields:
-                                                message += f"| {fields[field]} "
-                                            message += '|\n'
-                                            for field in fields:
-                                                if field in ('post_title', 'description'):
-                                                    message += "| :- "
-                                                else:
-                                                    message += "| -: "
-                                            message += '|\n'
-                                            for post in posts:
-                                                if count > limit:
-                                                    break
-                                                for field in fields:
-                                                    if field in post:
-                                                        value = _cell(post[field])
-                                                        value = '`'+value+'`' if len(value) else 'Unavailable'
-                                                        message += f"| {value} "
-                                                    else:
-                                                        message += '| - '
-                                                count += 1
-                                                message += '|\n'
-                                if len(uploads):
-                                    messages.append({'text': message, 'uploads': uploads})
-                                else:
-                                    messages.append({'text': message})
-                else:
-                    message = 'Please specify a (partial) market name to query!'
-                    messages.append({'text': message})
-            if querytype == 'markets':
-                endpoint = settings.APIURL['ransomlook']['url']+'markets'
-                with _answer(endpoint, headers) as response:
-                    json_response = response.json()
-                    if len(json_response):
-                        count = 1
-                        message = '**Ransomlook Markets List**\n\n'
-                        message += '| Market ' * settings.WIDTH + '|\n'
-                        message += '| :- ' * settings.WIDTH + '|\n'
-                        for market in sorted(json_response):
-                            message += f"| `{_cell(market)}` "
-                            if not count % settings.WIDTH:
-                                message += '|\n'
-                            count += 1
-                        message += '\n\n'
-                        messages.append({'text': message})
-            if querytype == 'posts':
-                endpoint = settings.APIURL['ransomlook']['url']+f"recent/{limit}"
-                filter = None
-                if query:
-                    filter = query
-                with _answer(endpoint, headers) as response:
-                    json_response = response.json()
-                    if len(json_response):
-                        count = 1
-                        if filter:
-                            message = f"**Ransomlook Posts matching `{filter}`** - Last `{limit}` entries\n\n"
-                        else:
-                            message = f"**Ransomlook Posts** - Last `{limit}` entries\n\n"
-                        fields = collections.OrderedDict({
-                            'discovered': 'Timestamp',
-                            'group_name': 'Group',
-                            'post_title': 'Title',
-                            'description': 'Description',
-                            'screen': 'Screenshot',
-                        })
-                        for field in fields:
-                            message += f"| {fields[field]} "
-                        message += '|\n'
-                        message += "| :- " * len(fields) + "|\n"
-                        count = 1
-                        content = False
-                        for post in json_response:
-                            messageline = ""
-                            if count < limit:
-                                for field in fields:
-                                    value = None
-                                    if field in post:
-                                        if post[field]:
-                                            if field == 'screen':
-                                                # A link only for a plain path; its text in a code span, so that
-                                                # no ']' in it (or '%5D' unquoted) can end the link text.
-                                                if re.fullmatch(r'[\w./%+=~-]+', str(post[field])):
-                                                    url = settings.APIURL['ransomlook']['url'].replace('/api','')+post[field]
-                                                    desc = urllib.parse.unquote_plus(post[field].split('/')[-1])
-                                                    value = f"[`{_cell(desc)}`]({url})"
-                                                else:
-                                                    value = '`'+_cell(post[field])+'`'
-                                            else:
-                                                value = regex.sub(' ', urllib.parse.unquote_plus(post[field].replace('`','')))
-                                            if len(value)>400:
-                                                value = value[:396] + ' ...'
-                                        else:
-                                            value = 'N/A'
-                                    else:
-                                        value = 'N/A'
-                                    if field in ('discovered', 'group_name', 'post_title', 'description'):
-                                        value = '`'+value+'`'
-                                    messageline += f"| {value} "
-                            else:
-                                break
-                            messageline += '|\n'
-                            if filter:
-                                if filter.lower() in messageline.lower():
-                                    message += messageline
-                                    content = True
-                            else:
-                                message += messageline
-                                content = True
-                            count += 1
-                        message += '\n\n'
-                        if content:
-                            messages.append({'text': message})
-        else:
-            messages.append({'text': f"RansomLook module does not understand type/query: {querytype}/{query}"})
-    except _Unanswered as e:
-        messages.append({'text': f"RansomLook did not answer the lookup (HTTP {e.args[0]})."})
+        if querytype in ('groups', 'markets'):
+            return _names(querytype)
+        if querytype == 'posts':
+            words, limit = _split(words, True)
+            return _recent(' '.join(words), limit)
+        words, limit = _split(words, False)
+        return _record(querytype, ' '.join(words), limit)
+    except _Unanswered as unanswered:
+        return _text(f"RansomLook did not answer the lookup (HTTP {int(unanswered.args[0])}).")
     except Exception:
         log.exception("ransomlook module error")
-        messages.append({'text': 'The RansomLook lookup failed; see the bot log for details.'})
-    finally:
-        return {'messages': messages}
+        return _text(_FAILED)

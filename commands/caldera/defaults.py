@@ -17,15 +17,15 @@ CONTENTTYPE = 'application/json'
 # TLS verification — flip to False only when pointing at a self-signed
 # internal Caldera. Per-deployment knob; default secure.
 VERIFY_TLS = True
+# How many rows a list shows.
 MAX_RECORDS = 12
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<subcommand> [id]',
         'desc': (
             'Query a self-hosted MITRE Caldera instance. Subcommands: '
-            '`adversaries`, `adversary <id>`, `abilities` (with optional '
-            'tactic filter), `ability <id>`, `operations`, `operation <id>`, '
+            '`adversaries`, `adversary <id>`, `abilities [tactic]`, '
+            '`ability <id>`, `operations`, `operation <id>`, '
             '`agents`. Configure URL + API key in `settings.py`.'
         ),
     },

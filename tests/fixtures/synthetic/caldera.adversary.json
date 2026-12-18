@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as Caldera's v2 schemas give it (app/objects/c_adversary.py in https://github.com/mitre/caldera), with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "adversary",
  "params": [
   "adversary",
@@ -23,7 +23,8 @@
   ],
   "atomic_ordering": [
    "c0da588f-79f0-4263-8998-7496b1a40596"
-  ]
+  ],
+  "objective": "495a9828-cab1-44dd-a0ca-66e58177d8cc"
  },
- "reply": "Caldera adversary `Hunter`:\n| Field | Value |\n| :- | :- |\n| **Adversary** | `Hunter` |\n| **ID** | `ad-hoc` |\n| **Description** | `Discover host details and exfiltrate` |\n| **Tags** | `discovery, exfil` |\n| **Ability count** | `1` |\n\n**Atomic ordering (first 1):**\n1. `c0da588f-79f0-4263-8998-7496b1a40596`"
+ "reply": "**Caldera**\n\nCaldera adversary `ad-hoc`:\n\n| Field | Value |\n| :- | :- |\n| **Adversary** | `Hunter` |\n| **ID** | `ad-hoc` |\n| **Description** | `Discover host details and exfiltrate` |\n| **Objective** | `495a9828-cab1-44dd-a0ca-66e58177d8cc` |\n| **Tags** | `discovery, exfil` |\n| **Abilities** | `1` |\n\n#### Abilities in order (1)\n\n| Step | Ability ID |\n| :- | :- |\n| `1` | `c0da588f-79f0-4263-8998-7496b1a40596` |\n**Caldera**\n\nCaldera adversary `ad-hoc`:\nAdversary\n`Hunter`\nID\n`ad-hoc`\nDescription\n`Discover host details and exfiltrate`\nObjective\n`495a9828-cab1-44dd-a0ca-66e58177d8cc`\nTags\n`discovery, exfil`\nAbilities\n`1`\nAbilities in order (1)\n- **Step**: `1` · **Ability ID**: `c0da588f-79f0-4263-8998-7496b1a40596`"
 }

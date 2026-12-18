@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as the handlers in https://github.com/uforia/AttackMatrix (attackmatrix.py) answer, with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "findactor T1566 T1071 T1003",
  "params": [
   "findactor",
@@ -11,5 +11,5 @@
   "count": 0,
   "error": "Invalid TTP list"
  },
- "reply": "AttackMatrix error: `Invalid TTP list`"
+ "reply": "AttackMatrix: `Invalid TTP list`"
 }

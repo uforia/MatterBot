@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as RansomLook's API gives it (website/web/api/genericapi.py in https://github.com/RansomLook/RansomLook), with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "groups",
  "params": [
   "groups"
@@ -8,5 +8,5 @@
   "akira",
   "examplegang"
  ],
- "reply": "**Ransomlook Groups List**\n\n| Group | Group | Group | Group | Group | Group |\n| :- | :- | :- | :- | :- | :- |\n| `akira` | `examplegang` \n\n"
+ "reply": "**RansomLook**\n\nRansomLook tracks 2 groups.\n\n| Group | Group |\n| :- | :- |\n| `akira` | `examplegang` |\n**RansomLook**\n\nRansomLook tracks 2 groups.\n- **Group**: `akira` · **Group**: `examplegang`"
 }

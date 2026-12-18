@@ -1,33 +1,46 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as RansomLook's API gives it (website/web/api/genericapi.py in https://github.com/RansomLook/RansomLook), with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. group/<name> answers [record, posts]; the name is looked up in groups first.",
  "query": "group examplegang",
  "params": [
   "group",
   "examplegang"
  ],
- "answer": [
-  {
-   "meta": "Ransomware-as-a-service group",
-   "locations": [
+ "answer": {
+  "api/groups": [
+   "akira",
+   "examplegang"
+  ],
+  "api/group/": [
+   {
+    "meta": "Ransomware-as-a-service group",
+    "locations": [
+     {
+      "fqdn": "exampleleaksite.onion",
+      "title": "Example BLOG",
+      "available": true,
+      "updated": "2026-12-01 00:00:00",
+      "lastscrape": "2026-12-01 00:00:00",
+      "screen": "cG5n"
+     }
+    ]
+   },
+   [
     {
-     "fqdn": "exampleleaksite.onion",
-     "title": "Example BLOG",
-     "available": true,
-     "updated": "2026-12-01 00:00:00"
+     "post_title": "example-victim.com",
+     "description": "Data published",
+     "discovered": "2026-12-01 00:00:00",
+     "screen": "screenshots/examplegang/example-victim.png"
     }
    ]
-  },
-  [
-   {
-    "post_title": "example-victim.com",
-    "description": "Data published",
-    "discovered": "2026-12-01 00:00:00"
-   }
-  ],
-  "examplegang"
- ],
- "reply": "**Ransomlook Group Information for `examplegang`**\n\n\n**Description:** `Ransomware-as-a-service group`\n\n| FQDN | Title | Active | Last Update |\n| :- | :- | -: | -: |\n| `exampleleaksite.onion` | `Example BLOG` | Yes | `2026-12-01 00:00:00` |\n\n\n| Title | Description | Timestamp |\n| :- | :- | -: |\n| `example-victim.com` | `Data published` | `2026-12-01 00:00:00` |\n",
+  ]
+ },
+ "reply": "**RansomLook**\n\nRansomLook group `examplegang`:\n\n| Field | Value |\n| :- | :- |\n| **Group** | `examplegang` |\n| **Description** | `Ransomware-as-a-service group` |\n| **Sites** | `1` |\n| **Posts** | `1` |\n\n#### Sites\n\n| Address | Title | Up | Last update |\n| :- | :- | :- | :- |\n| `exampleleaksite[.]onion` | `Example BLOG` | `yes` | `2026-12-01 00:00:00` |\n\n#### Posts (1)\n\n| Discovered | Title | Description | Screenshot |\n| :- | :- | :- | :- |\n| `2026-12-01 00:00:00` | `example-victim.com` | `Data published` | [screenshot](https://www.ransomlook.io/screenshots/examplegang/example-victim.png) |\n**RansomLook**\n\nRansomLook group `examplegang`:\nGroup\n`examplegang`\nDescription\n`Ransomware-as-a-service group`\nSites\n`1`\nPosts\n`1`\nSites\n- **Address**: `exampleleaksite[.]onion` · **Title**: `Example BLOG` · **Up**: `yes` · **Last update**: `2026-12-01 00:00:00`\nPosts (1)\n- **Discovered**: `2026-12-01 00:00:00` · **Title**: `example-victim.com` · **Description**: `Data published` · **Screenshot**: [screenshot](https://www.ransomlook.io/screenshots/examplegang/example-victim.png)",
+ "routes": true,
  "unreached": {
-  "2": "the name the query matches; any other text matches nothing"
+  "api/group/.0.locations.0.lastscrape": "the day the screenshot was taken names its upload, not the text",
+  "api/group/.0.locations.0.screen": "the screenshot goes out as an upload",
+  "api/group/.1.0.screen": "a link only for a path the site serves; hostile text is none",
+  "api/groups.0": "a name the query does not match is not shown",
+  "api/groups.1": "the name the query matches; any other text matches nothing"
  }
 }
