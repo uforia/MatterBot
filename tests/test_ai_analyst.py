@@ -2944,6 +2944,188 @@ class LookupPlanTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ai_analyst.normalise_lookup_plan(empty), {})
 
 
+class ByModuleExecutor(StubExecutor):
+    """A StubExecutor whose output depends on the module asked."""
+
+    def __init__(self, outputs, default=''):
+        super().__init__(default)
+        self.outputs = outputs
+
+    async def __call__(self, module, command, channame, username, params):
+        self.output = self.outputs.get(module, '')
+        return await super().__call__(module, command, channame, username, params)
+
+
+def _ip_registry():
+    registry = dict(_registry())
+    for name in ('abuseipdb', 'ipinfo', 'greynoise', 'proxycheck', 'vpndetection'):
+        registry[name] = {'binds': [f'@{name}'], 'accepts': ['ip'], 'aitool': True,
+                          'help': {'DEFAULT': {'desc': f'Query {name}.'}}}
+    return registry
+
+
+class LookupRuleTests(unittest.IsolatedAsyncioTestCase):
+    """AI.lookup_rules: what the plan's lookups return adds lookups, before the model is asked."""
+
+    ABUSE = ('| Field | Value |\n| - | - |\n| Abuse Confidence | `100%` |\n'
+             '| Categories | `Brute-force, Portscan, SSH abuse` |\n'
+             '| Usage | `Data Center/Web Hosting/Transit` |')
+    CLEAN = '| Field | Value |\n| - | - |\n| Abuse Confidence | `0%` |\n| Usage | `Fixed Line ISP` |'
+    TABLE = '| a | b |\n| - | - |\n| 1 | 2 |'
+    CONFIG = {
+        'lookup_plan': {'ip': ['abuseipdb', 'ipinfo']},
+        'lookup_rules': {'ip': [
+            {'when': 'abuseipdb', 'contains': ['portscan'], 'run': ['greynoise']},
+            {'when': 'abuseipdb', 'contains': ['Web Hosting', 'VPN'],
+             'run': ['proxycheck', 'vpndetection']},
+        ]},
+    }
+
+    async def _ask(self, outputs, config=None, message='@ai check 45.56.127.98', poster=None,
+                   llm=None):
+        executor = ByModuleExecutor(outputs)
+        await _handle(_analyst(llm or FakeLLM([_answer('ok')]), executor=executor,
+                               poster=poster, config=config or self.CONFIG,
+                               registry=_ip_registry()), message)
+        return executor
+
+    async def test_a_rule_whose_words_came_back_adds_its_lookups_after_the_plan(self):
+        executor = await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE})
+        self.assertEqual([(c['module'], c['params']) for c in executor.calls], [
+            ('abuseipdb', ['45.56.127.98']), ('ipinfo', ['45.56.127.98']),
+            ('greynoise', ['45.56.127.98']), ('proxycheck', ['45.56.127.98']),
+            ('vpndetection', ['45.56.127.98'])])
+
+    async def test_the_words_are_matched_without_regard_to_case(self):
+        rules = {'ip': [{'when': 'abuseipdb', 'contains': ['PORTSCAN'], 'run': ['greynoise']}]}
+        executor = await self._ask({'abuseipdb': self.ABUSE},
+                                   dict(self.CONFIG, lookup_rules=rules))
+        self.assertIn('greynoise', [c['module'] for c in executor.calls])
+
+    async def test_a_rule_whose_words_did_not_come_back_adds_nothing(self):
+        executor = await self._ask({'abuseipdb': self.CLEAN, 'ipinfo': self.TABLE})
+        self.assertEqual([c['module'] for c in executor.calls], ['abuseipdb', 'ipinfo'])
+
+    async def test_a_rule_without_words_fires_on_data_and_not_on_none(self):
+        rules = {'ip': [{'when': 'ipinfo', 'run': ['greynoise']}]}
+        config = dict(self.CONFIG, lookup_rules=rules)
+        executor = await self._ask({'ipinfo': self.TABLE}, config)
+        self.assertIn('greynoise', [c['module'] for c in executor.calls])
+        executor = await self._ask({'ipinfo': ''}, config)
+        self.assertNotIn('greynoise', [c['module'] for c in executor.calls])
+
+    async def test_a_failed_lookup_fires_no_rule(self):
+        rules = {'ip': [{'when': 'abuseipdb', 'run': ['greynoise']}]}
+        failing = StubExecutor(RuntimeError('boom'))
+        await _handle(_analyst(FakeLLM([_answer('ok')]), executor=failing,
+                               config=dict(self.CONFIG, lookup_rules=rules),
+                               registry=_ip_registry()), '@ai check 45.56.127.98')
+        self.assertEqual([c['module'] for c in failing.calls], ['abuseipdb', 'ipinfo'])
+
+    async def test_the_lookups_join_the_plans_assistant_turn(self):
+        llm = FakeLLM([_answer('ok')])
+        await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE}, llm=llm)
+        sent = llm.requests[0]['messages']
+        self.assertEqual([m['role'] for m in sent], ['system', 'user', 'assistant'] + ['tool'] * 5)
+        self.assertEqual([c['function']['name'] for c in sent[2]['tool_calls']],
+                         ['abuseipdb', 'ipinfo', 'greynoise', 'proxycheck', 'vpndetection'])
+        self.assertIn(ai_analyst.PLAN_NOTE, sent[0]['content'])
+
+    async def test_a_rule_reads_what_a_rule_above_it_returned(self):
+        rules = {'ip': [
+            {'when': 'abuseipdb', 'contains': ['portscan'], 'run': ['greynoise']},
+            {'when': 'greynoise', 'contains': ['malicious'], 'run': ['proxycheck']},
+        ]}
+        executor = await self._ask({'abuseipdb': self.ABUSE, 'greynoise': '| c | `malicious` |'},
+                                   dict(self.CONFIG, lookup_rules=rules))
+        self.assertEqual([c['module'] for c in executor.calls],
+                         ['abuseipdb', 'ipinfo', 'greynoise', 'proxycheck'])
+
+    async def test_a_source_the_plan_already_asked_is_not_asked_again(self):
+        rules = {'ip': [{'when': 'abuseipdb', 'run': ['ipinfo', 'greynoise']}]}
+        executor = await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE},
+                                   dict(self.CONFIG, lookup_rules=rules))
+        self.assertEqual([c['module'] for c in executor.calls],
+                         ['abuseipdb', 'ipinfo', 'greynoise'])
+
+    async def test_rules_spend_the_turn_budget_and_a_cut_lookup_is_named(self):
+        poster = StubPoster()
+        executor = await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE},
+                                   dict(self.CONFIG, max_tool_calls_per_turn=4), poster=poster)
+        self.assertEqual([c['module'] for c in executor.calls],
+                         ['abuseipdb', 'ipinfo', 'greynoise', 'proxycheck'])
+        reply = _reply_post(poster)
+        self.assertEqual(reply['props'][ai_analyst.PROP_TOOL_CALLS], 4)
+        self.assertIn('_Incomplete: `45.56.127.98`: vpndetection (not run: lookup budget spent).',
+                      reply['text'])
+
+    async def test_a_blocked_source_in_a_rule_is_not_run_and_not_announced(self):
+        poster = StubPoster()
+        executor = await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE},
+                                   dict(self.CONFIG, blocked_modules=['greynoise']), poster=poster)
+        # The rules fired (the other one ran); only the blocked source was left out.
+        self.assertEqual([c['module'] for c in executor.calls],
+                         ['abuseipdb', 'ipinfo', 'proxycheck', 'vpndetection'])
+        self.assertFalse(any('greynoise' in post['text'] for post in _posts(poster, 'progress')))
+        self.assertNotIn('Incomplete', _reply_post(poster)['text'])
+
+    async def test_rules_are_dealt_out_across_indicators_and_read_each_ones_own_results(self):
+        # Only one of the two addresses has Portscan in its AbuseIPDB answer.
+        class PerIndicator(StubExecutor):
+            async def __call__(inner, module, command, channame, username, params):
+                inner.output = (LookupRuleTests.ABUSE if (module, params[0]) == ('abuseipdb', '1.1.1.1')
+                                else LookupRuleTests.TABLE)
+                return await StubExecutor.__call__(inner, module, command, channame, username, params)
+
+        executor = PerIndicator()
+        rules = {'ip': [{'when': 'abuseipdb', 'contains': ['portscan'], 'run': ['greynoise']}]}
+        await _handle(_analyst(FakeLLM([_answer('ok')]), executor=executor,
+                               config=dict(self.CONFIG, lookup_rules=rules),
+                               registry=_ip_registry()), '@ai check 2.2.2.2 and 1.1.1.1')
+        self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls][-1],
+                         ('greynoise', '1.1.1.1'))
+        self.assertNotIn(('greynoise', '2.2.2.2'),
+                         [(c['module'], c['params'][0]) for c in executor.calls])
+
+    async def test_the_progress_line_names_the_lookups_a_rule_added(self):
+        poster = StubPoster()
+        await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE}, poster=poster)
+        progress = [post['text'] for post in _posts(poster, 'progress')]
+        self.assertIn('with greynoise…', progress[1])
+
+    def test_a_malformed_rule_is_rejected_at_startup(self):
+        plan = {'ip': ['abuseipdb']}
+        for bad in (
+                ['x'],
+                {'hostname': []},
+                {'ip': {'when': 'abuseipdb', 'run': ['greynoise']}},
+                {'ip': ['abuseipdb']},
+                {'ip': [{'when': 'abuseipdb'}]},
+                {'ip': [{'when': 'abuseipdb', 'run': []}]},
+                {'ip': [{'when': 'abuseipdb', 'run': 'greynoise'}]},
+                {'ip': [{'when': '', 'run': ['greynoise']}]},
+                {'ip': [{'when': 'abuseipdb', 'run': ['greynoise'], 'contains': 'Portscan'}]},
+                {'ip': [{'when': 'abuseipdb', 'run': ['greynoise'], 'contains': ['  ']}]},
+                {'ip': [{'when': 'abuseipdb', 'run': ['greynoise'], 'contain': ['Portscan']}]},
+        ):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                _analyst(FakeLLM([]), config={'lookup_plan': plan, 'lookup_rules': bad})
+
+    def test_a_rule_that_could_never_fire_is_rejected_at_startup(self):
+        # shodan is in no plan and no rule above, so nothing this turn could return it.
+        for rules in ({'ip': [{'when': 'shodan', 'run': ['greynoise']}]},
+                      {'domain': [{'when': 'abuseipdb', 'run': ['greynoise']}]},
+                      {'ip': [{'when': 'greynoise', 'run': ['proxycheck']},
+                              {'when': 'abuseipdb', 'run': ['greynoise']}]}):
+            with self.assertRaisesRegex(ValueError, 'neither the lookup plan nor a rule above',
+                                        msg=repr(rules)):
+                ai_analyst.normalise_lookup_rules(rules, {'ip': ['abuseipdb']})
+
+    def test_an_absent_or_empty_rule_set_is_none(self):
+        for empty in (None, {}, ''):
+            self.assertEqual(ai_analyst.normalise_lookup_rules(empty, {}), {})
+
+
 class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
     async def _system(self, config=None):
         llm = FakeLLM([_answer('ok')])
@@ -3053,6 +3235,17 @@ class HelpTextTests(unittest.TestCase):
         self.assertIn('**Standard lookups**, run for every indicator you name: '
                       'ip: circlpdns; domain: circlpdns, crtsh; md5, sha256: malwarebazaar.', text)
         self.assertIn('up to 8 per message in all', text)
+
+    def test_it_shows_the_lookup_rules(self):
+        text = self._help({'lookup_plan': {'ip': ['abuseipdb', 'ipinfo']}, 'lookup_rules': {'ip': [
+            {'when': 'abuseipdb', 'contains': ['Portscan'], 'run': ['greynoise']},
+            {'when': 'ipinfo', 'contains': ['Linode', 'Hosting'], 'run': ['proxycheck', 'vpndetection']},
+            {'when': 'greynoise', 'run': ['shodan']}]}})
+        self.assertIn('**Lookups on condition**, run after those when a source answers: '
+                      'ip: greynoise when abuseipdb says "Portscan"; '
+                      'ip: proxycheck, vpndetection when ipinfo says "Linode" or "Hosting"; '
+                      'ip: shodan when greynoise has data.', text)
+        self.assertNotIn('Lookups on condition', self._help({'lookup_plan': {'ip': ['abuseipdb']}}))
 
     def test_without_a_plan_it_says_the_ai_picks_its_own_lookups(self):
         text = self._help()

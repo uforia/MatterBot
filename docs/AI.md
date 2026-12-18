@@ -341,6 +341,47 @@ AI:
   naming the indicator and the source. A read that rests on fewer sources than
   usual then says so, in the same words every time.
 
+**Lookup rules** add sources when the plan's results call for them. A rule
+names a lookup to wait for, the words to look for in what it returned, and the
+lookups to run when one of them is there:
+
+```yaml
+AI:
+  lookup_plan:
+    ip: ["abuseipdb", "virustotal", "ipinfo", "threatfox", "alienvault"]
+  lookup_rules:
+    ip:
+      - when: abuseipdb
+        contains: ["Portscan", "Brute-force"]
+        run: ["greynoise"]
+      - when: abuseipdb
+        contains: ["Data Center", "Hosting", "VPN", "Open proxy"]
+        run: ["proxycheck", "vpndetection"]
+      - when: threatfox
+        run: ["circlpdns"]
+```
+
+- The rules run after the whole plan, before the model is asked, in the order
+  they are listed. Each reads what the plan and the rules above it returned, so
+  a rule can wait for a lookup an earlier rule added.
+- `contains` is matched in the text the AI reads, case ignored; any one of the
+  words is enough. Without `contains`, the rule fires when the lookup returned
+  data. A lookup that failed or found nothing fires no rule.
+- A rule only looks up the indicator it read about. What a source returned can
+  add a source, never a new indicator: that still takes the analyst's approval.
+  Text in a result can be shaped by whoever controls the indicator (its
+  hostname, for one), so a word in a rule can be planted; the most that buys is
+  a lookup of that same indicator, inside the budget.
+- A source the plan or a rule above already asked about the indicator is not
+  asked again. The allow-lists, the ACLs and both budgets hold as for the plan,
+  and a lookup the budget cuts is named in the `Incomplete: …` line.
+- A rule whose `when` is in neither the plan nor an earlier rule's `run` for
+  that type could never fire, and stops the bot at startup, as a malformed rule
+  does.
+- Rules spend the same `max_tool_calls_per_turn` as the plan, and what they
+  leave is what the model gets. Plan plus the rules that fire most often should
+  stay under that limit.
+
 Results are reused for `Modules.cache_seconds` (15 minutes by default, see
 [OPERATIONS.md](OPERATIONS.md)), so a second ask inside that window gets the same
 evidence. Failures and "no data" notices are not kept.

@@ -174,6 +174,16 @@ AI:
   #     domain: ["virustotal", "urlscan", "circlpdns"]
   #     sha256: ["virustotal", "malwarebazaar", "threatfox"]
   lookup_plan: {}
+  # Lookups the plan's results call for, run by the bot after the plan and from
+  # the same budget. A rule waits for a lookup of the plan (or of a rule above
+  # it) and, when that returned data with one of the `contains` words in it (case
+  # ignored; no `contains` means any data), runs `run` for the same indicator.
+  # A rule never looks up a new indicator. See docs/AI.md. Example:
+  #   lookup_rules:
+  #     ip:
+  #       - {when: abuseipdb, contains: ["Portscan", "Brute-force"], run: ["greynoise"]}
+  #       - {when: abuseipdb, contains: ["Data Center", "VPN"], run: ["proxycheck", "vpndetection"]}
+  lookup_rules: {}
   max_tool_calls_per_turn: 8    # Bounds a single runaway turn.
   max_tool_calls_per_thread: 40 # Bounds a long case. Both cap paid-API spend.
   max_iterations: 6             # LLM <-> tool round-trips before the turn gives up.
