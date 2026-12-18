@@ -116,9 +116,11 @@ def sanitize_heading_echo(value):
 #   word (the language) after them, then lines none of which could close it, then a
 #   line of exactly three backticks. The web app's marked also closes a block at
 #   three backticks followed by tildes, and opens none for a word with a ~ in it.
+#   The server closes one at three backticks followed by any more with spaces
+#   around them, "``` `" too (markdown/fenced_code.go).
 # - A span: one backtick, then neither a backtick nor a line break, then one backtick.
 _PROSE_CODE_RE = re.compile(
-    r"^```[^`~\s|]* *\n(?:(?! {0,3}`{3,}[`~]*[ \t]*$)[^\n]*\n)*?``` *$"
+    r"^```[^`~\s|]* *\n(?:(?! {0,3}(?:`{3,}[`~]*[ \t]*|```[^\S\n]*`*[^\S\n]*)$)[^\n]*\n)*?``` *$"
     r"|(?<![`\\])`[^`\n]+`(?!`)",
     re.M,
 )
@@ -143,6 +145,9 @@ _LINK_RE = re.compile(
 # marked makes a link of <...@...> and <...:/...> with anything but a space in it.
 _PROSE_BREAK_RE = re.compile(r"(?<![A-Za-z0-9])@(?=[\w.-])|&(?=#?\w+;)|\](?=[(:])|^~(?=~~)|<")
 _OPENERS, _CLOSERS = "(<[\"'*_", ".,;:!?)>]\"'*_"
+# A [ that starts a line: marked reads it as a link reference definition, whose label
+# runs on over blank lines up to a ]: as far off as a code block's first line.
+_LINE_BRACKET_RE = re.compile(r"^( *)\[", re.M)
 
 
 def sanitize_prose(value):
@@ -163,19 +168,34 @@ def sanitize_prose(value):
     """
     if value is None:
         return ""
-    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    # First what the web app's marked does to a post before it reads it (Lexer.lex):
+    # it ends a line at U+2424 too, and reads a tab as four spaces and a no-break
+    # space as a space. A line it would read as a closing fence is one here as well.
+    text = (str(value).replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
+            .replace("\u00a0", " ").replace("\u2424", "\n"))
     out, pos = [], 0
     for match in _PROSE_CODE_RE.finditer(text):
         out.append(_prose(text[pos:match.start()]))
         code = match.group(0)
-        out.append(code if code.startswith("```") else _code_span(code[1:-1]))
+        if code.startswith("```"):
+            # marked's list and quote rules run on to the next blank line: a line
+            # just before the block ("- ", "> x") would take its first line, and the
+            # rest would no longer be code. Two blank lines end both rules (an empty
+            # "- " takes one); Markdown shows them as one.
+            before = "".join(out)
+            if before:
+                out.append("\n" * (3 - min(3, len(before) - len(before.rstrip("\n")))))
+            out.append(code)
+        else:
+            out.append(_code_span(code[1:-1]))
         pos = match.end()
     out.append(_prose(text[pos:]))
     return "".join(out)
 
 
 def _prose(text):
-    return _PROSE_WORD_RE.sub(_prose_word, text.replace("`", ""))
+    text = _PROSE_WORD_RE.sub(_prose_word, text.replace("`", ""))
+    return _LINE_BRACKET_RE.sub(lambda match: match.group(1) + _ZWSP + "[", text)
 
 
 def _prose_word(match):

@@ -138,7 +138,7 @@ class SanitizeProseTests(unittest.TestCase):
             "evil.com/x": "`evil.com/x`",
             "mail a@evil.example": "mail `a@evil.example`",
             "<https://evil.example/a>": "&lt;`https://evil.example/a`>",
-            "[here](https://evil.example/p)": f"[`here`]{ZWSP}`(https://evil.example/p`)",
+            "[here](https://evil.example/p)": f"{ZWSP}[`here`]{ZWSP}`(https://evil.example/p`)",
         }
         for text, expected in cases.items():
             self.assertEqual(expected, sanitize_prose(text), text)
@@ -166,6 +166,7 @@ class SanitizeProseTests(unittest.TestCase):
             "````\n@all\n````": f"\n@{ZWSP}all\n",                 # four backticks
             "```\n```~\n@all\n```": f"\n~\n@{ZWSP}all\n",           # marked ends it at ```~
             "```a~b\n@all\n```": f"a~b\n@{ZWSP}all\n",            # marked opens none at a~b
+            "```\n```  `\n@all\n```": f"\n  \n@{ZWSP}all\n",       # the server ends it at ```  `
             "\\`@all`": f"\\@{ZWSP}all",                           # an escaped backtick
         }
         for text, expected in cases.items():
@@ -173,7 +174,23 @@ class SanitizeProseTests(unittest.TestCase):
 
     def test_a_fence_of_tildes_is_broken_so_the_block_after_it_is_code(self):
         text = "~~~\n```\n~~~\n@all\n```"
-        self.assertEqual(f"~{ZWSP}~~\n```\n~~~\n@all\n```", sanitize_prose(text))
+        self.assertEqual(f"~{ZWSP}~~\n\n\n```\n~~~\n@all\n```", sanitize_prose(text))
+
+    def test_a_block_after_text_gets_two_blank_lines_before_it(self):
+        # In the web app, the empty item "- " would take the block's first line, and
+        # the rest would be text: p:pr a link. Markdown shows two blank lines as one.
+        cases = {
+            "- \n```\n\np:pr\n```": "- \n\n\n```\n\np:pr\n```",
+            "> x\n```\n@all\n```": "> x\n\n\n```\n@all\n```",
+            "Query:\n\n```kql\nT\n```": "Query:\n\n\n```kql\nT\n```",
+            "a\n\n\n\n```\nb\n```": "a\n\n\n\n```\nb\n```",
+            "```\nb\n```\n```\nc\n```": "```\nb\n```\n\n\n```\nc\n```",
+            # A [ starting a line would begin a link reference definition up to the ]: there.
+            "[\n```]::r\nl:+1\n```": f"{ZWSP}[\n\n\n```]::r\nl:+1\n```",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(expected, sanitize_prose(text))
 
     def test_a_span_is_cut_where_the_web_app_could_end_it(self):
         # marked ends emphasis, a strike or a formula begun before a span at these, a
@@ -199,6 +216,18 @@ class SanitizeProseTests(unittest.TestCase):
 
     def test_line_endings_become_line_feeds(self):
         self.assertEqual("a\nb\nc", sanitize_prose("a\r\nb\rc"))
+
+    def test_text_is_read_as_the_web_app_reads_it(self):
+        # marked ends a line at U+2424 and reads a no-break space as a space. Either
+        # would end the block early there, and the link after it would be live.
+        cases = {
+            "```\nfoo\u2424```\nhttps://evil.example/x\n```": "```\nfoo\n```\n`https://evil.example/x`\n",
+            "```\nfoo\n\u00a0```\nhttps://evil.example/x\n```": "\nfoo\n \n`https://evil.example/x`\n",
+            "a\tb": "a    b",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(expected, sanitize_prose(text))
 
     def test_none_becomes_empty_string(self):
         self.assertEqual("", sanitize_prose(None))

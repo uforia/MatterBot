@@ -422,7 +422,8 @@ class HuntTests(unittest.IsolatedAsyncioTestCase):
                                '```kql\nDnsEvents | where Name == "evil.example.com" '
                                '| project @timestamp\n```')])
         post, _llm = await self._hunt('@ai hunt kql', llm=llm)
-        self.assertIn('@\u200ball see `https://evil.example/kb` first.\n'
+        # Two blank lines before the block, which Markdown shows as one (sanitize_prose()).
+        self.assertIn('@\u200ball see `https://evil.example/kb` first.\n\n\n'
                       '```kql\nDnsEvents | where Name == "evil.example.com" | project @timestamp\n```',
                       post['text'])
 
