@@ -12,7 +12,7 @@ permissions:
 jobs:
   unittest:
     name: stdlib unittest
-    runs-on: gitrunner
+    runs-on: [self-hosted, linux, x64, debian, build]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
