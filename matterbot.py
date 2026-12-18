@@ -684,7 +684,7 @@ class MattermostManager(object):
                     channel=None if chaninfo['type'] == 'D' else channame,
                     admin_hint=matterbot_admin.ADMIN_HINT if admin else None,
                     help_cmd=options.Matterbot['helpcmds'][0])
-                await self._send_result(chanid, result, rootid)
+                await self._send_result(chanid, result, rootid, listing=True)
         else:
             # The logic is in matterbot_admin.py, where it can be tested.
             if not self.isadmin(userid):
@@ -923,12 +923,17 @@ class MattermostManager(object):
                 builtins, help_cmd=options.Matterbot['helpcmds'][0])
             if result is None:
                 return
-        await self._send_result(chanid, result, rootid)
+        # Only the overview lists every module: the help of a command stays a card.
+        await self._send_result(chanid, result, rootid, listing=not params)
 
-    async def _send_result(self, chanid, result, rootid):
-        """A structured result the bot wrote itself (`!help`, `!map`), as a card unless
-        Matterbot.cards or Matterbot.help_cards is off."""
-        cards = options.Matterbot.get('cards', True) and options.Matterbot.get('help_cards', True)
+    async def _send_result(self, chanid, result, rootid, listing=False):
+        """A structured result the bot wrote itself, as a card unless Matterbot.cards is off.
+
+        `listing`: the `!help` overview or `!map`, the two that list every module; these are
+        text with Matterbot.help_cards off as well."""
+        cards = options.Matterbot.get('cards', True)
+        if listing:
+            cards = cards and options.Matterbot.get('help_cards', True)
         for message in matterbot_structured.to_legacy(result)['messages']:
             card = message.get('card') if cards else None
             if card:

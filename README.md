@@ -43,8 +43,8 @@ vulnerability management (OpenCVE, EUVD, VulnCheck, VARIoT, …), MITRE tooling
 
 Most lookups are answered as a card (a Mattermost message attachment) with the fields of
 what was found. `Matterbot.cards: False` in `config.yaml`
-gives a Markdown table instead; `Matterbot.help_cards: False` does so for `!help` and `!map`
-only, whose lists can be longer than Mattermost shows in a card. The built-in commands answer to `!` as well as `@`
+gives a Markdown table instead; `Matterbot.help_cards: False` does so for the `!help` overview
+and `!map` only, whose lists can be longer than Mattermost shows in a card. The built-in commands answer to `!` as well as `@`
 (`!help`, `@help`).
 
 New `matterbot` modules can be created — see [Writing a command module](docs/MODULES.md).

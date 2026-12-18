@@ -197,21 +197,29 @@ class MapWiringTests(unittest.TestCase):
 
 
 class SendWiringTests(unittest.TestCase):
-    """What `!help` and `!map` send is a card only with both settings on: read from matterbot.py's source."""
+    """The `!help` overview and `!map` are a card only with both settings on: read from matterbot.py's source."""
 
     def setUp(self):
-        source = (REPO_ROOT / 'matterbot.py').read_text()
-        start = source.index('    async def _send_result(')
-        self.block = source[start:source.index('    async def ', start + 1)]
+        self.source = (REPO_ROOT / 'matterbot.py').read_text()
+        start = self.source.index('    async def _send_result(')
+        self.block = self.source[start:self.source.index('    async def ', start + 1)]
 
-    def test_help_cards_off_gives_text_and_so_does_cards_off(self):
-        self.assertIn("cards = options.Matterbot.get('cards', True) and options.Matterbot.get('help_cards', True)",
-                      self.block)
+    def test_help_cards_is_read_for_a_listing_only_and_cards_off_still_gives_text(self):
+        self.assertIn('async def _send_result(self, chanid, result, rootid, listing=False):', self.block)
+        self.assertIn("        cards = options.Matterbot.get('cards', True)\n"
+                      "        if listing:\n"
+                      "            cards = cards and options.Matterbot.get('help_cards', True)\n", self.block)
         self.assertIn("card = message.get('card') if cards else None", self.block)
 
-    def test_a_lookup_does_not_read_the_setting(self):
-        source = (REPO_ROOT / 'matterbot.py').read_text()
-        self.assertEqual(source.count("'help_cards'"), 1)
+    def test_the_listings_are_the_map_and_the_help_without_a_command(self):
+        self.assertEqual(self.source.count('listing=True'), 1)
+        self.assertIn('                    help_cmd=options.Matterbot[\'helpcmds\'][0])\n'
+                      '                await self._send_result(chanid, result, rootid, listing=True)', self.source)
+        self.assertIn('await self._send_result(chanid, result, rootid, listing=not params)', self.source)
+
+    def test_the_module_status_and_a_lookup_do_not_read_the_setting(self):
+        self.assertIn('await self._send_result(chanid, self._module_status(params[1:]), rootid)', self.source)
+        self.assertEqual(self.source.count("'help_cards'"), 1)
 
     def test_both_configs_name_the_setting(self):
         for name in ('config.defaults.yaml', 'config.container.yaml'):
