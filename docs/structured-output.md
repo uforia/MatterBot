@@ -89,7 +89,9 @@ rendered message.
 
 The channel shows a structured result as a card (a Mattermost message
 attachment). `Matterbot.cards: False` brings back the Markdown table; a config
-without the setting gets cards. Only the channel changes: the AI analyst, the MCP server and the lookup cache
+without the setting gets cards. `Matterbot.help_cards: False` does the same for what
+`!help` and `!map` answer and leaves the lookups as cards: Mattermost cuts off a
+card that is too long, and these lists grow with the number of modules. Only the channel changes: the AI analyst, the MCP server and the lookup cache
 read the text, which is the same either way.
 
 | Part of the result | In the card |

@@ -196,6 +196,28 @@ class MapWiringTests(unittest.TestCase):
         self.assertIn("channel=None if chaninfo['type'] == 'D' else channame,", self.block)
 
 
+class SendWiringTests(unittest.TestCase):
+    """What `!help` and `!map` send is a card only with both settings on: read from matterbot.py's source."""
+
+    def setUp(self):
+        source = (REPO_ROOT / 'matterbot.py').read_text()
+        start = source.index('    async def _send_result(')
+        self.block = source[start:source.index('    async def ', start + 1)]
+
+    def test_help_cards_off_gives_text_and_so_does_cards_off(self):
+        self.assertIn("cards = options.Matterbot.get('cards', True) and options.Matterbot.get('help_cards', True)",
+                      self.block)
+        self.assertIn("card = message.get('card') if cards else None", self.block)
+
+    def test_a_lookup_does_not_read_the_setting(self):
+        source = (REPO_ROOT / 'matterbot.py').read_text()
+        self.assertEqual(source.count("'help_cards'"), 1)
+
+    def test_both_configs_name_the_setting(self):
+        for name in ('config.defaults.yaml', 'config.container.yaml'):
+            self.assertIn('\n  help_cards: True', (REPO_ROOT / name).read_text(), name)
+
+
 def _defaults():
     """{module: (BINDS, HELP)} for every module whose defaults.py spells both out."""
     found = {}

@@ -926,9 +926,11 @@ class MattermostManager(object):
         await self._send_result(chanid, result, rootid)
 
     async def _send_result(self, chanid, result, rootid):
-        """A structured result the bot wrote itself, as a card unless Matterbot.cards is off."""
+        """A structured result the bot wrote itself (`!help`, `!map`), as a card unless
+        Matterbot.cards or Matterbot.help_cards is off."""
+        cards = options.Matterbot.get('cards', True) and options.Matterbot.get('help_cards', True)
         for message in matterbot_structured.to_legacy(result)['messages']:
-            card = message.get('card') if options.Matterbot.get('cards', True) else None
+            card = message.get('card') if cards else None
             if card:
                 await self.send_message(chanid, card['text'], rootid, attachments=card['attachments'])
             else:
