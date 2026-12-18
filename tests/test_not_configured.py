@@ -30,6 +30,10 @@ class CannotImport(Exception):
 
 def _run(module, params, configured):
     with harness._isolated(REPO_ROOT) as wire:
+        if not configured:
+            # A checkout with its own settings.py for the module has a real key; None makes
+            # the loader's import of it fail, so the placeholder from defaults.py is what loads.
+            sys.modules[f'commands.{module}.settings'] = None
         try:
             command = importlib.import_module(f'commands.{module}.command')
         except ImportError as error:
