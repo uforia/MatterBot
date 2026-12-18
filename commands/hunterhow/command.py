@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+The services Hunter.how saw in the last `DAYS` days for an IP address, a domain
+or a query in Hunter.how's own syntax, as a table: address, port, protocol,
+domain, web page title, country and AS. At most `MAX_RECORDS` rows; the
+preamble says how many Hunter.how has in all.
+"""
 
 from commands import cmdutils
 import base64
+import datetime
 import ipaddress
 import re
 import requests
@@ -34,6 +42,8 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+_SOURCE = 'Hunter.how'
+_FAILED = 'The Hunter.how lookup failed; see the bot log for details.'
 HOSTNAME_RE = re.compile(
     r'^(?=.{1,253}$)'
     r'(?:(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+'
@@ -42,154 +52,162 @@ HOSTNAME_RE = re.compile(
 # Hunter.how query strings can contain spaces, equals, quotes, ANDs etc.
 # Cap to 512 chars and reject control characters.
 QUERY_RE = re.compile(r'^[^\x00-\x1f\x7f]{1,512}$')
+# The fields a Starter account may ask for (https://hunter.how/search-api, "membership level"); without `fields`
+# Hunter.how sends IP, port and domain only. `updated_at` is a Professional field.
+_FIELDS = 'ip,port,domain,protocol,web_title,country,asn,as_name,as_org'
+# The page sizes Hunter.how takes.
+_PAGE_SIZES = (10, 20, 50, 100)
+_STRIP_RE = re.compile('[`|\n\r\'"]')
 
 
-def _is_ip(value):
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
+def _plain(value, limit=60):
+    """A value as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
+
+
+def _setting(name, default):
     try:
-        ipaddress.ip_address(value)
-        return True
-    except ValueError:
-        return False
+        return max(1, int(getattr(settings, name, default)))
+    except (TypeError, ValueError):
+        return default
 
 
 def _build_query(raw):
-    """Return (hunter_query_string, label) or (None, reason)."""
-    if not raw:
-        return None, 'empty input'
-    q = raw.strip()
+    """(Hunter.how query, what it asks for, as Markdown) or (None, why not)."""
+    q = (raw or '').strip()
     if not q:
-        return None, 'empty input'
+        return None, 'give an IP address, a domain or a Hunter.how query'
     if not QUERY_RE.match(q):
-        return None, 'query rejected (control chars or >512 chars)'
-
+        return None, 'the query has control characters or is longer than 512 characters'
     bare = q.replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
     bare = re.sub(r'^(?:https?|hxxps?)://', '', bare)
     bare_first = bare.split('/', 1)[0]
-    if _is_ip(bare_first):
-        return f'ip="{bare_first}"', f'IP query (auto-wrapped from `{bare_first}`)'
+    try:
+        address = str(ipaddress.ip_address(bare_first))
+    except ValueError:
+        address = None
+    if address:
+        return f'ip="{address}"', f'IP `{address}`'
     if HOSTNAME_RE.match(bare_first.lower()):
-        return f'domain="{bare_first.lower()}"', f'domain query (auto-wrapped from `{bare_first.lower()}`)'
-    # Pass through — assume the operator is using Hunter.how query syntax.
-    return q, 'raw query (passed verbatim)'
+        name = bare_first.lower()
+        return f'domain="{name}"', f'domain `{name}`'
+    # Anything else is passed as it is: Hunter.how's own query syntax.
+    return q, 'the query given'
 
 
-def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+def _ip_field(value):
+    field = {'name': 'IP', 'value': value}
+    try:
+        field['stixtype'] = 'ipv%d-addr' % ipaddress.ip_address(str(value)).version
+    except ValueError:
+        pass
+    return field
 
 
-def _trim(value, n):
-    s = str(value or '')
-    return s if len(s) <= n else s[:n - 1].rstrip() + '…'
+def _row(record):
+    asn = str(record.get('asn') or '')
+    owner = ' '.join(bit for bit in ('AS' + asn if asn else '', str(record.get('as_name') or record.get('as_org') or '')) if bit)
+    return {'fields': [
+        _ip_field(record.get('ip') or ''),
+        {'name': 'Port', 'value': record.get('port') or ''},
+        {'name': 'Protocol', 'value': record.get('protocol') or ''},
+        {'name': 'Domain', 'value': record.get('domain') or '', 'stixtype': 'domain-name'},
+        {'name': 'Title', 'value': record.get('web_title') or ''},
+        {'name': 'Country', 'value': record.get('country') or ''},
+        {'name': 'AS', 'value': owner},
+    ]}
 
 
-def _format(label, payload, max_records):
-    if not isinstance(payload, dict):
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _refused(payload, status):
+    """Hunter.how's own reason for an answer without results, or None when it gives none."""
+    if not isinstance(payload, dict) or payload.get('code') == 200 or not payload.get('message'):
         return None
+    number = _count(payload.get('code')) or status
+    return _text(f"Hunter.how refused the query: `{_plain(payload['message'], 160)}` (code {number}).")
 
-    code = payload.get('code')
-    msg = payload.get('message') or ''
-    if code and code != 200:
-        return f"Hunter.how error (code {code}): `{_cell(msg or 'no detail')}`"
 
-    data = payload.get('data') or {}
-    if not isinstance(data, dict):
-        return None
-    items = data.get('list') or []
-    total = data.get('total') if isinstance(data.get('total'), int) else len(items)
-
-    lines = [f"Hunter.how — {label} — total {total}:"]
-    if not items:
-        lines.append('_No matching records._')
-        return '\n'.join(lines)
-
-    truncated = len(items) > max_records
-    shown = items[:max_records]
-
-    lines.append('')
-    lines.append('| IP | Port | Domain | Country | AS | Title |')
-    lines.append('| :- | :- | :- | :- | :- | :- |')
-    for r in shown:
-        if not isinstance(r, dict):
-            continue
-        lines.append('| `{ip}` | `{port}` | `{domain}` | `{country}` | `{asn}` | `{title}` |'.format(
-            ip=_cell(r.get('ip') or '—'),
-            port=_cell(r.get('port') or '—'),
-            domain=_cell(_trim(r.get('domain') or '—', 40)),
-            country=_cell(r.get('country') or '—'),
-            asn=_cell(_trim(r.get('as_name') or r.get('asn') or '—', 30)),
-            title=_cell(_trim(r.get('title') or '—', 50)),
-        ))
-    if truncated:
-        lines.append(f"_…{len(items) - max_records} more record(s) on this page not shown._")
-    return '\n'.join(lines)
+def _reply(label, payload, days):
+    """The answer as a table of records, or a line saying there is none."""
+    data = payload.get('data') if isinstance(payload.get('data'), dict) else {}
+    records = [record for record in data.get('list') or () if isinstance(record, dict)]
+    if not records:
+        return _text(f"Hunter.how has no records for {label} in the last {days} days.")
+    shown = records[:_setting('MAX_RECORDS', 8)]
+    total = max(_count(data.get('total')) or 0, len(records))
+    count = f"{len(shown)} of {total}" if total > len(shown) else str(total)
+    return {'source': _SOURCE, 'responses': [{
+        'preamble': f"Hunter.how records for {label} in the last {days} days ({count}):",
+        'records': [_row(record) for record in shown],
+        'render': 'table',
+    }]}
 
 
 @cmdutils.ai_accepts(cmdutils.IP, cmdutils.IPV6, cmdutils.DOMAIN, cmdutils.URL)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
-    messages = []
     if not params:
-        return {'messages': [{'text': "Usage: `@hunterhow <IP|domain|hunter-query>`."}]}
-
-    raw = ' '.join(params)
-    hunter_q, label = _build_query(raw)
+        return _text("Usage: `@hunterhow <IP|domain|hunter-query>`.")
+    hunter_q, label = _build_query(' '.join(params))
     if not hunter_q:
-        return {'messages': [{'text': f"Hunter.how: {label}."}]}
+        return _text(f"Hunter.how: {label}.")
 
     cfg = getattr(settings, 'APIURL', {}).get('hunterhow', {})
     key = cfg.get('key') or ''
     base = cfg.get('url') or 'https://api.hunter.how/search'
-    max_records = int(getattr(settings, 'MAX_RECORDS', 8))
-    max_chars = int(getattr(settings, 'MAX_OUTPUT_CHARS', 8000))
+    if not isinstance(key, str) or not key or key.startswith('<'):
+        return _text('Hunter.how is not configured. Set `key` in `settings.py` (https://hunter.how/).')
 
-    if not key or key.startswith('<'):
-        return {'messages': [{'text': 'Hunter.how is not configured. Set `key` in `settings.py` (https://hunter.how/).'}]}
-
-    # Query must be url-safe base64 (Hunter.how expects unpadded but accepts
-    # both; we leave padding so the receiver doesn't have to guess).
-    encoded = base64.urlsafe_b64encode(hunter_q.encode('utf-8')).decode('ascii')
-
+    days = _setting('DAYS', 30)
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    most = _setting('MAX_RECORDS', 8)
+    params_q = {
+        'api-key': key,
+        # Hunter.how takes the query in URL-safe base64.
+        'query': base64.urlsafe_b64encode(hunter_q.encode('utf-8')).decode('ascii'),
+        # Both dates are required (yyyy-mm-dd).
+        'start_time': (today - datetime.timedelta(days=days)).isoformat(),
+        'end_time': today.isoformat(),
+        'page': 1,
+        'page_size': next((size for size in _PAGE_SIZES if size >= most), _PAGE_SIZES[-1]),
+        'fields': _FIELDS,
+    }
     try:
-        resp = requests.get(
-            base,
-            params={
-                'api-key': key,
-                'query': encoded,
-                'page': 1,
-                'page_size': max(max_records, 10),
-            },
-            headers={
-                'Accept': settings.CONTENTTYPE,
-                'User-Agent': 'MatterBot Hunter.how module',
-            },
-            allow_redirects=False,
-            timeout=(10, 30),
-        )
-    except requests.RequestException as e:
-        # api-key lives in the query string; str(e) sometimes carries
-        # the full URL — echo only the exception class.
-        log.exception("hunter.how request failed")
-        return {'messages': [{'text': f"Hunter.how request failed: `{type(e).__name__}`"}]}
-
-    if resp.status_code == 401 or resp.status_code == 403:
-        return {'messages': [{'text': 'Hunter.how: authentication failed — check `key`.'}]}
-    if resp.status_code == 429:
-        return {'messages': [{'text': 'Hunter.how: rate-limited (HTTP 429). Free-tier daily quota may be exhausted.'}]}
-    if resp.status_code != 200:
-        return {'messages': [{'text': f"Hunter.how returned HTTP {resp.status_code}."}]}
-
+        resp = requests.get(base, params=params_q, headers={'Accept': settings.CONTENTTYPE,
+                                                            'User-Agent': 'MatterBot Hunter.how module'},
+                            allow_redirects=False, timeout=(10, 30))
+    except requests.RequestException as error:
+        # The key is in the query string, and a request error's text may hold the URL: only its class is logged.
+        log.warning("hunter.how request failed: %s", type(error).__name__)
+        return _text(_FAILED)
+    status = resp.status_code
     try:
         payload = resp.json()
     except ValueError:
-        log.exception("hunter.how returned non-JSON")
-        return {'messages': [{'text': 'Hunter.how returned a non-JSON response.'}]}
+        payload = None
 
-    text = _format(label, payload, max_records)
-    if not text:
-        return {'messages': [{'text': "Hunter.how: unrecognised response shape."}]}
-
-    if len(text) > max_chars:
-        text = text[:max_chars - 32].rsplit('\n', 1)[0] + '\n_…output truncated._'
-
-    messages.append({'text': text})
-    return {'messages': messages}
+    refused = _refused(payload, status)
+    if refused:
+        return refused
+    if status in (401, 403):
+        return _text('Hunter.how: authentication failed — check `key`.')
+    if status == 429:
+        return _text('Hunter.how: rate-limited (HTTP 429): one request per two seconds, and a monthly quota.')
+    if status != 200:
+        return _text(f"Hunter.how returned HTTP {int(status)}.")
+    if not isinstance(payload, dict) or payload.get('code') != 200:
+        return _text('Hunter.how: unrecognised response shape.')
+    try:
+        return _reply(label, payload, days)
+    except Exception:
+        log.exception("hunter.how reply failed")
+        return _text(_FAILED)

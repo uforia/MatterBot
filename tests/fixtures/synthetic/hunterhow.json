@@ -1,0 +1,46 @@
+{
+ "note": "Not recorded from the API: built in the shapes of the Hunter.how search API as its API docs show the answer (https://hunter.how/search-api: code, message, data.list and data.total), with the fields a Starter account may ask for, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "answer": {
+  "code": 200,
+  "message": "success",
+  "data": {
+   "query_limit": 3000,
+   "query_count": 1,
+   "results_limit": 200000,
+   "results_count": 2,
+   "h_points": 500,
+   "total": 2,
+   "list": [
+    {
+     "as_name": "EXAMPLE-AS",
+     "as_org": "Example Org",
+     "asn": "64496",
+     "country": "Netherlands",
+     "domain": "www.example.com",
+     "ip": "192.0.2.10",
+     "port": "443",
+     "protocol": "https",
+     "web_title": "Example Domain"
+    },
+    {
+     "as_name": "EXAMPLE-AS",
+     "as_org": "Example Org",
+     "asn": "64496",
+     "country": "Netherlands",
+     "domain": "",
+     "ip": "192.0.2.10",
+     "port": "22",
+     "protocol": "ssh",
+     "web_title": ""
+    }
+   ]
+  }
+ },
+ "reply": "**Hunter.how**\n\nHunter.how records for IP `192.0.2.10` in the last 30 days (2):\n\n| IP | Port | Protocol | Domain | Title | Country | AS |\n| :- | :- | :- | :- | :- | :- | :- |\n| `192[.]0.2.10` | `443` | `https` | `www[.]example.com` | `Example Domain` | `Netherlands` | `AS64496 EXAMPLE-AS` |\n| `192[.]0.2.10` | `22` | `ssh` | - | - | `Netherlands` | `AS64496 EXAMPLE-AS` |\n**Hunter.how**\n\nHunter.how records for IP `192.0.2.10` in the last 30 days (2):\n- **IP**: `192[.]0.2.10` · **Port**: `443` · **Protocol**: `https` · **Domain**: `www[.]example.com` · **Title**: `Example Domain` · **Country**: `Netherlands` · **AS**: `AS64496 EXAMPLE-AS`\n- **IP**: `192[.]0.2.10` · **Port**: `22` · **Protocol**: `ssh` · **Domain**: - · **Title**: - · **Country**: `Netherlands` · **AS**: `AS64496 EXAMPLE-AS`",
+ "unreached": {
+  "data.list.0.as_org": "shown only when Hunter.how gives no as_name",
+  "data.list.1.as_org": "shown only when Hunter.how gives no as_name",
+  "message": "Hunter.how's word for success; not shown"
+ }
+}

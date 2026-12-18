@@ -11,16 +11,16 @@ APIURL = {
     },
 }
 CONTENTTYPE = 'application/json'
-MAX_RECORDS = 8
-MAX_OUTPUT_CHARS = 8000
+MAX_RECORDS = 8     # rows shown (Hunter.how is asked for a page of 10, 20, 50 or 100)
+DAYS = 30           # how far back Hunter.how searches: start_time and end_time are required
 HELP = {
     'DEFAULT': {
         'args': '<query|IP|domain>',
         'desc': (
-            'Surface search via Hunter.how. Plain IP / domain input is '
-            'auto-wrapped (`ip="…"` / `domain="…"`); anything else is '
-            'passed verbatim as a Hunter.how query (e.g. '
-            '`port=22 country=NL`). Requires a free Hunter.how account '
+            'Surface search via Hunter.how: the services it saw in the last '
+            '`DAYS` days. Plain IP / domain input is wrapped as `ip="…"` / '
+            '`domain="…"`; anything else is passed as a Hunter.how query (e.g. '
+            '`port="22" && country="NL"`). Requires a free Hunter.how account '
             '(https://hunter.how/).'
         ),
     },

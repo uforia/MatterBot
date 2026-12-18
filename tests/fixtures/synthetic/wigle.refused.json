@@ -1,0 +1,14 @@
+{
+ "note": "Not recorded from the API: built in the shapes of WiGLE's API v2 as its OpenAPI description gives it (https://api.wigle.net/swagger.json, the 429 a search answers with when the day's queries are used up; the body's success and message as the responses carry them), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "ExampleNet",
+ "params": [
+  "ssid",
+  "ExampleNet"
+ ],
+ "status": 429,
+ "answer": {
+  "success": false,
+  "message": "made-up refusal"
+ },
+ "reply": "WiGLE refused the request: `made-up refusal`."
+}
