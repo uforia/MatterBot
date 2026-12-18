@@ -249,6 +249,12 @@ class InputTests(unittest.TestCase):
         result, _, asked = _run(['d41d8cd98f00b204e9800998ecf8427e'])
         self.assertEqual((result, asked), ({'messages': []}, []))
 
+    def test_an_ipv6_address_with_a_zone_is_no_target(self):
+        result, _, asked = _run(['fe80::1%`@all`'])
+        self.assertEqual((result, asked), ({'messages': []}, []))
+        _, text, asked = _run(['host', 'fe80::1%eth0'])
+        self.assertEqual((text, asked), ('Netlas: `fe80::1%eth0` is not an IP address or a domain.', []))
+
     def test_not_configured(self):
         for key in ('', '<your-netlas-api-key-here>'):
             with self.subTest(key=key):

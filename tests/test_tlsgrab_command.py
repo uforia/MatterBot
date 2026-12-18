@@ -127,6 +127,14 @@ class TlsgrabTest(unittest.TestCase):
         self.assertEqual(asked, [])
         self.assertEqual(text.count('is refused: it is not a public address.'), len(params))
 
+    def test_an_ipv6_address_with_a_zone_is_refused(self):
+        params = ['2001:db8::1%`@all`', '[2001:db8::1%eth0]:443', 'fe80::1%eth0']
+        text, _, asked = _run(params, settings={'MAX_ADDRESSES': 10})
+        self.assertEqual(asked, [])
+        self.assertEqual(text.count('is refused: an IPv6 address with a zone (`%`) is no indicator.'), len(params))
+        self.assertEqual(harness._escapes(text)[0], [])
+        self.assertIn('`example%.com` is not an IP address.', _run(['example%.com'])[0])
+
     def test_what_is_not_an_address(self):
         text, _, asked = _run(['example.com', '999.1.1.1', 'x`@all|y'])
         self.assertEqual(asked, [])

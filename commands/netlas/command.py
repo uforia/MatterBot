@@ -78,6 +78,10 @@ def _target(raw):
     """(the IP address or domain in what was typed, 'ip' or 'domain'), or (None, None)."""
     value = raw.strip().replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
     value = re.sub(r'^(?:https?|hxxps?)://', '', value).split('/', 1)[0]
+    if '%' in value:
+        # An IPv6 zone names an interface on one machine, and ipaddress keeps any text after
+        # the % (a backtick, a mention): refused, as cmdutils.classify() refuses it.
+        return None, None
     try:
         return str(ipaddress.ip_address(value)), 'ip'
     except ValueError:

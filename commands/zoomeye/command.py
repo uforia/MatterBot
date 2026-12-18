@@ -88,10 +88,15 @@ def _build_query(raw):
     bare = re.sub(r'^(?:https?|hxxps?)://', '', bare).split('/', 1)[0]
     try:
         address = ipaddress.ip_address(bare)
+    except ValueError:
+        address = None
+    if address is not None and '%' in bare:
+        # An IPv6 zone names an interface on one machine, and ipaddress keeps any text after
+        # the % (a backtick, a mention): refused, as cmdutils.classify() refuses it.
+        return None, 'an IPv6 address with a zone (`%`) is no indicator'
+    if address is not None:
         # The search covers IPv4 unless told otherwise.
         return 'ip="%s"' % (address,), 'v6' if address.version == 6 else None
-    except ValueError:
-        pass
     if HOSTNAME_RE.match(bare.lower()):
         # `domain` finds the domain and its subdomains; `hostname` is an address's own host name.
         return 'domain="%s"' % (bare.lower(),), None

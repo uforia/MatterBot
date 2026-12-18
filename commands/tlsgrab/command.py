@@ -85,6 +85,10 @@ def _target(param):
         ip = ipaddress.ip_address(address)
     except ValueError:
         return None, 'is not an IP address'
+    if '%' in address:
+        # An IPv6 zone names an interface on one machine, and ipaddress keeps any text after
+        # the % (a backtick, a mention): refused, as cmdutils.classify() refuses it.
+        return None, 'is refused: an IPv6 address with a zone (`%`) is no indicator'
     if port is None:
         port = '443'
     if not _PORT_RE.fullmatch(port) or not 0 < int(port) < 65536:

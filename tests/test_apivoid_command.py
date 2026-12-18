@@ -145,6 +145,14 @@ class ReplyTests(unittest.TestCase):
         self.assertTrue(result['uploads'][0]['filename'].startswith('apivoid-iprep-'))
         self.assertEqual(json.loads(result['uploads'][0]['bytes']), IP)
 
+    def test_an_ipv6_address_with_a_zone_is_no_valid_target(self):
+        for value in ('fe80::1%`@all`', 'fe80::1%eth0'):
+            with self.subTest(value=value):
+                _, text, asked = _run(['iprep', value])
+                self.assertEqual(asked, [])
+                self.assertTrue(text.endswith('is not a valid target for the IP reputation.'), text)
+                self.assertEqual(harness._escapes(text)[0], [])
+
     def test_notes_on_an_address(self):
         answer = dict(IP, information=dict(IP['information'], is_spamhaus_drop=True, cloud_provider='Example Cloud'),
                       anonymity={'is_tor': True, 'is_vpn': 'yes'}, blacklists={'detections': 0, 'engines_count': 80})

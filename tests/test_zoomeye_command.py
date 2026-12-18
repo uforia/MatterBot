@@ -97,6 +97,16 @@ class SearchTests(unittest.TestCase):
         result, _, _ = _run(['192.0.2.10'], body={'code': 60000, 'total': 'many', 'data': [RECORD, 'x']})
         self.assertEqual(result['responses'][0]['preamble'], 'Zoomeye search for `ip="192.0.2.10"`: 1 result(s):')
 
+    def test_an_ipv6_address_with_a_zone_is_refused(self):
+        for value in ('fe80::1%`@all`', 'hxxps://fe80::1%eth0/a'):
+            with self.subTest(value=value):
+                _, text, asked = _run([value])
+                self.assertEqual((text, asked), ('Zoomeye: an IPv6 address with a zone (`%`) is no indicator.', []))
+
+    def test_a_query_with_a_percent_sign_is_still_sent(self):
+        _, _, asked = _run(['title="100%"'])
+        self.assertEqual(_query(asked[0]), 'title="100%"')
+
     def test_nothing_found(self):
         for body in ({'code': 60000, 'total': 0, 'data': []}, {'code': 60000}, {'code': 0, 'data': 'x'}):
             with self.subTest(body=body):
