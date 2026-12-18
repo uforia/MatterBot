@@ -3,6 +3,7 @@
 import logging
 import re
 import time
+from matterbot_formatting import sanitize_inline
 
 log = logging.getLogger("MatterBot")
 
@@ -68,7 +69,7 @@ def _parse_duration(token):
     m = _DURATION_RE.match(token)
     if not m:
         return False, (
-            f"`{token}` is not a duration. Use `<number><unit>` where unit is "
+            f"`{sanitize_inline(token)}` is not a duration. Use `<number><unit>` where unit is "
             "`s`/`m`/`h`/`d`/`w`, or `never`. Example: `7d`."
         )
     value = int(m.group(1))

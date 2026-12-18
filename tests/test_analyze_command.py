@@ -36,6 +36,12 @@ class AnalyzeTests(unittest.TestCase):
         self.assertIn(f'`{sha256}`', messages[0]['text'])
         self.assertEqual(messages[1], {'text': f'@vt {sha256}'})
 
+    def test_a_files_name_stays_in_its_table_cell(self):
+        # A file name holds no '/', but a backtick, a pipe or a mention.
+        text = _run([], [{'id': 'f1', 'name': 'a`@all|[p](https:evil.example)b.bin', 'size': 5, 'mime_type': 'x/y'}])[0]['text']
+        self.assertIn('| `a@all/[p](https:evil.example)b.bin` | `5` |', text)
+        self.assertEqual(harness._escapes(text)[0], [])
+
     def test_the_size_column_is_right_aligned(self):
         text = _run([], [{'id': 'f1', 'name': 'a.bin', 'size': 5, 'mime_type': 'x/y'}])[0]['text']
         self.assertEqual(text.split('\n')[3], '| :- | -: | :- | :- |')

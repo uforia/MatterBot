@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
-from matterbot_formatting import sanitize_block
+from matterbot_formatting import sanitize_block, sanitize_inline
 
 log = logging.getLogger("MatterBot")
 
@@ -219,8 +219,8 @@ def process(command, channel, username, params, files, conn):
             return {
                 "messages": [
                     {
-                        "text": f"Ghunt returned no parseable result for `{email}`. "
-                        f"ghunt stderr: `{hint}`"
+                        "text": f"Ghunt returned no parseable result for `{sanitize_inline(email)}`. "
+                        f"ghunt stderr: `{sanitize_inline(hint)}`"
                     }
                 ]
             }
@@ -238,7 +238,7 @@ def process(command, channel, username, params, files, conn):
         truncated = True
 
     # In the code block: no run of backticks in the profile's text may close it.
-    wrapped = f"**Ghunt profile for `{email}`:**\n```\n{sanitize_block(body)}\n```"
+    wrapped = f"**Ghunt profile for `{sanitize_inline(email)}`:**\n```\n{sanitize_block(body)}\n```"
     if truncated:
         wrapped += (
             f"\n_Output truncated at {settings.MAX_OUTPUT_CHARS} characters._"

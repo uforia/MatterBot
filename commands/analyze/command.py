@@ -30,6 +30,11 @@ _settings_dict = {
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
 
+def _cell(value):
+    """A value, safe in a code span in a table cell: no backtick, pipe or line break."""
+    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
+
+
 def process(command, channel, username, params, files, conn):
     params = ' '.join(params)
     messages = []
@@ -61,7 +66,7 @@ def process(command, channel, username, params, files, conn):
                 id = file['id']
                 for filefield in filefields:
                     if filefield in file:
-                        message += '| `%s` ' % (file[filefield],)
+                        message += '| `%s` ' % (_cell(file[filefield]),)
                     if filefield in hashfields:
                         sha256 = hashlib.sha256(conn.files.get_file(id).content).hexdigest()
                         message += '| `%s` ' % (sha256,)
