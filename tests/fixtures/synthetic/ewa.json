@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. `ewa create`: NVD answers, the module writes a Wiki.js page and links it in chat. Only the link reaches chat.",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. `ewa create`: NVD answers, the module writes a Wiki.js page from it and shows a record of the page in chat: the CVE asked for, a link to the page, the CVSS score and how many products and references the page lists.",
  "query": "create",
  "params": [
   "create",
@@ -43,7 +43,8 @@
           "baseSeverity": "CRITICAL"
          },
          "exploitabilityScore": 3.9,
-         "impactScore": 6.0
+         "impactScore": 6.0,
+         "type": "Primary"
         }
        ]
       },
@@ -58,7 +59,8 @@
          {
           "cpeMatch": [
            {
-            "criteria": "cpe:2.3:a:tukaani:xz:5.6.0:*:*:*:*:*:*:*"
+            "criteria": "cpe:2.3:a:tukaani:xz:5.6.0:*:*:*:*:*:*:*",
+            "vulnerable": true
            }
           ]
          }
@@ -74,21 +76,33 @@
     "pages": {
      "create": {
       "responseResult": {
-       "succeeded": true
+       "succeeded": true,
+       "errorCode": 0,
+       "slug": "ok",
+       "message": "Page created successfully."
+      },
+      "page": {
+       "id": 7,
+       "path": "home/CVE-2024-3094",
+       "title": "CVE-2024-3094"
       }
      }
     }
    }
   }
  },
- "reply": "Early Warning / Advisory page generated for [CVE-2024-3094](https://wiki.example.org/en/home/CVE-2024-3094)",
+ "reply": "**Early Warning / Advisory**\n\nWiki.js page created for `CVE-2024-3094`, from NVD's record:\n\n| Field | Value |\n| :- | :- |\n| **CVE** | `CVE-2024-3094` |\n| **Page** | [CVE-2024-3094](https://wiki.example.org/en/home/CVE-2024-3094) |\n| **CVSS v3.1** | `10.0 / CRITICAL` |\n| **Products** | `1` |\n| **References** | `1` |\n**Early Warning / Advisory**\n\nWiki.js page created for `CVE-2024-3094`, from NVD's record:\nCVE\n`CVE-2024-3094`\nPage\n[CVE-2024-3094](https://wiki.example.org/en/home/CVE-2024-3094)\nCVSS v3.1\n`10.0 / CRITICAL`\nProducts\n`1`\nReferences\n`1`",
  "unreached": {
-  "nvd.nist.gov.vulnerabilities.0.cve.id": "it names the wiki page: the reply links the page only when it is a CVE ID, and names the CVE asked for",
-  "nvd.nist.gov.vulnerabilities.0.cve.configurations.0.nodes.0.cpeMatch.0.criteria": "written into the Wiki.js page, not into chat",
-  "nvd.nist.gov.vulnerabilities.0.cve.descriptions.0.lang": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.id": "matched against the CVE asked for; the page is named after the CVE asked for",
+  "nvd.nist.gov.vulnerabilities.0.cve.configurations.0.nodes.0.cpeMatch.0.criteria": "its product written into the Wiki.js page; chat shows how many there are",
+  "nvd.nist.gov.vulnerabilities.0.cve.descriptions.0.lang": "picks the English description, which goes into the Wiki.js page",
   "nvd.nist.gov.vulnerabilities.0.cve.descriptions.0.value": "written into the Wiki.js page, not into chat",
-  "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.cvssData.baseSeverity": "written into the Wiki.js page, not into chat",
   "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.cvssData.vectorString": "written into the Wiki.js page, not into chat",
-  "nvd.nist.gov.vulnerabilities.0.cve.references.0.url": "written into the Wiki.js page, not into chat"
+  "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.type": "picks NVD's own (Primary) score when a version has several",
+  "nvd.nist.gov.vulnerabilities.0.cve.references.0.url": "written into the Wiki.js page; chat shows how many there are",
+  "/graphql.data.pages.create.page.path": "not read: the link is made from the CVE asked for",
+  "/graphql.data.pages.create.page.title": "not read: the link is made from the CVE asked for",
+  "/graphql.data.pages.create.responseResult.message": "shown only when Wiki.js did not create the page (ewa.refused)",
+  "/graphql.data.pages.create.responseResult.slug": "not read"
  }
 }

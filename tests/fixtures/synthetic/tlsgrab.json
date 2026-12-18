@@ -1,11 +1,45 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "93.184.215.14",
+ "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The answer is the certificate the server presents, read through the `certificate` fake (a stand-in for `cryptography`).",
+ "query": "8.8.8.8",
  "fakes": [
   "certificate"
  ],
- "answer": [
-  "example.com"
- ],
- "reply": "**TLSGrab** Canonical names for `93.184.215.14`:`443`: `example[.]com`"
+ "answer": {
+  "subject": [
+   [
+    "CN",
+    "example.com"
+   ],
+   [
+    "O",
+    "Example Org"
+   ]
+  ],
+  "issuer": [
+   [
+    "CN",
+    "Example CA"
+   ],
+   [
+    "O",
+    "Example Trust"
+   ]
+  ],
+  "dns": [
+   "example.com",
+   "www.example.com"
+  ],
+  "ip": [
+   "192.0.2.1"
+  ],
+  "not_before": 1767225600,
+  "not_after": 4102444800,
+  "serial": 4660
+ },
+ "reply": "**TLSGrab**\n\nCertificate of `8.8.8.8` port `443`:\n\n| Field | Value |\n| :- | :- |\n| **Address** | `8[.]8.8.8` |\n| **Port** | `443` |\n| **Common name** | `example[.]com` |\n| **Organisation** | `Example Org` |\n| **Issuer** | `O=Example Trust,CN=Example CA` |\n| **Valid from** | `2026-01-01 00:00:00 UTC` |\n| **Valid until** | `2100-01-01 00:00:00 UTC` |\n| **Serial** | `1234` |\n| **SHA-1** | `d6e427eee783aca4546e216e7d5ad2a073374936` |\n| **SHA-256** | `9f000de49c4354e3182c98c21bf4e2d531598f3da507f7dae1ac24c23dce424b` |\n| ***Alternative names*** |  |\n| **DNS** | `example[.]com` |\n| **DNS** | `www[.]example.com` |\n| **IP** | `192[.]0.2.1` |\n**TLSGrab**\n\nCertificate of `8.8.8.8` port `443`:\nAddress\n`8[.]8.8.8`\nPort\n`443`\nCommon name\n`example[.]com`\nOrganisation\n`Example Org`\nIssuer\n`O=Example Trust,CN=Example CA`\nValid from\n`2026-01-01 00:00:00 UTC`\nValid until\n`2100-01-01 00:00:00 UTC`\nSerial\n`1234`\nSHA-1\n`d6e427eee783aca4546e216e7d5ad2a073374936`\nSHA-256\n`9f000de49c4354e3182c98c21bf4e2d531598f3da507f7dae1ac24c23dce424b`\nAlternative names\n\nDNS\n`example[.]com`\nDNS\n`www[.]example.com`\nIP\n`192[.]0.2.1`",
+ "unreached": {
+  "ip.0": "an IP address in a certificate is 4 or 16 bytes, shown as the address they make; a string that is no address makes no certificate",
+  "subject.0.0": "the attribute's type: it picks the field (common name, organisation) that shows the value",
+  "subject.1.0": "the attribute's type: it picks the field (common name, organisation) that shows the value"
+ }
 }
