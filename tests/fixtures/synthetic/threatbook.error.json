@@ -1,9 +1,10 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of ThreatBook's Community IP report (https://docs.threatbook.io/api-reference/enrichment/ip-report-v1), its 429 answer: msg and response_code, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "status": 429,
  "answer": {
-  "response_code": -4,
-  "verbose_msg": "Beyond daily limitation"
+  "msg": "Beyond daily quotas limitation",
+  "response_code": 429
  },
- "reply": "ThreatBook error (code `-4`): `Beyond daily limitation`"
+ "reply": "ThreatBook refused the lookup: `Beyond daily quotas limitation` (code 429)."
 }
