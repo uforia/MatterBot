@@ -10,8 +10,9 @@ feedhistory is stdlib-only so this runs under the dependency-free CI runner.
 """
 
 import ast
+import dbm
 import os
-import shelve
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -36,13 +37,30 @@ DAY = 86400
 class PostHistoryTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.path = str(Path(self._tmp.name) / "vendor.cache")
+        self.path = str(Path(self._tmp.name) / "vendor.posts")
+        self.legacy = str(Path(self._tmp.name) / "vendor.cache")
 
     def tearDown(self):
         self._tmp.cleanup()
 
     def open(self, **kwargs):
-        return feedhistory.PostHistory(self.path, "vendor", **kwargs)
+        return feedhistory.PostHistory(self.path, "vendor", legacy_path=self.legacy, **kwargs)
+
+    def write(self, key, value):
+        """Set a key in the store from outside, as another process would."""
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT OR REPLACE INTO history (key, value) VALUES (?, ?)", (key, value))
+
+    def read(self, key):
+        with sqlite3.connect(self.path) as db:
+            return db.execute("SELECT value FROM history WHERE key = ?", (key,)).fetchone()[0]
+
+    def old_store(self, entries):
+        """The shelve this replaced, as dbm keys. Its values were pickles; these are bytes that
+        are not, so a test passes only if the copy never reads a value."""
+        with dbm.open(self.legacy, "c") as old:
+            for key in entries:
+                old[key] = b"\x80 not a pickle"
 
     def cache_files(self):
         return sorted(p.name for p in Path(self._tmp.name).iterdir())
@@ -84,7 +102,7 @@ class PostHistoryTests(unittest.TestCase):
             import os, sys
             sys.path.insert(0, {str(ROOT)!r})
             import feedhistory
-            history = feedhistory.PostHistory({self.path!r}, "vendor")
+            history = feedhistory.PostHistory({self.path!r}, "vendor", legacy_path={self.legacy!r})
             history.record({POST_A!r})
             os._exit(0)
         """)
@@ -140,12 +158,10 @@ class PostHistoryTests(unittest.TestCase):
             history.record(POST_A)
             history.complete_first_run()
         old = time.time() - 30 * DAY
-        with shelve.open(self.path) as db:
-            db[feedhistory.post_key(POST_A)] = old
+        self.write(feedhistory.post_key(POST_A), old)
         with self.open() as history:
             self.assertTrue(history.seen(POST_A, refresh=False))
-        with shelve.open(self.path) as db:
-            self.assertEqual(old, db[feedhistory.post_key(POST_A)])
+        self.assertEqual(old, self.read(feedhistory.post_key(POST_A)))
 
     def test_key_does_not_depend_on_interpreter_hash_seed(self):
         worker = textwrap.dedent(f"""
@@ -170,9 +186,9 @@ class PostHistoryTests(unittest.TestCase):
             history.record(POST_A)
             history.record(POST_B)
             history.complete_first_run()
-        with shelve.open(self.path) as db:
-            db[feedhistory.post_key(POST_A)] = time.time() - 91 * DAY
-            db[feedhistory.post_key(POST_B)] = time.time() - 89 * DAY
+        self.write(feedhistory.post_key(POST_A), time.time() - 91 * DAY)
+        self.write(feedhistory.post_key(POST_B), time.time() - 89 * DAY)
+        self.write(feedhistory._PRUNED_AT, 0)  # the copy from the old store swept just now
         with self.open(retention_days=90) as history:
             self.assertEqual(1, history.pruned)
             self.assertFalse(history.seen(POST_A))
@@ -185,12 +201,10 @@ class PostHistoryTests(unittest.TestCase):
         with self.open(retention_days=90) as history:
             history.record(POST_A)
             history.complete_first_run()
-        with shelve.open(self.path) as db:
-            db[feedhistory.post_key(POST_A)] = time.time() - 80 * DAY
+        self.write(feedhistory.post_key(POST_A), time.time() - 80 * DAY)
         with self.open(retention_days=90) as history:
             self.assertTrue(history.seen(POST_A))      # refreshes the timestamp
-        with shelve.open(self.path) as db:
-            db[feedhistory._PRUNED_AT] = 0             # force a sweep next open
+        self.write(feedhistory._PRUNED_AT, 0)          # force a sweep next open
         with self.open(retention_days=90) as history:
             self.assertEqual(0, history.pruned)
             self.assertTrue(history.seen(POST_A))
@@ -199,49 +213,96 @@ class PostHistoryTests(unittest.TestCase):
         with self.open() as history:
             history.record(POST_A)
             history.complete_first_run()
-        with shelve.open(self.path) as db:
-            db[feedhistory.post_key(POST_A)] = time.time() - 365 * DAY
-            db[feedhistory._PRUNED_AT] = time.time() - 3600
+        self.write(feedhistory.post_key(POST_A), time.time() - 365 * DAY)
+        self.write(feedhistory._PRUNED_AT, time.time() - 3600)
         with self.open() as history:
             self.assertEqual(0, history.pruned, "swept an hour ago: skip the scan")
             self.assertTrue(history.seen(POST_A))
 
-    # -- upgrade and recovery --------------------------------------------------
+    # -- the old store ---------------------------------------------------------
 
-    def test_legacy_list_cache_is_discarded_and_module_reseeds(self):
-        # The old format: one pickled list of full posts (attachment bytes
-        # included) under the module name. It is never unpickled -- the file
-        # is recreated -- and the module runs a first run, which records the
-        # current feed and posts nothing, so the upgrade re-posts nothing.
-        big = ["news", "Vendor: [Img](https://example.com/big)",
-               {"uploads": [{"filename": "big.png", "bytes": b"\x00" * 200_000}]}]
-        with shelve.open(self.path, writeback=True) as legacy:
-            legacy["vendor"] = [POST_A, big]
-        before = self.cache_size()
-        self.assertGreater(before, 200_000)
+    def test_the_keys_of_the_old_store_are_copied_and_it_is_removed(self):
+        # A module that had completed its first run under the shelve carries on
+        # where it was: no re-seed, nothing re-posted, nothing missed.
+        self.old_store([feedhistory.post_key(POST_A), feedhistory._SEEDED, feedhistory._PRUNED_AT])
+        with self.open() as history:
+            self.assertEqual(1, history.migrated)
+            self.assertFalse(history.first_run)
+            self.assertTrue(history.seen(POST_A))
+            self.assertFalse(history.seen(POST_B))
+        self.assertFalse([n for n in self.cache_files() if n.startswith("vendor.cache")], self.cache_files())
+        with self.open() as history:
+            self.assertIsNone(history.migrated, "copied once")
+            self.assertTrue(history.seen(POST_A))
+
+    def test_a_first_run_that_had_not_completed_under_the_old_store_is_still_one(self):
+        self.old_store([feedhistory.post_key(POST_A)])
+        with self.open() as history:
+            self.assertEqual(1, history.migrated)
+            self.assertTrue(history.first_run)
+            self.assertTrue(history.seen(POST_A), "the partial seed is kept, not redone")
+
+    def test_a_copied_post_is_kept_for_the_retention_from_the_copy(self):
+        self.old_store([feedhistory.post_key(POST_A), feedhistory._SEEDED])
+        with self.open() as history:
+            self.assertTrue(history.seen(POST_A))
+        self.assertAlmostEqual(time.time(), self.read(feedhistory.post_key(POST_A)), delta=60)
+
+    def test_a_new_store_is_not_overwritten_by_an_old_one_that_turns_up(self):
+        with self.open() as history:
+            history.record(POST_B)
+            history.complete_first_run()
+        self.old_store([feedhistory.post_key(POST_A)])
+        with self.open() as history:
+            self.assertIsNone(history.migrated)
+            self.assertFalse(history.seen(POST_A))
+            self.assertTrue(history.seen(POST_B))
+
+    def test_without_an_old_store_the_first_run_is_a_first_run(self):
+        with self.open() as history:
+            self.assertIsNone(history.migrated)
+            self.assertTrue(history.first_run)
+
+    def test_the_list_format_is_discarded_and_the_module_reseeds(self):
+        # The oldest format: one pickled list of full posts (attachment bytes
+        # included) under the module name. It is never read and not copied;
+        # the module runs a first run, which records the current feed and posts
+        # nothing, so the upgrade re-posts nothing.
+        with dbm.open(self.legacy, "c") as old:
+            old["vendor"] = b"\x00" * 200_000
+        self.assertGreater(self.cache_size(), 200_000)
         with self.open() as history:
             self.assertTrue(history.legacy_discarded)
+            self.assertIsNone(history.migrated)
             self.assertTrue(history.first_run)
             self.assertFalse(history.seen(POST_A))
             history.record(POST_A)
             history.complete_first_run()
-        self.assertLess(self.cache_size(), 64 * 1024, "file was recreated, not just a key deleted")
+        self.assertLess(self.cache_size(), 64 * 1024, "the old file was removed")
         with self.open() as history:
             self.assertFalse(history.first_run)
             self.assertFalse(history.legacy_discarded)
             self.assertTrue(history.seen(POST_A))
 
-    def test_empty_legacy_list_is_also_discarded(self):
-        with shelve.open(self.path, writeback=True) as legacy:
-            legacy["vendor"] = []
+    def test_an_old_store_that_cannot_be_read_is_moved_aside(self):
+        # A kill mid-write can leave a gdbm/ndbm file in no format dbm knows.
+        with open(self.legacy, "wb") as f:
+            f.write(b"not a database" * 100)
         with self.open() as history:
-            self.assertTrue(history.legacy_discarded)
+            self.assertIsNotNone(history.recovered_from)
             self.assertTrue(history.first_run)
+        self.assertTrue(any("vendor.cache.unreadable-" in n for n in self.cache_files()), self.cache_files())
+
+    def test_the_store_does_not_use_shelve_or_pickle(self):
+        source = (ROOT / "feedhistory.py").read_text()
+        for name in ("shelve", "pickle"):
+            self.assertNotIn(f"import {name}", source)
+
+    # -- recovery --------------------------------------------------------------
 
     def test_unreadable_store_is_moved_aside_and_reseeded(self):
-        # A kill mid-write can leave a gdbm/ndbm file unreadable. Failing on
-        # every cycle until an operator deletes the file by hand is the manual
-        # fix this module exists to retire.
+        # Failing on every cycle until an operator deletes the file by hand is
+        # the manual fix this module exists to retire.
         with open(self.path, "wb") as f:
             f.write(b"not a database" * 100)
         with self.open() as history:
@@ -249,16 +310,16 @@ class PostHistoryTests(unittest.TestCase):
             self.assertTrue(history.first_run)
             history.complete_first_run()
         names = self.cache_files()
-        self.assertTrue(any(".unreadable-" in n for n in names), names)
+        self.assertTrue(any("vendor.posts.unreadable-" in n for n in names), names)
         with self.open() as history:
             self.assertFalse(history.first_run)
             self.assertIsNone(history.recovered_from)
 
     @unittest.skipIf(os.geteuid() == 0, "root ignores file modes")
     def test_permission_error_is_not_treated_as_corruption(self):
-        # dbm.error includes OSError. A healthy history that is merely
-        # unreadable right now (permissions, lock, full disk) must propagate,
-        # not be moved aside and replaced by an empty store.
+        # A healthy history that is merely unreadable right now (permissions,
+        # lock, full disk) must propagate, not be moved aside and replaced by
+        # an empty store.
         with self.open() as history:
             history.record(POST_A)
             history.complete_first_run()
@@ -266,7 +327,7 @@ class PostHistoryTests(unittest.TestCase):
         for name in files:
             os.chmod(Path(self._tmp.name) / name, 0)
         try:
-            with self.assertRaises(OSError):
+            with self.assertRaises(sqlite3.OperationalError):
                 self.open()
         finally:
             for name in files:
@@ -309,6 +370,13 @@ class MatterfeedWiringTests(unittest.TestCase):
         self.assertIn("feedhistory.PostHistory", names)
         for call in self._calls():
             self.assertFalse(any(k.arg == "writeback" for k in call.keywords))
+
+    def test_run_module_hands_the_old_store_to_the_post_history(self):
+        for call in self._calls():
+            if self._dotted(call.func) == "feedhistory.PostHistory":
+                self.assertIn("legacy_path", [k.arg for k in call.keywords])
+                return
+        self.fail("no feedhistory.PostHistory call")
 
     def test_run_module_records_inside_the_per_post_loop_and_never_syncs(self):
         names = [self._dotted(c.func) for c in self._calls()]

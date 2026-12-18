@@ -265,7 +265,9 @@ class MattermostManager(object):
                         self.log.info(f"Found    : {module_name} module ...")
                     if module_name not in modules:
                         modules[module_name] = {}
-                    modules[module_name]['cache'] = f"{root}/{module_name}.cache"
+                    modules[module_name]['cache'] = f"{root}/{module_name}.posts"
+                    # The shelve the post history was kept in before; read once (feedhistory).
+                    modules[module_name]['legacy_cache'] = f"{root}/{module_name}.cache"
 
                     # Load the module settings and build the feedmap
                     settings_file = os.path.join(module_path, module_name, "settings.py")
@@ -506,12 +508,15 @@ class MattermostManager(object):
         sent_posts = []
         cache = self.modules[module_name]['cache']
         try:
-            history = feedhistory.PostHistory(cache, module_name)
+            legacy_cache = self.modules[module_name].get('legacy_cache')
+            history = feedhistory.PostHistory(cache, module_name, legacy_path=legacy_cache)
             first_run = history.first_run
             if history.recovered_from:
-                self.log.error(f"Error    : {module_name} post history {cache} was unreadable, moved to {history.recovered_from}; re-seeding ...")
+                self.log.error(f"Error    : {module_name} post history was unreadable, moved to {history.recovered_from}; re-seeding ...")
+            if history.migrated is not None:
+                self.log.info(f"Upgraded : {module_name} post history {legacy_cache} copied to {cache}: {history.migrated} post(s) ...")
             if history.legacy_discarded:
-                self.log.info(f"Upgraded : {module_name} old-format post history {cache} discarded; re-seeding ...")
+                self.log.info(f"Upgraded : {module_name} old-format post history {legacy_cache} discarded; re-seeding ...")
             if first_run:
                 self.log.info(f"Seeding  : {module_name} first run, recording the current feed without posting ...")
             else:
