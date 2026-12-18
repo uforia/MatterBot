@@ -14,9 +14,9 @@ jobs:
     name: stdlib unittest
     runs-on: [self-hosted, linux, x64, debian, build]
     steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-  
+      - uses: actions/checkout@v7
+      - run: python --version && pip install -r requirements.txt
+
       # cyberthreat finds a name's registered domain with tldextract (requirements.txt);
       # without it the module does not load and its recorded answers fail R0.
       - name: Install the packages the tests import
