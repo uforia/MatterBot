@@ -104,6 +104,16 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(_query(asked[0]), 'ip="2001:db8::1"')
         self.assertEqual(_fields(result['responses'][0])[0], ('IP', '2001:db8::1', 'ipv6-addr'))
 
+    def test_an_ipv6_address_with_a_zone_is_refused_not_echoed(self):
+        for value in ('fe80::1%`x`', 'fe80::1%eth0', 'hxxps://fe80::1%eth0/path'):
+            with self.subTest(value=value):
+                _, text, asked = _run([value])
+                self.assertEqual((text, asked), ('Hunter.how: an IPv6 address with a zone (`%`) is no indicator.', []))
+
+    def test_a_query_in_hunter_syntax_with_a_percent_sign_is_still_sent(self):
+        _, _, asked = _run(['title="100%"'])
+        self.assertEqual(_query(asked[0]), 'title="100%"')
+
     def test_a_query_in_hunter_syntax_is_sent_as_it_is_and_not_echoed(self):
         result, text, asked = _run(['port="22"', '&&', 'country="NL"'])
         self.assertEqual(_query(asked[0]), 'port="22" && country="NL"')

@@ -92,6 +92,10 @@ def _build_query(raw):
         address = str(ipaddress.ip_address(bare_first))
     except ValueError:
         address = None
+    if address and '%' in address:
+        # An IPv6 zone names an interface on one machine, and ipaddress keeps any text after
+        # the % (a backtick, a mention): refused, as cmdutils.classify() refuses it.
+        return None, 'an IPv6 address with a zone (`%`) is no indicator'
     if address:
         return f'ip="{address}"', f'IP `{address}`'
     if HOSTNAME_RE.match(bare_first.lower()):
