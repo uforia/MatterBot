@@ -1,34 +1,90 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
- "query": "8.8.8.8",
+ "note": "Not recorded from the API: built in the shapes of ThreatBook's Community IP report (https://docs.threatbook.io/api-reference/enrichment/ip-report-v1): msg, data (summary, basic, asn, ports, cas, IP) and response_code, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
  "answer": {
-  "response_code": 0,
+  "msg": "Success",
+  "response_code": 200,
   "data": {
-   "8.8.8.8": {
-    "severity": "info",
-    "judgments": [
-     "Whitelist"
+   "summary": {
+    "judgements": [
+     "Scanner",
+     "Compromised Host"
     ],
-    "tags_classes": [
-     {
-      "tags_type": "public_info",
-      "tags": [
-       "Google DNS"
-      ]
-     }
-    ],
-    "basic": {
-     "location": {
-      "country": "United States",
-      "city": "Mountain View"
-     },
-     "carrier": "Google LLC"
+    "whitelist": false,
+    "first_seen": "2026-01-02",
+    "last_seen": "2026-12-01"
+   },
+   "basic": {
+    "carrier": "Example Carrier",
+    "location": {
+     "country": "Netherlands",
+     "province": "Noord-Holland",
+     "city": "Amsterdam",
+     "lng": "4.9041",
+     "lat": "52.3676",
+     "country_code": "NL"
     }
-   }
+   },
+   "asn": {
+    "rank": 2,
+    "info": "EXAMPLE-AS, NL",
+    "number": 64496
+   },
+   "ports": [
+    {
+     "port": 443,
+     "module": "https",
+     "product": "nginx",
+     "version": "1.25",
+     "detail": "example banner"
+    },
+    {
+     "port": 22,
+     "module": "ssh",
+     "product": "OpenSSH",
+     "version": "9.6",
+     "detail": ""
+    }
+   ],
+   "cas": [
+    {
+     "protocol": "https",
+     "port": 443,
+     "digital_certificate": {
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "subject": "www.example.com",
+      "issuer": "Example CA",
+      "fingerprint": "1212121212121212121212121212121212121212",
+      "purpose": "SSL client|SSL server",
+      "verify": "SHA256withRSA",
+      "status": "0",
+      "revoked": false,
+      "begin": "2026-01-02",
+      "end": "2027-01-02",
+      "status_desc": "Valid",
+      "serial_number": "0a1b2c",
+      "revoked_time": ""
+     }
+    }
+   ],
+   "IP": "192.0.2.10"
   }
  },
- "reply": "ThreatBook (ip) for `8.8.8.8`:\n| Field | Value |\n| :- | :- |\n| **Severity** | `info` |\n| **Judgments** | `Whitelist` |\n| **Tags** | `Google DNS` |\n| **Location** | `United States / Mountain View` |\n| **ASN/Carrier** | `Google LLC` |\n| Reference | [ThreatBook](https://x.threatbook.com/v5/ip/8.8.8.8) |",
+ "reply": "**ThreatBook**\n\nThreatBook Community IP report for `192.0.2.10`:\n\n| Field | Value |\n| :- | :- |\n| **IP** | `192[.]0.2.10` |\n| **Judgements** | `Scanner, Compromised Host` |\n| **Whitelisted** | `no` |\n| **First seen** | `2026-01-02` |\n| **Last seen** | `2026-12-01` |\n| **Country** | :flag-nl: `Netherlands` |\n| **Place** | `Amsterdam, Noord-Holland` |\n| **Carrier** | `Example Carrier` |\n| **AS** | `AS64496 EXAMPLE-AS, NL` |\n| **ThreatBook** | [IP report](https://x.threatbook.com/v5/ip/192.0.2.10) |\n\n#### Open ports (2)\n\n| Port | Service | Product |\n| :- | :- | :- |\n| `443` | `https` | `nginx 1.25` |\n| `22` | `ssh` | `OpenSSH 9.6` |\n\n#### Certificates (1)\n\n| Port | Subject | Issuer | Valid | Status | SHA-256 |\n| :- | :- | :- | :- | :- | :- |\n| `443` | `www[.]example.com` | `Example CA` | `2026-01-02 to 2027-01-02` | `Valid` | `abababababababababababababababababababababababababababababababab` |\n**ThreatBook**\n\nThreatBook Community IP report for `192.0.2.10`:\nIP\n`192[.]0.2.10`\nJudgements\n`Scanner, Compromised Host`\nWhitelisted\n`no`\nFirst seen\n`2026-01-02`\nLast seen\n`2026-12-01`\nCountry\n:flag-nl: `Netherlands`\nPlace\n`Amsterdam, Noord-Holland`\nCarrier\n`Example Carrier`\nAS\n`AS64496 EXAMPLE-AS, NL`\nThreatBook\n[IP report](https://x.threatbook.com/v5/ip/192.0.2.10)\nOpen ports (2)\n- **Port**: `443` · **Service**: `https` · **Product**: `nginx 1.25`\n- **Port**: `22` · **Service**: `ssh` · **Product**: `OpenSSH 9.6`\nCertificates (1)\n- **Port**: `443` · **Subject**: `www[.]example.com` · **Issuer**: `Example CA` · **Valid**: `2026-01-02 to 2027-01-02` · **Status**: `Valid` · **SHA-256**: `abababababababababababababababababababababababababababababababab`",
  "unreached": {
-  "data.8.8.8.8.tags_classes.0.tags_type": "the module does not show it"
+  "data.IP": "the address shown is the one asked about, as the module wrote it",
+  "data.basic.location.country_code": "a flag only when it is two letters; else the country's name is shown",
+  "data.basic.location.lat": "not shown",
+  "data.basic.location.lng": "not shown",
+  "data.cas.0.digital_certificate.fingerprint": "the table shows the SHA-256",
+  "data.cas.0.digital_certificate.purpose": "not shown",
+  "data.cas.0.digital_certificate.revoked_time": "only whether it is revoked is shown",
+  "data.cas.0.digital_certificate.serial_number": "not shown",
+  "data.cas.0.digital_certificate.status": "status_desc is shown; the code only without it",
+  "data.cas.0.digital_certificate.verify": "not shown",
+  "data.cas.0.protocol": "the certificates table shows the port",
+  "data.ports.0.detail": "a service's banner; not shown",
+  "data.ports.1.detail": "a service's banner; not shown",
+  "msg": "ThreatBook's word for success; not shown"
  }
 }
