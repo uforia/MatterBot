@@ -1,0 +1,92 @@
+{
+ "note": "Not recorded from the API: built in the shapes of the Onyphe summary API (https://search.onyphe.io/docs/general-apis/summary): count, error, myip, page, results with @category and @timestamp, status, text, took and total; the categories' fields as the Cortex Onyphe analyzer reads them, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "fakes": [
+  "tldextract"
+ ],
+ "answer": {
+  "count": 5,
+  "error": 0,
+  "max_page": 1,
+  "myip": "198.51.100.7",
+  "page": 1,
+  "page_size": 5,
+  "results": [
+   {
+    "@category": "geoloc",
+    "@timestamp": "2026-12-01T00:00:00.000Z",
+    "seen_date": "2026-12-01",
+    "ip": "192.0.2.10",
+    "country": "NL",
+    "city": "Amsterdam",
+    "organization": "Example Org",
+    "asn": "AS64496",
+    "subnet": "192.0.2.0/24"
+   },
+   {
+    "@category": "inetnum",
+    "@timestamp": "2026-12-01T00:00:00.000Z",
+    "seen_date": "2026-12-01",
+    "ip": "192.0.2.10",
+    "subnet": "192.0.2.0/24",
+    "organization": "Example Org",
+    "country": "NL"
+   },
+   {
+    "@category": "threatlist",
+    "@timestamp": "2026-12-02T00:00:00.000Z",
+    "seen_date": "2026-12-02",
+    "ip": "192.0.2.10",
+    "threatlist": "example-blocklist",
+    "subnet": "192.0.2.0/24"
+   },
+   {
+    "@category": "resolver",
+    "@timestamp": "2026-12-03T00:00:00.000Z",
+    "seen_date": "2026-12-03",
+    "ip": "192.0.2.10",
+    "hostname": "www.example.com",
+    "domain": "example.com",
+    "type": "reverse"
+   },
+   {
+    "@category": "datascan",
+    "@timestamp": "2026-12-04T00:00:00.000Z",
+    "seen_date": "2026-12-04",
+    "ip": "192.0.2.10",
+    "port": 443,
+    "transport": "tcp",
+    "protocol": "http",
+    "hostname": [
+     "www.example.com",
+     "mail.example.com"
+    ],
+    "domain": [
+     "example.com"
+    ],
+    "product": "nginx"
+   }
+  ],
+  "status": "ok",
+  "text": "Success",
+  "took": 0.1,
+  "total": 5
+ },
+ "reply": "**Onyphe**\n\nOnyphe summary for IP `192.0.2.10`, last 30 days (5 records):\n\n#### Geolocation (1)\n\n| Seen | Subnet | Country | City | Organization | AS |\n| :- | :- | :- | :- | :- | :- |\n| `2026-12-01` | `192.0.2.0/24` | `NL` | `Amsterdam` | `Example Org` | `AS64496` |\n\n#### Network (1)\n\n| Seen | Subnet | Country | Organization |\n| :- | :- | :- | :- |\n| `2026-12-01` | `192.0.2.0/24` | `NL` | `Example Org` |\n\n#### Threat lists (1)\n\n| Seen | Threat list | Subnet |\n| :- | :- | :- |\n| `2026-12-02` | `example-blocklist` | `192.0.2.0/24` |\n\n#### DNS resolutions (1)\n\n| Seen | Host name | Domain |\n| :- | :- | :- |\n| `2026-12-03` | `www[.]example.com` | `example[.]com` |\n\n#### Services seen (1)\n\n| Seen | Port | Transport | Protocol | Host name | Domain | Product |\n| :- | :- | :- | :- | :- | :- | :- |\n| `2026-12-04` | `443` | `tcp` | `http` | `www[.]example.com, mail[.]example.com` | `example[.]com` | `nginx` |\n**Onyphe**\n\nOnyphe summary for IP `192.0.2.10`, last 30 days (5 records):\nGeolocation (1)\n- **Seen**: `2026-12-01` · **Subnet**: `192.0.2.0/24` · **Country**: `NL` · **City**: `Amsterdam` · **Organization**: `Example Org` · **AS**: `AS64496`\nNetwork (1)\n- **Seen**: `2026-12-01` · **Subnet**: `192.0.2.0/24` · **Country**: `NL` · **Organization**: `Example Org`\nThreat lists (1)\n- **Seen**: `2026-12-02` · **Threat list**: `example-blocklist` · **Subnet**: `192.0.2.0/24`\nDNS resolutions (1)\n- **Seen**: `2026-12-03` · **Host name**: `www[.]example.com` · **Domain**: `example[.]com`\nServices seen (1)\n- **Seen**: `2026-12-04` · **Port**: `443` · **Transport**: `tcp` · **Protocol**: `http` · **Host name**: `www[.]example.com, mail[.]example.com` · **Domain**: `example[.]com` · **Product**: `nginx`",
+ "unreached": {
+  "myip": "the bot's own address as Onyphe saw it; not shown",
+  "results.0.@category": "a section heading only when it is a category name; else the section is \"other\"",
+  "results.0.@timestamp": "the day seen is read from seen_date, which every record here has",
+  "results.1.@category": "a section heading only when it is a category name; else the section is \"other\"",
+  "results.1.@timestamp": "the day seen is read from seen_date, which every record here has",
+  "results.2.@category": "a section heading only when it is a category name; else the section is \"other\"",
+  "results.2.@timestamp": "the day seen is read from seen_date, which every record here has",
+  "results.3.@category": "a section heading only when it is a category name; else the section is \"other\"",
+  "results.3.@timestamp": "the day seen is read from seen_date, which every record here has",
+  "results.3.type": "not a column of the table",
+  "results.4.@category": "a section heading only when it is a category name; else the section is \"other\"",
+  "results.4.@timestamp": "the day seen is read from seen_date, which every record here has",
+  "status": "Onyphe's word for success; not shown",
+  "text": "Onyphe's word for success; not shown"
+ }
+}

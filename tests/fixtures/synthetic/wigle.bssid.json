@@ -1,0 +1,67 @@
+{
+ "note": "Not recorded from the API: built in the shapes of WiGLE's API v2 as its OpenAPI description gives it (https://api.wigle.net/swagger.json, WiFiNetworkDetailResponse of WiFiNetworkWithLocation), with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "00:00:5E:00:53:01",
+ "answer": {
+  "success": true,
+  "cdma": false,
+  "gsm": false,
+  "lte": false,
+  "nr": false,
+  "wcdma": false,
+  "wifi": true,
+  "addresses": [],
+  "results": [
+   {
+    "trilat": 52.3676,
+    "trilong": 4.9041,
+    "ssid": "ExampleNet",
+    "qos": 2,
+    "transid": "20261201-00001",
+    "firsttime": "2026-01-01T00:00:00.000Z",
+    "lasttime": "2026-12-01T00:00:00.000Z",
+    "lastupdt": "2026-12-01T00:00:00.000Z",
+    "netid": "00:00:5E:00:53:01",
+    "name": null,
+    "type": "infra",
+    "comment": null,
+    "wep": "2",
+    "bcninterval": 0,
+    "freenet": "?",
+    "dhcp": "?",
+    "paynet": "?",
+    "userfound": false,
+    "channel": 6,
+    "frequency": 2437,
+    "rcois": "",
+    "encryption": "wpa2",
+    "road": "Example Street",
+    "city": "Amsterdam",
+    "housenumber": "1",
+    "postalcode": "1000 AA",
+    "country": "NL",
+    "region": "NH",
+    "locationData": [
+     {
+      "latitude": 52.3676,
+      "longitude": 4.9041,
+      "time": "2026-12-01T00:00:00.000Z",
+      "ssid": "ExampleNet"
+     }
+    ]
+   }
+  ]
+ },
+ "reply": "**WiGLE**\n\nWiGLE record for BSSID `00:00:5E:00:53:01`:\n\n| Field | Value |\n| :- | :- |\n| **BSSID** | `00:00:5E:00:53:01` |\n| **SSID** | `ExampleNet` |\n| **Type** | `infra` |\n| **Encryption** | `wpa2` |\n| **Channel** | `6` |\n| **Frequency (MHz)** | `2437` |\n| **First seen** | `2026-01-01` |\n| **Last seen** | `2026-12-01` |\n| **Address** | `Example Street 1, 1000 AA Amsterdam, NH, NL` |\n| **Location** | `52.36760,4.90410` |\n| **Map** | [OpenStreetMap](https://www.openstreetmap.org/?mlat=52.36760&mlon=4.90410#map=18/52.36760/4.90410) |\n| **Observations** | `1` |\n**WiGLE**\n\nWiGLE record for BSSID `00:00:5E:00:53:01`:\nBSSID\n`00:00:5E:00:53:01`\nSSID\n`ExampleNet`\nType\n`infra`\nEncryption\n`wpa2`\nChannel\n`6`\nFrequency (MHz)\n`2437`\nFirst seen\n`2026-01-01`\nLast seen\n`2026-12-01`\nAddress\n`Example Street 1, 1000 AA Amsterdam, NH, NL`\nLocation\n`52.36760,4.90410`\nMap\n[OpenStreetMap](https://www.openstreetmap.org/?mlat=52.36760&mlon=4.90410#map=18/52.36760/4.90410)\nObservations\n`1`",
+ "unreached": {
+  "results.0.dhcp": "not shown",
+  "results.0.freenet": "not shown",
+  "results.0.lastupdt": "last seen is read from lasttime, which the record has",
+  "results.0.locationData.0.ssid": "observations are counted, not shown",
+  "results.0.locationData.0.time": "observations are counted, not shown",
+  "results.0.netid": "the BSSID shown is the one asked about, as the module wrote it",
+  "results.0.paynet": "not shown",
+  "results.0.rcois": "not shown",
+  "results.0.transid": "not shown",
+  "results.0.wep": "not shown"
+ }
+}

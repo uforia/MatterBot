@@ -1,0 +1,10 @@
+{
+ "note": "Not recorded from the API: built in the shapes of a Hunter.how answer that refuses the query: a code other than 200 and a message, as uncover (projectdiscovery) reads it; the code is made up, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "query": "192.0.2.10",
+ "answer": {
+  "code": 4001,
+  "message": "made-up refusal",
+  "data": null
+ },
+ "reply": "Hunter.how refused the query: `made-up refusal` (code 4001)."
+}
