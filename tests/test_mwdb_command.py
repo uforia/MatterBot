@@ -131,6 +131,13 @@ class HashTests(unittest.TestCase):
         self.assertEqual(result['uploads'], [{'filename': f'mwdb-{SHA256}.zip', 'bytes': b'PK-zip-bytes'}])
         self.assertIn(f'Sample attached: `mwdb-{SHA256}.zip`', text)
 
+    def test_an_id_with_a_line_break_is_refused(self):
+        # `$` matches before a final line break: the id is matched whole, so it never reaches a path or the reply.
+        broken = dict(FILE, id=SHA256 + '\n')
+        result, sent = _process([SHA256], {f'object/{SHA256}': _generic(broken), f'file/{SHA256}': broken})
+        self.assertEqual(_text(result), 'Failed MWDB lookup, try again later ...')
+        self.assertEqual([path for path, *_ in sent], [f'object/{SHA256}'])
+
     def test_another_hash_asks_for_the_file_at_once(self):
         result, sent = _process([MD5.upper()], {f'file/{MD5}': FILE})
         # The download is asked for by the id MWDB answered, not by what was typed.

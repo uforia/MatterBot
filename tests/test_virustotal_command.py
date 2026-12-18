@@ -223,6 +223,17 @@ class MitreTests(unittest.TestCase):
         self.assertNotIn('evil.example', outside)
         self.assertIn('| `TTP` | `[x](https://evil.example/id)` | `Not an ATT&CK id` |', text)
 
+    def test_an_id_with_a_line_break_is_no_attack_id(self):
+        # `$` matches before a final line break: the ids are matched whole, so none ends a pivoting line early.
+        answer = copy.deepcopy(MITRE)
+        tactic = answer['data']['Zenbox']['tactics'][0]
+        tactic['id'] = 'TA0002\n'
+        tactic['techniques'][0]['id'] = 'T1059\n'
+        text = _text(_process([EICAR], _file_answers(**{'/behaviour_mitre_trees': FakeResponse(answer)}))[0])
+        self.assertIn('TTP MITRE IDs for easy pivoting: `T1059 T1059.001`', text)
+        self.assertIn('Tactic MITRE IDs for easy pivoting: `TA0005`', text)
+        self.assertNotIn('](https://attack.mitre.org/tactics/TA0002', text)
+
     def test_a_failing_attack_lookup_does_not_cost_the_file_answer(self):
         for failure in (RuntimeError('boom'), FakeResponse(ValueError('not json')), FakeResponse({}, 500)):
             with self.subTest(failure=failure):
@@ -254,7 +265,7 @@ class MalpediaTests(unittest.TestCase):
         self.assertFalse([url for url, _ in sent if 'malpedia' in url])
 
     def test_a_ruleset_name_that_is_not_a_plain_name_is_not_requested(self):
-        result, sent = _process([EICAR], _file_answers(**{f'files/{EICAR}': self._file('../../x', 'a b', '')}))
+        result, sent = _process([EICAR], _file_answers(**{f'files/{EICAR}': self._file('../../x', 'a b', '', 'win.example\n')}))
         self.assertFalse([url for url, _ in sent if 'malpedia' in url])
         self.assertNotIn('uploads', result['messages'][0])
 
