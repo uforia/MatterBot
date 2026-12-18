@@ -41,6 +41,7 @@ import uuid
 
 from commands import cmdutils
 from matterbot_core import sanitize_tool_output
+from matterbot_formatting import sanitize_inline, sanitize_prose
 
 log = logging.getLogger('MatterBot')
 
@@ -357,6 +358,17 @@ def highlight_indicators(text):
         pos = match.end()
     out.append(_WORD_RE.sub(_highlight_word, text[pos:]))
     return ''.join(out)
+
+
+def model_prose(text):
+    """The model's text as it is posted: its indicators in code spans, and no
+    mention or link of its own (see sanitize_prose(), which has the last word).
+
+    The model quotes the tool results it reads, and those hold text an attacker
+    controls: a WHOIS field could otherwise have the bot notify the channel or
+    post a link. Every text of the model's that the analyst posts goes through here.
+    """
+    return sanitize_prose(highlight_indicators(text))
 
 
 _HOST_PORT_RE = re.compile(r'^(.+):(\d{1,5})$')
@@ -2449,7 +2461,7 @@ class AIAnalyst(object):
             seen.add((module, value))
             log.info('ai: follow-up module=%s query=%r thread=%s', module, value, ctx['rootid'])
             reason = ' '.join(reason.replace('`', '').split())[:_FOLLOWUP_REASON_CHARS]
-            lines.append(f'- `{binds[0]} {value}`: {highlight_indicators(reason)}')
+            lines.append(f'- `{binds[0]} {value}`: {model_prose(reason)}')
         if not clean:
             # The model wrote nothing but follow-ups: an empty answer helps nobody.
             clean = 'I have no answer for this one.'
@@ -2521,7 +2533,7 @@ class AIAnalyst(object):
                     parts.append(f'I have no example query for {names}.')
                 else:
                     parts.append(f'**Example hunt** ({language}) for {names}:\n'
-                                 f'{highlight_indicators(content)}\n\n_{HUNT_CAVEAT}_')
+                                 f'{model_prose(content)}\n\n_{HUNT_CAVEAT}_')
         for value in unsafe:
             shown = ''.join(ch for ch in value if ch not in '`\n\r')
             parts.append(f'_Left out: `{shown}` has a character in it that is not safe to '
@@ -2644,9 +2656,9 @@ class AIAnalyst(object):
                 # Fall back to the reasoning before claiming defeat: when the
                 # model answered in `reasoning` only, saying we have no answer is
                 # simply false. Deliberately the answer path only -- the per-round
-                # progress relay above stays content-only, because reasoning over
-                # an <untrusted_tool_result> quotes it verbatim and the render
-                # sanitizer for that (#430) does not exist yet.
+                # progress relay below stays content-only: reasoning over an
+                # <untrusted_tool_result> quotes it verbatim, every round. What is
+                # relayed goes through model_prose() like the answer (#430).
                 content = (reply.get('content') or '').strip()
                 reasoning = (reply.get('reasoning') or '').strip()
                 # In prompt tool mode the system prompt itself spells out the
@@ -2734,7 +2746,7 @@ class AIAnalyst(object):
 
     async def _post_progress_text(self, ctx, text):
         """Relay the model's own narration of what it is doing, mid-turn."""
-        await self.post(ctx['chanid'], highlight_indicators(text), ctx['rootid'],
+        await self.post(ctx['chanid'], model_prose(text), ctx['rootid'],
                         {PROP_KEY: PROP_PROGRESS})
 
     async def _post_progress(self, ctx, tool_calls):
@@ -2755,7 +2767,8 @@ class AIAnalyst(object):
             if isinstance(name, str) and name in known and name not in modules:
                 modules.append(name)
         named = '; '.join(
-            f'`{q}` with {", ".join(modules)}' if modules else f'`{q}`'
+            f'`{sanitize_inline(q)}` with {", ".join(modules)}' if modules
+            else f'`{sanitize_inline(q)}`'
             for q, modules in lookups.items())
         if not named:
             return
@@ -2792,16 +2805,16 @@ class AIAnalyst(object):
         # model suggests, checked here, and the offer of a hunt query.
         offer = self._hunt_offer(text)
         text, deeper = self._go_deeper(text, state, ctx, sources, evidence)
-        text = f'{highlight_indicators(text)}{deeper}{offer}'
+        text = f'{model_prose(text)}{deeper}{offer}'
         body = text
         if sources:
             # Each indicator once, in a code span like those in the answer, with the
-            # sources asked about it. `query` is the model's own argument; one with a
-            # backtick is refused before it runs, but should that change, it still
-            # must not close the span.
+            # sources asked about it. `query` is the model's own argument, as it
+            # wrote it: classify() looked at it stripped, so a line break around it
+            # would still end the span. sanitize_inline() takes those and backticks out.
             by_query = {}
             for name, query, status in sources:
-                by_query.setdefault(str(query).replace('`', ''), []).append(f'{name} → {status}')
+                by_query.setdefault(sanitize_inline(query), []).append(f'{name} → {status}')
             queried = '; '.join(f"`{query}`: {', '.join(results)}"
                                 for query, results in by_query.items())
             body = f'{text}\n\n_Queried {queried}_'
@@ -2812,7 +2825,7 @@ class AIAnalyst(object):
             # of which source is the point.
             by_query = {}
             for name, query, status in ctx['incomplete']:
-                by_query.setdefault(str(query).replace('`', ''), []).append(f'{name} ({status})')
+                by_query.setdefault(sanitize_inline(query), []).append(f'{name} ({status})')
             missing = '; '.join(f"`{query}`: {', '.join(items)}"
                                 for query, items in by_query.items())
             body = (f'{body}\n\n_Incomplete: {missing}. This read rests on fewer sources '
@@ -2833,5 +2846,5 @@ class AIAnalyst(object):
         if state.mode != 'full':
             return
         for name, query, result in evidence:
-            await self.post(ctx['chanid'], f'**{name}** — `{query}`\n{result}', ctx['rootid'],
-                            {PROP_KEY: PROP_EVIDENCE})
+            await self.post(ctx['chanid'], f'**{name}** — `{sanitize_inline(query)}`\n{result}',
+                            ctx['rootid'], {PROP_KEY: PROP_EVIDENCE})

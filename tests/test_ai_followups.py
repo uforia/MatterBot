@@ -166,6 +166,10 @@ class GoDeeperTests(unittest.IsolatedAsyncioTestCase):
                       f'- `@crtsh evil.example.com`: {WHY}', text)
         self.assertNotIn('Follow-up:', text)
 
+    async def test_a_reason_mentions_no_one(self):
+        text, _llm = await self._text(f'{VERDICT}\nFollow-up: crtsh evil.example.com -- {WHY} @here')
+        self.assertIn(f'- `@crtsh evil.example.com`: {WHY} @\u200bhere', text)
+
     async def test_a_reason_that_names_nothing_from_the_evidence_is_dropped(self):
         text, _llm = await self._text(
             f'{VERDICT}\nFollow-up: crtsh evil.example.com -- would add more context')
@@ -411,6 +415,16 @@ class HuntTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(post['text'].startswith('**Example hunt** (kql) for `evil.example.com`:'))
         self.assertIn('DnsEvents | where Name == "evil.example.com"', post['text'])
         self.assertTrue(post['text'].endswith(f'_{ai_analyst.HUNT_CAVEAT}_'))
+
+    async def test_the_query_stays_as_written_and_the_text_around_it_mentions_no_one(self):
+        # The model writes the query; it may quote what it read about the indicator.
+        llm = FakeLLM([_answer('@all see https://evil.example/kb first.\n'
+                               '```kql\nDnsEvents | where Name == "evil.example.com" '
+                               '| project @timestamp\n```')])
+        post, _llm = await self._hunt('@ai hunt kql', llm=llm)
+        self.assertIn('@\u200ball see `https://evil.example/kb` first.\n'
+                      '```kql\nDnsEvents | where Name == "evil.example.com" | project @timestamp\n```',
+                      post['text'])
 
     async def test_it_runs_no_lookups_and_spends_no_budget(self):
         executor = StubExecutor()
