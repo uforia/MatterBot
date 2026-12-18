@@ -18,30 +18,9 @@ import unicodedata
 
 log = logging.getLogger('MatterBot')
 
-### Dynamic configuration loader (do not change/edit)
-from importlib import import_module
-from types import SimpleNamespace
-from pathlib import Path
-_pkg = __package__ or Path(__file__).parent.name
-def _load(module_name):
-    try:
-        return import_module(f".{module_name}", package=_pkg)
-    except ModuleNotFoundError:
-        try:
-            return import_module(module_name)
-        except ModuleNotFoundError:
-            return None
-_defaults = _load("defaults")
-_settings = _load("settings")
-_settings_dict = {
-    k: v
-    for mod in (_defaults, _settings)
-    if mod
-    for k, v in vars(mod).items()
-    if not k.startswith("__")
-}
-settings = SimpleNamespace(**_settings_dict)
-### Loader end, actual module functionality starts here
+from commands import cmdutils
+
+settings = cmdutils.load_settings(__package__, __file__)
 
 # The site's API is gone (https://unprotect.it/api answers 404). The project
 # keeps what the site shows in a public repository, one folder per entry:

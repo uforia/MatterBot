@@ -7,40 +7,14 @@ from matterbot_formatting import sanitize_inline
 
 log = logging.getLogger("MatterBot")
 
-### Dynamic configuration loader (do not change/edit)
-from importlib import import_module
-from types import SimpleNamespace
-from pathlib import Path
+from commands import cmdutils
 
-_pkg = __package__ or Path(__file__).parent.name
-
-
-def _load(module_name):
-    try:
-        return import_module(f".{module_name}", package=_pkg)
-    except ModuleNotFoundError:
-        try:
-            return import_module(module_name)
-        except ModuleNotFoundError:
-            return None
-
-
-_defaults = _load("defaults")
-_settings = _load("settings")
-_settings_dict = {
-    k: v
-    for mod in (_defaults, _settings)
-    if mod
-    for k, v in vars(mod).items()
-    if not k.startswith("__")
-}
-settings = SimpleNamespace(**_settings_dict)
-### Loader end, actual module functionality starts here
+settings = cmdutils.load_settings(__package__, __file__)
 
 # Import the store under the same package-aware loader so it works whether
 # matterbot is launched from the project root (commands on sys.path as a
 # flat namespace) or as a package (commands.watch.store).
-_store = _load("store")
+_store = cmdutils.load_module(__package__, __file__, "store")
 if _store is None:
     # Should never happen — store.py ships in the same directory as this
     # module. If it does, the command degrades to "no-op with clear error"

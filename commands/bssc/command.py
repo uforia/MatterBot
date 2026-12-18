@@ -11,34 +11,12 @@ import ipaddress
 import requests
 import urllib.parse
 
-### Dynamic configuration loader (do not change/edit)
-from importlib import import_module
-from types import SimpleNamespace
-from pathlib import Path
 import logging
 from commands import cmdutils
 
 log = logging.getLogger('MatterBot')
-_pkg = __package__ or Path(__file__).parent.name
-def _load(module_name):
-    try:
-        return import_module(f".{module_name}", package=_pkg)
-    except ModuleNotFoundError:
-        try:
-            return import_module(module_name)
-        except ModuleNotFoundError:
-            return None
-_defaults = _load("defaults")
-_settings = _load("settings")
-_settings_dict = {
-    k: v
-    for mod in (_defaults, _settings)
-    if mod
-    for k, v in vars(mod).items()
-    if not k.startswith("__")
-}
-settings = SimpleNamespace(**_settings_dict)
-### Loader end, actual module functionality starts here
+
+settings = cmdutils.load_settings(__package__, __file__)
 
 _SOURCE = 'Broadcom Symantec Security Cloud'
 _MARKDOWN = 'x-mb:markdown'

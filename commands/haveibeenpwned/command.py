@@ -14,33 +14,12 @@ import re
 import requests
 import urllib.parse
 
-### Dynamic configuration loader (do not change/edit)
-from importlib import import_module
-from types import SimpleNamespace
-from pathlib import Path
 import logging
+from commands import cmdutils
 
 log = logging.getLogger('MatterBot')
-_pkg = __package__ or Path(__file__).parent.name
-def _load(module_name):
-    try:
-        return import_module(f".{module_name}", package=_pkg)
-    except ModuleNotFoundError:
-        try:
-            return import_module(module_name)
-        except ModuleNotFoundError:
-            return None
-_defaults = _load("defaults")
-_settings = _load("settings")
-_settings_dict = {
-    k: v
-    for mod in (_defaults, _settings)
-    if mod
-    for k, v in vars(mod).items()
-    if not k.startswith("__")
-}
-settings = SimpleNamespace(**_settings_dict)
-### Loader end, actual module functionality starts here
+
+settings = cmdutils.load_settings(__package__, __file__)
 
 # The HIBP API v3 as documented at https://haveibeenpwned.com/API/v3.
 _EMAIL_RE = re.compile(r'[^@\s/\\?#%`|<>"\']{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}')
