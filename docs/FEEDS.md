@@ -20,14 +20,18 @@ The currently supported sources are listed below:
 | Asec Ahnlab Threat Intelligence                                                                  | RSS            | No               | No                |
 | Attackiq Threat Intelligence                                                                     | RSS            | No               | No                |
 | Australian Cyber Security Centre                                                                 | RSS            | No               | No                |
+| AWS Security Bulletins                                                                           | RSS            | No               | No                |
 | Bad Sector Labs Newsletter                                                                       | RSS            | No               | No                |
 | Barracuda Threat Intelligence                                                                    | RSS            | No               | No                |
 | Bishop Fox Offensive Security                                                                    | RSS            | No               | No                |
+| Bitdefender Labs                                                                                 | RSS            | No               | No                |
 | Bleepingcomputer News                                                                            | RSS            | No               | No                |
 | Bluesky Social Network                                                                           | RSS            | No               | No                |
+| Bosch PSIRT Advisories                                                                           | RSS            | No               | No                |
 | Breakglass Intelligence Blog                                                                     | RSS            | No               | No                |
 | Broadcom Symantec                                                                                | RSS            | No               | No                |
 | Bruce Schneier's Blog                                                                            | RSS            | No               | No                |
+| BushidoToken Threat Intel                                                                        | RSS            | No               | No                |
 | Canadian Centre for Cyber Security                                                               | RSS            | No               | No                |
 | CERT Bundesrepublik Deutschland                                                                  | RSS            | No               | No                |
 | CERT Česká Republika                                                                             | RSS            | No               | No                |
@@ -49,15 +53,20 @@ The currently supported sources are listed below:
 | CERT Репу̀блика Бълга̀рия (BG)                                                                     | RSS            | No               | No                |
 | CERT Україна (UA)                                                                                | RSS            | No               | No                |
 | CERT 中華人民共和國香港特別行政區 (HK)                                                              | RSS            | No               | No                |
+| CERT/CC Vulnerability Notes                                                                      | RSS            | No               | No                |
 | Checkmarx Application Security Blog                                                              | RSS            | No               | No                |
 | Checkpoint (Email) Security Research                                                             | RSS            | No               | No                |
 | Cisco Security Advisories                                                                        | RSS            | No               | No                |
 | CiscoTalos Threat Intelligence                                                                   | RSS            | No               | No                |
 | CISecurity                                                                                       | RSS            | No               | No                |
+| Citizen Lab Research                                                                             | RSS            | No               | No                |
 | Claroty Vulnerability Disclosures                                                                | RSS            | No               | No                |
 | Cloudseclist Newsletter                                                                          | RSS            | No               | No                |
 | CSHub (configurable list of CSHub feeds)                                                         | RSS            | No               | No                |
+| CTO at NCSC Weekly Summary                                                                       | RSS            | No               | No                |
 | Cybereason Threat Intelligence                                                                   | RSS            | No               | No                |
+| CyberScoop News                                                                                  | RSS            | No               | No                |
+| Cybersecurity Dive News                                                                          | RSS            | No               | No                |
 | Cyble Threat Intelligence                                                                        | RSS            | No               | No                |
 | DarkNet Blog                                                                                     | RSS            | No               | No                |
 | Darkowl Darkweb Intelligence                                                                     | RSS            | No               | No                |
@@ -70,11 +79,13 @@ The currently supported sources are listed below:
 | DeiC Sikkerhed/DKCERT                                                                            | RSS            | No               | No                |
 | Deutsche Telekom CERT                                                                            | RSS            | No               | No                |
 | DIVD CSIRT                                                                                       | RSS            | No               | No                |
+| Doyensec Blog                                                                                    | RSS            | No               | No                |
 | Dragos OT Security                                                                               | RSS            | No               | No                |
 | Eclecticiq Intelligence Research                                                                 | RSS            | No               | No                |
 | Eclypsium Threat Research                                                                        | RSS            | No               | No                |
 | Elastic Security Labs                                                                            | RSS            | No               | No                |
 | European Union Vulnerability Database                                                            | JSON           | No               | No                |
+| Eye Security Research                                                                            | RSS            | No               | No                |
 | F5 Labs Threat Intelligence                                                                      | RSS            | No               | No                |
 | FalconForce                                                                                      | RSS            | No               | No                |
 | FieldEffect Threat Intelligence                                                                  | RSS            | No               | No                |
@@ -82,22 +93,30 @@ The currently supported sources are listed below:
 | Fortinet PSIRT/Threat Research Blogs                                                             | RSS            | No               | No                |
 | GBHackers News                                                                                   | RSS            | No               | No                |
 | Gendigital Threat Research                                                                       | RSS            | No               | No                |
+| GitLab Patch Releases                                                                            | RSS            | No               | No                |
 | Google Cloud Threat Intelligence                                                                 | RSS            | No               | No                |
+| Google Project Zero                                                                              | RSS            | No               | No                |
 | Google Security Blog                                                                             | RSS            | No               | No                |
 | GreyNoise Threat Intelligence                                                                    | RSS            | No               | No                |
 | Group-IB Blog                                                                                    | RSS            | No               | No                |
 | Hacktron AI Threat Research                                                                      | RSS            | No               | No                |
 | Harfanglab Threat Intelligence                                                                   | RSS            | No               | No                |
+| Have I Been Pwned Latest Breaches                                                                | RSS            | No               | No                |
 | Helpnet Security                                                                                 | RSS            | No               | No                |
 | Horizon3 Threat Research                                                                         | RSS            | No               | No                |
 | Hudson Rock Infostealers                                                                         | RSS            | No               | No                |
 | Huntress Threat Intelligence                                                                     | RSS            | No               | No                |
 | IBM X-Force Threat Reports                                                                       | RSS            | No               | No                |
 | ICHI Internet Cyber Health Index                                                                 | RSS            | No               | No                |
+| Intel 471 Blog                                                                                   | RSS            | No               | No                |
 | Internet Crime Complaint Center Industry Alerts                                                  | RSS            | No               | No                |
 | Internet Crime Complaint Center Press Releases                                                   | RSS            | No               | No                |
 | Imperva Security Blog                                                                            | RSS            | No               | No                |
+| Ivanti Security Advisories                                                                       | RSS            | No               | No                |
 | Jamf Apple Security Research                                                                     | RSS            | No               | No                |
+| Japan Vulnerability Notes (JVN)                                                                  | RSS            | No               | No                |
+| Jenkins Security Advisories                                                                      | RSS            | No               | No                |
+| JPCERT/CC Blog                                                                                   | RSS            | No               | No                |
 | JPCERT/CC Warnings & Emergency Bulletins                                                         | RSS            | No               | No                |
 | Kaspersky SecureList News                                                                        | RSS            | No               | No                |
 | Kevin Beaumont@Medium (DoublePulsar)                                                             | RSS            | No               | No                |
@@ -106,15 +125,20 @@ The currently supported sources are listed below:
 | KnowBe4 News                                                                                     | RSS            | No               | No                |
 | KQLQuery Blog                                                                                    | RSS            | No               | No                |
 | KrebsOnSecurity Blog                                                                             | RSS            | No               | No                |
+| Kubernetes CVE Feed                                                                              | RSS            | No               | No                |
 | Kyberturvallisuuskeskuksen Suomi (NCSC-FI)                                                       | RSS            | No               | No                |
 | Lab52 Threat Intelligence                                                                        | RSS            | No               | No                |
 | MajorLeagueHacking News                                                                          | RSS            | No               | No                |
+| Malware-Traffic-Analysis                                                                         | RSS            | No               | No                |
 | Mastodon Social Network                                                                          | RSS            | No               | No                |
 | MatterBot Github                                                                                 | RSS            | No               | No                |
 | Microsoft Vulnerability & Threat Reports                                                         | RSS            | No               | No                |
 | Morphisec Threat Intelligence                                                                    | RSS            | No               | No                |
+| Moxa Security Advisories                                                                         | RSS            | No               | No                |
 | Nasjonal sikkerhetsmyndighet (NorCERT)                                                           | RSS            | No               | No                |
 | Nationellt CSIRT Sverige                                                                         | RSS            | No               | No                |
+| Natto Thoughts                                                                                   | RSS            | No               | No                |
+| NCSC Ireland Alerts & Advisories                                                                 | RSS            | No               | No                |
 | Netwitness Intelligence                                                                          | RSS            | No               | No                |
 | Nextron Systems Blog                                                                             | RSS            | No               | No                |
 | NCSC Nederland Nieuws                                                                            | RSS            | No               | No                |
@@ -139,8 +163,11 @@ The currently supported sources are listed below:
 | PhishingCatcher (suspicious-domains log watcher, scores hits against your configured domains)    | Log file       | No               | No                |
 | Portswigger Threat Research                                                                      | RSS            | No               | No                |
 | Prodaft Threat Intelligence                                                                      | RSS            | No               | No                |
+| Proofpoint Threat Insight                                                                        | RSS            | No               | No                |
 | Pulsedive Threat Intelligence                                                                    | RSS            | No               | No                |
+| QNAP Security Advisories                                                                         | RSS            | No               | No                |
 | Qualys Threat Research                                                                           | RSS            | No               | No                |
+| Quarkslab Blog                                                                                   | RSS            | No               | No                |
 | Quesma LLM Blog                                                                                  | RSS            | No               | No                |
 | R136a1 Malware Analysis                                                                          | RSS            | No               | No                |
 | RansomLook (with support for detection of keywords/regex)                                        | JSON           | No               | No                |
@@ -152,17 +179,20 @@ The currently supported sources are listed below:
 | Reddit (configurable list of subreddits)                                                         | RSS            | No               | No                |
 | Red Hat Product Advisories                                                                       | RSS            | No               | No                |
 | Reliaquest Security Blog                                                                         | RSS            | No               | No                |
+| Risky Bulletin                                                                                   | RSS            | No               | No                |
 | RST Cloud Intelligence                                                                           | RSS            | No               | No                |
 | runZero Threat Intelligence                                                                      | RSS            | No               | No                |
 | S3 Eurom Research                                                                                | RSS            | No               | No                |
 | SANS Internet Storm Center                                                                       | RSS            | No               | No                |
 | Safedep Threat Intelligence                                                                      | RSS            | No               | No                |
+| Sansec eCommerce Security Research                                                               | RSS            | No               | No                |
 | Searchlight Security Research                                                                    | RSS            | No               | No                |
 | Security.nl Nieuws                                                                               | RSS            | No               | No                |
 | SebDraven                                                                                        | RSS            | No               | No                |
 | Securitylab Новости (RU)                                                                         | RSS            | No               | No                |
 | SecurityAffairs News                                                                             | RSS            | No               | No                |
 | Sekoia Threat Intelligence                                                                       | RSS            | No               | No                |
+| SentinelLabs Threat Research                                                                     | RSS            | No               | No                |
 | Sick Advisories                                                                                  | RSS            | No               | No                |
 | Siemens Product Advisories                                                                       | JSON           | No               | No                |
 | SilentPush Threat Intelligence                                                                   | RSS            | No               | No                |
@@ -181,7 +211,9 @@ The currently supported sources are listed below:
 | Sublime Security Blog                                                                            | RSS            | No               | No                |
 | Synacktiv Threat Research                                                                        | RSS            | No               | No                |
 | Synaptic Security Blog                                                                           | RSS            | No               | No                |
+| Synology Security Advisories                                                                     | RSS            | No               | No                |
 | Sysdig Threat Research                                                                           | RSS            | No               | No                |
+| Tenable Research Advisories                                                                      | RSS            | No               | No                |
 | Thalium Threat Research                                                                          | RSS            | No               | No                |
 | TheHackerNews News                                                                               | RSS            | No               | No                |
 | The Record Media                                                                                 | RSS            | No               | No                |
@@ -203,7 +235,9 @@ The currently supported sources are listed below:
 | Velociraptor News/Updates                                                                        | RSS            | No               | No                |
 | Volerion Threat Intelligence                                                                     | RSS            | No               | No                |
 | Volexity Memory Forensics & Threat Intelligence Blog                                             | RSS            | No               | No                |
+| VulnCheck Blog                                                                                   | RSS            | No               | No                |
 | Wallarm API Security                                                                             | RSS            | No               | No                |
+| WatchGuard PSIRT Advisories                                                                      | RSS            | No               | No                |
 | watchTowr Offensive Security Blog                                                                | RSS            | No               | No                |
 | ESET WeLiveSecurity News                                                                         | RSS            | No               | No                |
 | WikiJS Page Updates                                                                              | WikiJS GraphQL | Yes              | No                |
