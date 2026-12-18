@@ -1,0 +1,416 @@
+{
+ "about": "What render_audit.py counts per module besides breakout sites (#430). A value outside a code span is Markdown (exposed); an echo is the user's own words. tests/test_render_audit.py fails when a count changes: a new site needs escaping, or the module ported to structured output (#468); a count that went down is written here, so it cannot go back up unseen. A module not listed has none.",
+ "counts": {
+  "abuseipdb": {
+   "exposed": 3,
+   "echo-breakout": 3,
+   "echo-exposed": 1
+  },
+  "alienvault": {
+   "exposed": 4,
+   "echo-exposed": 9
+  },
+  "analyze": {
+   "exposed": 3,
+   "echo-exposed": 1
+  },
+  "apivoid": {
+   "exposed": 10,
+   "echo-exposed": 1
+  },
+  "argostrans": {
+   "exposed": 5,
+   "echo-breakout": 2,
+   "echo-exposed": 2
+  },
+  "asnwhois": {
+   "exposed": 5
+  },
+  "attackmatrix": {
+   "exposed": 23,
+   "echo-breakout": 1
+  },
+  "bootloaders": {
+   "exposed": 9,
+   "echo-breakout": 1
+  },
+  "botscout": {
+   "exposed": 5
+  },
+  "bssc": {
+   "exposed": 7
+  },
+  "caldera": {
+   "exposed": 8,
+   "echo-breakout": 5,
+   "echo-exposed": 1
+  },
+  "censys": {
+   "exposed": 10,
+   "echo-exposed": 2
+  },
+  "chainabuse": {
+   "exposed": 6,
+   "echo-breakout": 4,
+   "echo-exposed": 1
+  },
+  "chatgpt": {
+   "exposed": 1,
+   "echo-exposed": 1
+  },
+  "circlpdns": {
+   "exposed": 3,
+   "echo-breakout": 3,
+   "echo-exposed": 1
+  },
+  "crtsh": {
+   "exposed": 3,
+   "echo-breakout": 3
+  },
+  "cyberthreat": {
+   "exposed": 5,
+   "echo-breakout": 2,
+   "echo-exposed": 1
+  },
+  "d3fend": {
+   "exposed": 11
+  },
+  "diceroll": {
+   "exposed": 1,
+   "echo-breakout": 4
+  },
+  "dnsdumpster": {
+   "exposed": 5,
+   "echo-exposed": 2
+  },
+  "dnstwist": {
+   "exposed": 12,
+   "echo-breakout": 4
+  },
+  "dnstwister": {
+   "exposed": 17
+  },
+  "docgen": {
+   "exposed": 44,
+   "echo-breakout": 2,
+   "echo-exposed": 7
+  },
+  "docspell": {
+   "exposed": 10
+  },
+  "domaintools": {
+   "exposed": 2
+  },
+  "euvd": {
+   "exposed": 19
+  },
+  "ewa": {
+   "exposed": 21,
+   "echo-breakout": 8,
+   "echo-exposed": 6
+  },
+  "example": {
+   "exposed": 1
+  },
+  "feedsearch": {
+   "exposed": 6
+  },
+  "fofa": {
+   "exposed": 5,
+   "echo-exposed": 3
+  },
+  "fourplebs": {
+   "exposed": 13
+  },
+  "fullhunt": {
+   "exposed": 6,
+   "echo-breakout": 4,
+   "echo-exposed": 5
+  },
+  "geolookup": {
+   "exposed": 2,
+   "echo-exposed": 4
+  },
+  "ghunt": {
+   "exposed": 7,
+   "echo-breakout": 1
+  },
+  "grayhat": {
+   "exposed": 7
+  },
+  "greynoise": {
+   "exposed": 5
+  },
+  "gtfobins": {
+   "exposed": 9
+  },
+  "hackertarget": {
+   "exposed": 8,
+   "echo-breakout": 1,
+   "echo-exposed": 5
+  },
+  "haveibeenpwned": {
+   "exposed": 10,
+   "echo-exposed": 1
+  },
+  "holehe": {
+   "exposed": 4,
+   "echo-breakout": 1
+  },
+  "honeydb": {
+   "exposed": 3,
+   "echo-breakout": 2,
+   "echo-exposed": 2
+  },
+  "httpx": {
+   "exposed": 4
+  },
+  "hunterhow": {
+   "exposed": 11,
+   "echo-exposed": 1
+  },
+  "hybridanalysis": {
+   "exposed": 28
+  },
+  "icij": {
+   "exposed": 4
+  },
+  "ip2locationio": {
+   "exposed": 4,
+   "echo-breakout": 2
+  },
+  "ipinfo": {
+   "exposed": 3,
+   "echo-breakout": 4
+  },
+  "iplocation": {
+   "exposed": 3
+  },
+  "ipwhois": {
+   "exposed": 7,
+   "echo-breakout": 3
+  },
+  "kaspersky": {
+   "exposed": 8,
+   "echo-exposed": 1
+  },
+  "koboldcpp": {
+   "exposed": 3,
+   "echo-breakout": 1,
+   "echo-exposed": 1
+  },
+  "leakix": {
+   "exposed": 13
+  },
+  "lolbas": {
+   "exposed": 4
+  },
+  "loldrivers": {
+   "exposed": 10
+  },
+  "lolrmm": {
+   "exposed": 3,
+   "echo-breakout": 1
+  },
+  "loobins": {
+   "exposed": 3,
+   "echo-breakout": 1
+  },
+  "macvendors": {
+   "exposed": 2
+  },
+  "malapi": {
+   "exposed": 7,
+   "echo-exposed": 1
+  },
+  "malpedia": {
+   "exposed": 6
+  },
+  "malshare": {
+   "exposed": 7,
+   "echo-breakout": 4
+  },
+  "maltiverse": {
+   "exposed": 6
+  },
+  "malwarebazaar": {
+   "exposed": 4,
+   "echo-breakout": 1,
+   "echo-exposed": 6
+  },
+  "metadefender": {
+   "exposed": 10,
+   "echo-breakout": 4,
+   "echo-exposed": 3
+  },
+  "misp": {
+   "exposed": 9,
+   "echo-exposed": 1
+  },
+  "mwdb": {
+   "exposed": 9
+  },
+  "netapi": {
+   "exposed": 1,
+   "echo-breakout": 1
+  },
+  "netlas": {
+   "exposed": 6,
+   "echo-exposed": 3
+  },
+  "ollama": {
+   "exposed": 2,
+   "echo-breakout": 2,
+   "echo-exposed": 1
+  },
+  "onionlookup": {
+   "exposed": 3
+  },
+  "onyphe": {
+   "exposed": 13,
+   "echo-breakout": 1,
+   "echo-exposed": 1
+  },
+  "opencve": {
+   "exposed": 31,
+   "echo-exposed": 4
+  },
+  "openmeasures": {
+   "exposed": 5
+  },
+  "peeringdb": {
+   "exposed": 6,
+   "echo-exposed": 3
+  },
+  "phishstats": {
+   "exposed": 5
+  },
+  "proxycheck": {
+   "exposed": 8
+  },
+  "pulsedive": {
+   "exposed": 8
+  },
+  "qualys": {
+   "exposed": 10,
+   "echo-exposed": 3
+  },
+  "ransomlook": {
+   "exposed": 17
+  },
+  "reversinglabs": {
+   "exposed": 28,
+   "echo-exposed": 1
+  },
+  "ripewhois": {
+   "exposed": 2,
+   "echo-breakout": 3
+  },
+  "shodan": {
+   "exposed": 17,
+   "echo-exposed": 4
+  },
+  "snusbase": {
+   "exposed": 4
+  },
+  "sslmate": {
+   "exposed": 1,
+   "echo-breakout": 1
+  },
+  "threatbook": {
+   "exposed": 5,
+   "echo-breakout": 1,
+   "echo-exposed": 2
+  },
+  "threatfox": {
+   "exposed": 5,
+   "echo-exposed": 2
+  },
+  "threatrip": {
+   "exposed": 4,
+   "echo-exposed": 1
+  },
+  "tlsgrab": {
+   "exposed": 4,
+   "echo-breakout": 1
+  },
+  "triage": {
+   "exposed": 10,
+   "echo-exposed": 2
+  },
+  "tweetfeed": {
+   "exposed": 7
+  },
+  "unfurl": {
+   "exposed": 1,
+   "echo-breakout": 1
+  },
+  "unprotectit": {
+   "exposed": 20
+  },
+  "urlhaus": {
+   "exposed": 10,
+   "echo-exposed": 1
+  },
+  "urlscan": {
+   "exposed": 5,
+   "echo-breakout": 4,
+   "echo-exposed": 3
+  },
+  "validin": {
+   "exposed": 5,
+   "echo-exposed": 1
+  },
+  "variot": {
+   "exposed": 13
+  },
+  "virustotal": {
+   "exposed": 14,
+   "echo-breakout": 2,
+   "echo-exposed": 1
+  },
+  "vpndetection": {
+   "exposed": 2,
+   "echo-breakout": 2
+  },
+  "vulncheck": {
+   "exposed": 9,
+   "echo-breakout": 2
+  },
+  "watch": {
+   "exposed": 16,
+   "echo-breakout": 4
+  },
+  "wayback": {
+   "exposed": 2,
+   "echo-breakout": 1,
+   "echo-exposed": 1
+  },
+  "waybacklister": {
+   "exposed": 9,
+   "echo-breakout": 5,
+   "echo-exposed": 1
+  },
+  "welcome": {
+   "exposed": 13,
+   "echo-breakout": 1
+  },
+  "wigle": {
+   "exposed": 3,
+   "echo-breakout": 1,
+   "echo-exposed": 2
+  },
+  "wikijs": {
+   "exposed": 4
+  },
+  "yaraify": {
+   "exposed": 3,
+   "echo-breakout": 7,
+   "echo-exposed": 2
+  },
+  "zoomeye": {
+   "exposed": 5,
+   "echo-exposed": 3
+  }
+ }
+}

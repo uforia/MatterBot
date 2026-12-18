@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import sys
+import tempfile
 import textwrap
 import unittest
 from pathlib import Path
@@ -309,6 +310,167 @@ class RepositoryTests(unittest.TestCase):
             render_audit.main(['--root', str(ROOT), '--module', 'loldrivers', '--json'])
         listed = json.loads(out.getvalue())
         self.assertTrue(listed and all(site['module'] == 'loldrivers' for site in listed))
+
+
+class CheckSeenTests(unittest.TestCase):
+    """Checks the audit can follow: the module's own words, and a join of escaped items."""
+
+    def test_a_loop_over_the_modules_own_words(self):
+        self.assertEqual(sites('''
+            SUBCOMMANDS = {'dns': 'DNS records', 'asn': 'AS lookup'}
+
+            def usage():
+                listed = ', '.join(f"`{k}`" for k in SUBCOMMANDS)
+                for name in ('APIKEY', 'URL'):
+                    note = f"Set `{name}` first."
+                for key, label in SUBCOMMANDS.items():
+                    line = f"`{key}`: {label}"
+                return listed + note + line
+        '''), [])
+
+    def test_a_loop_over_anything_else_is_judged_as_before(self):
+        found = sites('''
+            def render(data):
+                listed = ', '.join(f"`{k}`" for k in data['tags'])
+                for name in data['names']:
+                    note = f"Seen as `{name}`."
+                return listed + note
+        ''')
+        self.assertEqual([(kind, value) for kind, _, value, _ in found], [('breakout', 'k'), ('breakout', 'name')])
+
+    def test_a_loop_counts_only_in_its_own_scope(self):
+        # The comprehension's `name` is its own: the one in the reply is the module's.
+        found = sites('''
+            name = fetch()
+
+            def render():
+                known = [name for name in ('a', 'b')]
+                return f"`{name}` and {len(known)} more"
+        ''')
+        self.assertEqual([(kind, value) for kind, _, value, _ in found], [('breakout', 'name')])
+
+    def test_a_name_bound_another_way_as_well_is_judged_as_before(self):
+        found = sites('''
+            def render(data):
+                for k in ('a', 'b'):
+                    pass
+                k = data['k']
+                return f"`{k}`"
+        ''')
+        self.assertEqual([(kind, value) for kind, _, value, _ in found], [('breakout', 'k')])
+
+    def test_a_value_inside_if_it_is_one_of_the_modules_words(self):
+        found = sites('''
+            def reply(op, data):
+                if op in ('add', 'remove'):
+                    first = f"`{op}` done"
+                if op in ('add', 'remove'):
+                    op = data['op']
+                    second = f"`{op}` done"
+                if op not in ('add', 'remove'):
+                    third = f"`{op}` is unknown"
+                return first + second + third
+        ''')
+        self.assertEqual([(kind, value) for kind, _, value, _ in found], [('breakout', 'op'), ('breakout', 'op')])
+
+    def test_a_join_of_escaped_items(self):
+        found = sites(CELL + '''
+def render(values):
+    ok = '| `%s` |' % '`, `'.join(_cell(v) for v in values)
+    lines = '| `%s` |' % '\\n'.join(_cell(v) for v in values)
+    odd = '| `%s` |' % '`'.join(_cell(v) for v in values)
+    raw = '| `%s` |' % '`, `'.join(v for v in values)
+    return ok + lines + odd + raw
+''')
+        self.assertEqual([(kind, missing) for kind, _, _, missing in found],
+                         [('breakout', ['\n']), ('breakout', ['`']), ('breakout', ['`', '|', '\n'])])
+
+
+class CheckedListTests(unittest.TestCase):
+    """render_audit_checked.json: breakout sites the module checks in a way the audit cannot follow."""
+
+    MODULE = '''
+        import re
+
+        def process(command, channel, username, params, files, conn):
+            if not re.fullmatch(r'[a-f0-9]{64}', params[0]):
+                return {'messages': []}
+            return _reply(params[0], fetch())
+
+        def _reply(ident, data):
+            return {'messages': [{'text': f"`{ident}`: `{data['name']}`"}]}
+    '''
+
+    def audit(self, entries):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'commands' / 'example').mkdir(parents=True)
+            (root / 'commands' / 'example' / 'command.py').write_text(textwrap.dedent(self.MODULE))
+            (root / render_audit.CHECKED).write_text(json.dumps({'checked': entries}))
+            found = render_audit.audit(root)
+            return [(site['kind'], site['value'], site.get('why')) for site in found], render_audit.stale_entries(found, root)
+
+    def test_a_listed_site_is_checked_with_its_reason(self):
+        entry = {'module': 'example', 'function': '_reply', 'value': 'ident', 'why': 'process() matches it first.'}
+        found, stale = self.audit([entry])
+        self.assertEqual(found, [('checked', 'ident', 'process() matches it first.'),
+                                 ('breakout', "data['name']", None)])
+        self.assertEqual(stale, [])
+
+    def test_an_entry_names_one_function_and_one_value(self):
+        elsewhere = {'module': 'example', 'function': 'process', 'value': 'ident', 'why': 'not this one'}
+        found, stale = self.audit([elsewhere])
+        self.assertEqual([kind for kind, _, _ in found], ['breakout', 'breakout'])
+        self.assertEqual(stale, [elsewhere])
+
+
+COUNTS = ROOT / 'tests' / 'fixtures' / 'render_audit_counts.json'
+COUNTED = ('exposed', 'echo-breakout', 'echo-exposed')
+
+
+class GateTests(unittest.TestCase):
+    """The audit on every pull request (#430): what it finds may not grow unseen."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sites = render_audit.audit(ROOT)
+
+    def test_every_breakout_site_is_escaped_or_checked(self):
+        left = ['commands/%s/command.py:%d `%s` in %s() (%s; not taken out: %s)' % (
+            site['module'], site['line'], site['value'], site['function'] or '<module>', site['context'],
+            ', '.join(render_audit._show(c) for c in site['missing'])) for site in self.sites if site['kind'] == 'breakout']
+        self.assertEqual(left, [], msg=(
+            "\nThese values can end their code span or block and write Markdown of their own. Escape each with a "
+            "helper from matterbot_formatting (sanitize_inline in a code span, sanitize_block in a block) or the "
+            "module's _cell(). If the module checks the value first in a way the audit cannot follow, add it to "
+            "render_audit_checked.json with what makes it safe."))
+
+    def test_every_checked_entry_names_a_site(self):
+        self.assertEqual(render_audit.stale_entries(self.sites, ROOT), [], msg=(
+            "\nThese entries of render_audit_checked.json name no breakout site: the value is escaped now, or its "
+            "function or its text changed. Remove the entry, or name the site again."))
+
+    def test_every_checked_entry_says_why_once(self):
+        entries = render_audit.checked_entries(ROOT)
+        keys = [(entry['module'], entry['function'], entry['value']) for entry in entries]
+        self.assertEqual(sorted(key for key in set(keys) if keys.count(key) > 1), [])
+        self.assertEqual([entry for entry in entries if not str(entry.get('why') or '').strip()], [])
+
+    def test_the_other_counts_stay_as_written(self):
+        written = json.loads(COUNTS.read_text())['counts']
+        found = {}
+        for site in self.sites:
+            if site['kind'] in COUNTED:
+                module = found.setdefault(site['module'], {})
+                module[site['kind']] = module.get(site['kind'], 0) + 1
+        changed = ['%s %s: %d, written %d' % (module, kind, found.get(module, {}).get(kind, 0),
+                                              written.get(module, {}).get(kind, 0))
+                   for module in sorted(set(found) | set(written)) for kind in COUNTED
+                   if found.get(module, {}).get(kind, 0) != written.get(module, {}).get(kind, 0)]
+        self.assertEqual(changed, [], msg=(
+            "\nA count that went up is a value from an API or the user that now reaches Markdown unescaped: "
+            "escape it (`python3 render_audit.py --module <name>` lists the sites), or port the module to structured "
+            "output (#468). A count that went down: write the new number in tests/fixtures/render_audit_counts.json."))
 
 
 if __name__ == '__main__':

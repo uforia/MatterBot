@@ -1,0 +1,371 @@
+{
+ "about": "Breakout sites render_audit.py lists whose value the module checks before it gets there, in a way the audit cannot follow. Each names the module, the function the site is in and the value as the audit shows it, and says what makes the value safe. tests/test_render_audit.py fails on a breakout site that is neither escaped nor here, and on an entry that no longer names a site (#430).",
+ "checked": [
+  {
+   "module": "analyze",
+   "function": "process",
+   "value": "sha256",
+   "why": "A SHA-256 from hashlib's hexdigest(): hex digits only."
+  },
+  {
+   "module": "attackmatrix",
+   "function": "_mitre",
+   "value": "mitreid",
+   "why": "An ATT&CK id the caller typed: each word is stripped, upper-cased and matched by _ID_RE (letters, digits, '.', '_' and '-') before any lookup."
+  },
+  {
+   "module": "attackmatrix",
+   "function": "_ttpoverlap",
+   "value": "ttp",
+   "why": "An ATT&CK id the caller typed: each word is stripped, upper-cased and matched by _ID_RE (letters, digits, '.', '_' and '-') before any lookup."
+  },
+  {
+   "module": "attackmatrix",
+   "function": "_findactor",
+   "value": "ttp",
+   "why": "An ATT&CK id the caller typed: each word is stripped, upper-cased and matched by _ID_RE (letters, digits, '.', '_' and '-') before any lookup."
+  },
+  {
+   "module": "caldera",
+   "function": "_list",
+   "value": "tactic",
+   "why": "A tactic name: stripped, lower-cased and matched by TACTIC_RE (a-z and '-') before it gets here."
+  },
+  {
+   "module": "caldera",
+   "function": "process",
+   "value": "path",
+   "why": "One of the paths in the module's own SUBCOMMANDS: it is shown only when the path has no '{id}', so it is 'adversaries', 'abilities', 'operations' or 'agents'."
+  },
+  {
+   "module": "cyberthreat",
+   "function": "process",
+   "value": "ip",
+   "why": "An IPv4 address: what _IPV4_RE.fullmatch matched, digits and dots."
+  },
+  {
+   "module": "diceroll",
+   "function": "process",
+   "value": "str(total)",
+   "why": "A sum of random.randint() results: a number."
+  },
+  {
+   "module": "diceroll",
+   "function": "process",
+   "value": "e",
+   "why": "The error of int() or random.randint() on a roll that matched ^[0-9]{0,3}d[0-9]{0,3}$: Python's own message, with only those digits in it."
+  },
+  {
+   "module": "hackertarget",
+   "function": "process",
+   "value": "normalized",
+   "why": "What the subcommand's validator returns: an address from ipaddress with a zone (%) refused (_validate_ip), or a host name that HOSTNAME_RE matches after strip() (_validate_domain)."
+  },
+  {
+   "module": "honeydb",
+   "function": "process",
+   "value": "mode",
+   "why": "One of the module's own words: 'threat-info' or 'history'."
+  },
+  {
+   "module": "honeydb",
+   "function": "process",
+   "value": "ip",
+   "why": "str(ipaddress.ip_address()) of the input, after a zone (%) is refused."
+  },
+  {
+   "module": "hunterhow",
+   "function": "_build_query",
+   "value": "address",
+   "why": "str(ipaddress.ip_address()), with a zone (%) refused."
+  },
+  {
+   "module": "hunterhow",
+   "function": "_build_query",
+   "value": "name",
+   "why": "A host name HOSTNAME_RE matches (letters, digits, '-' and '.'), from the stripped query that QUERY_RE has checked for control characters."
+  },
+  {
+   "module": "malpedia",
+   "function": "_sample",
+   "value": "value",
+   "why": "A hash: process() calls _sample only when re.fullmatch(r'[A-Fa-f0-9]+', value) holds."
+  },
+  {
+   "module": "malpedia",
+   "function": "_search",
+   "value": "value",
+   "why": "Letters and digits: process() calls _search only when re.fullmatch(r'[A-Za-z0-9]+', value) holds."
+  },
+  {
+   "module": "malpedia",
+   "function": "_actor_sections",
+   "value": "value",
+   "why": "Letters and digits: its only caller is _search, which gets only what re.fullmatch(r'[A-Za-z0-9]+', value) lets through."
+  },
+  {
+   "module": "mwdb",
+   "function": "_lookup_hash",
+   "value": "value",
+   "why": "A hash that _HASH_RE matches (hex digits only). Its $ would let one final line break through, but no caller passes one: chat words are split on whitespace, the MCP server refuses whitespace, and classify() strips the value."
+  },
+  {
+   "module": "mwdb",
+   "function": "_lookup_hash",
+   "value": "upload['filename']",
+   "why": "'mwdb-' and the sample's id and '.zip': the id is matched whole by _ID_RE, 64 hex digits (#520)."
+  },
+  {
+   "module": "mwdb",
+   "function": "_search_blobs",
+   "value": "shown",
+   "why": "The search words with every backtick taken out. They are chat words, which hold no line break: the MCP server and the AI analyst give mwdb only hashes, and a hash goes to _lookup_hash."
+  },
+  {
+   "module": "mwdb",
+   "function": "process",
+   "value": "mode",
+   "why": "One of the module's own words: 'blob' or 'hash'."
+  },
+  {
+   "module": "onionlookup",
+   "function": "process",
+   "value": "onion",
+   "why": "Group 1 of _ONION_RE.fullmatch ([a-z2-7], 56 or 16 of them) and '.onion'."
+  },
+  {
+   "module": "onyphe",
+   "function": "process",
+   "value": "target",
+   "why": "An address from ipaddress with a zone (%) refused, or a host name that HOSTNAME_RE matches on the stripped input."
+  },
+  {
+   "module": "opencve",
+   "function": "process",
+   "value": "'`, `'.join(unset)",
+   "why": "Names the module writes itself: 'url', and from _credentials 'token', 'username' or 'password'."
+  },
+  {
+   "module": "ransomlook",
+   "function": "_record",
+   "value": "plural",
+   "why": "kind and 's', and kind is one of the module's own QUERYTYPES: process() refuses any other."
+  },
+  {
+   "module": "sslmate",
+   "function": "process",
+   "value": "hostname",
+   "why": "Matched whole by _DOMAIN_RE: letters, digits, '-', '_' and '.'."
+  },
+  {
+   "module": "sslmate",
+   "function": "process",
+   "value": "said",
+   "why": "SSLMate's message through _cell(), which takes out backticks and line breaks, the line before."
+  },
+  {
+   "module": "tlsgrab",
+   "function": "_section",
+   "value": "port",
+   "why": "An int: _target matches the port with _PORT_RE.fullmatch and returns int(port)."
+  },
+  {
+   "module": "tlsgrab",
+   "function": "_grab",
+   "value": "ip",
+   "why": "An ipaddress object from _target, which refuses a zone (%)."
+  },
+  {
+   "module": "tlsgrab",
+   "function": "_grab",
+   "value": "port",
+   "why": "An int from _target."
+  },
+  {
+   "module": "variot",
+   "function": "_vuln",
+   "value": "var",
+   "why": "An id matched whole by _VULN_RE in _request ('VAR-', digits); _lookup is the only caller."
+  },
+  {
+   "module": "variot",
+   "function": "_exploit",
+   "value": "var",
+   "why": "An id matched whole by _EXPLOIT_RE in _request ('VAR-E-', digits); _lookup is the only caller."
+  },
+  {
+   "module": "variot",
+   "function": "_lookup",
+   "value": "var",
+   "why": "An id matched whole by _VULN_RE or _EXPLOIT_RE in _request."
+  },
+  {
+   "module": "variot",
+   "function": "_search",
+   "value": "shown",
+   "why": "A CVE id matched whole by _CVE_RE, or else the words through _cell(), which takes out backticks and line breaks."
+  },
+  {
+   "module": "variot",
+   "function": "_request",
+   "value": "example",
+   "why": "One of the module's own example ids."
+  },
+  {
+   "module": "virustotal",
+   "function": "_mitre_section",
+   "value": "' '.join(known)",
+   "why": "ATT&CK ids matched whole by the _MITRE_PAGES patterns (#520): letters, digits and '.'."
+  },
+  {
+   "module": "virustotal",
+   "function": "process",
+   "value": "upload['filename']",
+   "why": "A Malpedia ruleset name matched whole by _RULESET_RE (letters, digits, '.', '_' and '-'; #520) and '.zip'."
+  },
+  {
+   "module": "vulncheck",
+   "function": "_reply",
+   "value": "cve_id",
+   "why": "Rebuilt by _normalize_cve from the digit groups CVE_RE matched: 'CVE-', digits, '-', digits."
+  },
+  {
+   "module": "watch",
+   "function": "_cmd_list",
+   "value": "'\\n'.join(lines)",
+   "why": "A heading, and each keyword with its expiry: a keyword is matched by _KEYWORD_RE (no backtick) before _store.add, the only writer of the module's store."
+  },
+  {
+   "module": "watch",
+   "function": "_send_alert",
+   "value": "watcher_keyword",
+   "why": "A stored keyword: matched by _KEYWORD_RE (no backtick) before _store.add, the only writer of the module's store."
+  },
+  {
+   "module": "waybacklister",
+   "function": "process",
+   "value": "body",
+   "why": "_format_results puts every archived URL through sanitize_block(); the domain in it is matched by _DOMAIN_RE."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_set",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_set",
+   "value": "delivery",
+   "why": "A stored delivery mode: the store is written only with what _sub_delivery lets through ('dm', 'channel' or 'both'), a mode already stored, or settings.DEFAULT_DELIVERY, the operator's own setting."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_get",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_get",
+   "value": "delivery",
+   "why": "A stored delivery mode: the store is written only with what _sub_delivery lets through ('dm', 'channel' or 'both'), a mode already stored, or settings.DEFAULT_DELIVERY, the operator's own setting."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_get",
+   "value": "cfg['updated_at']",
+   "why": "Written by welcome.py's _now(): time.strftime('%Y-%m-%dT%H:%M:%SZ')."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_get",
+   "value": "cfg['updated_by']",
+   "why": "A Mattermost user id from get_user_by_username()['id']: Mattermost's NewId() writes 26 characters of base32 in the alphabet ybndrfg8ejkmcpqxot1uwisza345h769."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_clear",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_delivery",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_delivery",
+   "value": "mode",
+   "why": "One of 'dm', 'channel' or 'both': the function returns first for any other word."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_greet",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_test",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_test",
+   "value": "cfg['delivery']",
+   "why": "A stored delivery mode: the store is written only with what _sub_delivery lets through ('dm', 'channel' or 'both'), a mode already stored, or settings.DEFAULT_DELIVERY, the operator's own setting."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_list",
+   "value": "chan",
+   "why": "A stored channel name, written from the name described for channel_name, or else the channel's Mattermost id (base32, as for user ids)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_list",
+   "value": "r['delivery']",
+   "why": "A stored delivery mode: the store is written only with what _sub_delivery lets through ('dm', 'channel' or 'both'), a mode already stored, or settings.DEFAULT_DELIVERY, the operator's own setting."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_list",
+   "value": "r['updated_by']",
+   "why": "A Mattermost user id from get_user_by_username()['id']: Mattermost's NewId() writes 26 characters of base32 in the alphabet ybndrfg8ejkmcpqxot1uwisza345h769."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_list",
+   "value": "r['updated_at']",
+   "why": "Written by welcome.py's _now(): time.strftime('%Y-%m-%dT%H:%M:%SZ')."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_reset",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_admin",
+   "value": "channel_name",
+   "why": "The name of the channel the command was typed in: process() goes on only when _resolve_caller finds the channel by that name in Mattermost, and Mattermost keeps only names that match ^[a-z0-9]+([a-z\\-\\_0-9]+|(__)?)[a-z0-9]*$ (IsValidChannelIdentifier in its model)."
+  },
+  {
+   "module": "welcome",
+   "function": "_sub_admin",
+   "value": "r['user_id']",
+   "why": "A Mattermost user id: the only writer of the list is add_channel_admin, with the id _resolve_mention got from get_user_by_username()['id']. Mattermost's NewId() writes 26 characters of base32 in the alphabet ybndrfg8ejkmcpqxot1uwisza345h769."
+  },
+  {
+   "module": "wigle",
+   "function": "_detail",
+   "value": "bssid",
+   "why": "Rebuilt from the hex groups BSSID_RE matched on the stripped input: hex digits and ':'."
+  }
+ ]
+}

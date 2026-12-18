@@ -35,6 +35,13 @@ itself, and it does not follow a string across statements (a block opened in
 one `append` and closed in another). It is a list to read, not a verdict:
 tests/test_command_output_safety.py judges a module on a recorded answer.
 
+It sees some checks: a loop over the module's own words (`for k in SUBCOMMANDS`),
+a value inside `if mode in ('a', 'b'):`, and a join whose every item is escaped.
+A check it cannot follow, such as a regex in the caller, is written down in
+render_audit_checked.json: a breakout site named there is listed as `checked`,
+with the reason. tests/test_render_audit.py fails on a breakout site that is
+neither escaped nor there, so a new module cannot skip the helpers.
+
     python3 render_audit.py                  # a summary per module
     python3 render_audit.py --module apivoid # every site of one module
     python3 render_audit.py --json           # everything, for a script
@@ -103,6 +110,26 @@ def _taken_out(pattern):
     if pattern.startswith(HASH) or '^#' in pattern:
         out.add(HASH)
     return out
+
+
+def _brought_back(separator):
+    """What a join's own separator puts back into the text it joins.
+
+    A pipe or a newline is in the text again. Backticks are too, unless they come in pairs
+    that end the span and open the next one, as in '`, `'.
+    """
+    if not (isinstance(separator, ast.Constant) and isinstance(separator.value, str)):
+        return set()
+    text, back = separator.value, set()
+    if PIPE in text:
+        back.add(PIPE)
+    if '\n' in text or '\r' in text:
+        back.add(NEWLINE)
+    if text.count(BACKTICK) % 2 or BACKTICK * 2 in text:
+        back.add(BACKTICK)
+    if FENCE in text:
+        back.add(FENCE)
+    return back
 
 
 def _assignments(scope, value_of):
@@ -341,7 +368,10 @@ class Escapers:
                     isinstance(test, ast.Call) and _name(test.func) == 'isprintable'
                     for comp in arg.generators for test in comp.ifs):
                 joined = joined | {NEWLINE}
-            return joined
+            # '`, `'.join(_cell(v) for v in values): what was taken out of every item.
+            if isinstance(arg, (ast.GeneratorExp, ast.ListComp)):
+                joined = joined | self.of(arg.elt, assigned)
+            return joined - _brought_back(expr.func.value)
         if name in ('strip', 'lstrip', 'rstrip', 'lower', 'upper', 'title', 'str') and expr.args[:1]:
             return self.of(expr.args[0], assigned)
         if name in ('strip', 'lstrip', 'rstrip', 'lower', 'upper', 'title') and isinstance(expr.func, ast.Attribute):
@@ -405,9 +435,114 @@ def _not_text(expr):
         return True
     if isinstance(expr, ast.IfExp):
         return _not_text(expr.body) and _not_text(expr.orelse)
+    # ('a', 'b'), and CONSTANT.keys(), .items() and .values(): the module's own words.
+    if isinstance(expr, (ast.Tuple, ast.List, ast.Set)):
+        return all(_not_text(element) for element in expr.elts)
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute) and \
+            expr.func.attr in ('keys', 'items', 'values') and not expr.args:
+        return _not_text(expr.func.value)
     # ', '.join(SUBCOMMANDS), sorted(CONSTANT): the module's own words.
     if isinstance(expr, ast.Call) and _name(expr.func) in ('join', 'sorted', 'list') and expr.args:
         return _not_text(expr.args[0])
+    return False
+
+
+SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+COMPREHENSIONS = (ast.GeneratorExp, ast.ListComp, ast.SetComp, ast.DictComp)
+
+
+def _own_nodes(scope):
+    """The nodes of one Python scope: not those of a function, class or comprehension inside it."""
+    stack = list(ast.iter_child_nodes(scope))
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, SCOPES):
+            continue
+        if isinstance(node, COMPREHENSIONS):
+            # Only the first loop's iterable is read in the enclosing scope.
+            stack.append(node.generators[0].iter)
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+
+
+def _loop_constants(scope):
+    """The names one scope binds only as a loop's variable over the module's own words.
+
+    `for k in SUBCOMMANDS`, `for name in ('A', 'B')`, `for k, v in CONFIG.items()`: each value is
+    one the module wrote. A name bound any other way as well (assigned, a parameter, a loop over
+    anything else) is not one.
+    """
+    kinds, in_loops = {}, set()
+    nodes = list(_own_nodes(scope))
+    for node in nodes:
+        if isinstance(node, (ast.For, ast.AsyncFor)):
+            constant = _not_text(node.iter)
+            for leaf in ast.walk(node.target):
+                if isinstance(leaf, ast.Name):
+                    in_loops.add(id(leaf))
+                    kinds.setdefault(leaf.id, set()).add(constant)
+    arguments = getattr(scope, 'args', None)
+    if isinstance(arguments, ast.arguments):
+        for arg in arguments.posonlyargs + arguments.args + arguments.kwonlyargs + \
+                [a for a in (arguments.vararg, arguments.kwarg) if a]:
+            kinds.setdefault(arg.arg, set()).add(False)
+    for node in nodes:
+        names = []
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load) and id(node) not in in_loops:
+            names = [node.id]
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names = [node.name]
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [(alias.asname or alias.name).split('.')[0] for alias in node.names]
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            names = list(node.names)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names = [node.name]
+        for name in names:
+            kinds.setdefault(name, set()).add(False)
+    return {name for name, seen in kinds.items() if seen == {True}}
+
+
+def _a_loop_constant(expr, parents):
+    """Whether a name is, where it is read, a loop's variable over the module's own words.
+
+    The scope that binds it decides: the nearest comprehension that loops with it, else the
+    function (or the module) it is read in.
+    """
+    if not isinstance(expr, ast.Name):
+        return False
+    node = expr
+    while True:
+        parent = parents.get(id(node))
+        if parent is None:
+            return expr.id in _loop_constants(node)
+        if isinstance(parent, COMPREHENSIONS) and node is not parent.generators[0].iter:
+            binding = [generator for generator in parent.generators
+                       if any(isinstance(leaf, ast.Name) and leaf.id == expr.id for leaf in ast.walk(generator.target))]
+            if binding:
+                return all(_not_text(generator.iter) for generator in binding)
+        if isinstance(parent, SCOPES):
+            return expr.id in _loop_constants(parent)
+        node = parent
+
+
+def _one_of(expr, parents):
+    """Whether a name is read inside `if name in ('a', 'b'):`, and not bound again there."""
+    if not isinstance(expr, ast.Name):
+        return False
+    node = expr
+    while node is not None:
+        parent = parents.get(id(node))
+        if isinstance(parent, ast.If) and any(node is statement for statement in parent.body):
+            test = parent.test
+            if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.In) and \
+                    isinstance(test.left, ast.Name) and test.left.id == expr.id and \
+                    isinstance(test.comparators[0], (ast.Tuple, ast.List, ast.Set)) and \
+                    _not_text(test.comparators[0]):
+                return not any(isinstance(leaf, ast.Name) and leaf.id == expr.id and not isinstance(leaf.ctx, ast.Load)
+                               for statement in parent.body for leaf in ast.walk(statement))
+        node = parent
     return False
 
 
@@ -591,6 +726,7 @@ def audit_source(source, name='module'):
         assigned = _assignments(scope, escapers.of)
         named = escapers.named(scope, assigned)
         echoes = _echoes(scope)
+        function = getattr(scope, 'name', '')
         for node, parts in _outermost(scope):
             if id(node) in seen:
                 continue
@@ -606,6 +742,8 @@ def audit_source(source, name='module'):
                 context = _context(before)
                 before += '\x00'
                 if _not_text(expr) or NUMERIC_SPEC.search(spec or ''):
+                    continue
+                if _a_loop_constant(expr, parents) or _one_of(expr, parents):
                     continue
                 # A value that is itself a string built here is judged inside.
                 if _parts(expr) and any(isinstance(p, tuple) for p in _parts(expr) or []):
@@ -629,6 +767,7 @@ def audit_source(source, name='module'):
                     kind = 'echo-' + kind
                 sites.append({
                     'module': name,
+                    'function': function,
                     'line': getattr(expr, 'lineno', node.lineno),
                     'context': context,
                     'kind': kind,
@@ -639,14 +778,37 @@ def audit_source(source, name='module'):
     return sites
 
 
+CHECKED = 'render_audit_checked.json'
+
+
+def checked_entries(root=ROOT):
+    """The breakout sites written down as checked by the module (render_audit_checked.json)."""
+    path = Path(root) / CHECKED
+    return json.loads(path.read_text())['checked'] if path.is_file() else []
+
+
+def _key(item):
+    return item['module'], item['function'], item['value']
+
+
 def audit(root=ROOT):
     sites = []
-    for path in sorted((root / 'commands').glob('*/command.py')):
+    for path in sorted((Path(root) / 'commands').glob('*/command.py')):
         sites += audit_source(path.read_text(), path.parent.name)
+    why = {_key(entry): entry['why'] for entry in checked_entries(root)}
+    for site in sites:
+        if site['kind'] == 'breakout' and _key(site) in why:
+            site['kind'], site['why'] = 'checked', why[_key(site)]
     return sites
 
 
-KINDS = ('breakout', 'exposed', 'echo-breakout', 'echo-exposed')
+def stale_entries(sites, root=ROOT):
+    """The entries of render_audit_checked.json that name no breakout site any more."""
+    found = {_key(site) for site in sites if site['kind'] == 'checked'}
+    return [entry for entry in checked_entries(root) if _key(entry) not in found]
+
+
+KINDS = ('breakout', 'exposed', 'echo-breakout', 'echo-exposed', 'checked')
 
 
 def _show(char):
@@ -669,6 +831,8 @@ def main(argv=None):
     if args.module:
         for site in sites:
             missing = f" (not taken out: {', '.join(_show(c) for c in site['missing'])})" if site['missing'] else ''
+            if site['kind'] == 'checked':
+                missing = f" (checked: {site['why']})"
             print(f"{site['line']:5}  {site['kind']:8}  {site['context']:9}  {site['value']}{missing}")
         return 0
     modules = {}

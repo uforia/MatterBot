@@ -50,6 +50,9 @@ CVE-*
 !tests/fixtures/synthetic/*.json
 # MISP warninglists for the indicators taken from feed articles (warninglists/update.py)
 !warninglists/*.json
+# What render_audit.py knows the modules check, and what it counts per module (tests/test_render_audit.py)
+!render_audit_checked.json
+!tests/fixtures/render_audit_counts.json
 *.log
 develop-eggs/
 dist/
