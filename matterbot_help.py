@@ -20,6 +20,55 @@ CHANNEL_NAME = re.compile(r'[a-z0-9_-]+')
 # The bind most lookup modules share. The overview names it once, with how many
 # sources it reaches, instead of under every module.
 EVERY_SOURCE = '@ioc'
+# The listings name a module once, under what it is asked about first: past a
+# hundred modules, one list from a to z is not read. A module that takes several
+# kinds of indicator is with the others that do. tests/test_matterbot_help.py
+# keeps this in step with commands/; a module that is not here (an operator's
+# own) is listed under OTHER.
+OTHER = 'Other'
+GROUPS = (
+    ('Any indicator: IP, domain, URL, hash', (
+        'alienvault', 'apivoid', 'bssc', 'cyberthreat', 'feedsearch', 'kaspersky', 'maltiverse',
+        'metadefender', 'misp', 'pulsedive', 'reversinglabs', 'threatbook', 'threatfox', 'threatrip',
+        'tweetfeed', 'virustotal')),
+    ('IP addresses and networks', (
+        'abuseipdb', 'asnwhois', 'botscout', 'greynoise', 'honeydb', 'ip2locationio', 'ipinfo',
+        'iplocation', 'ipwhois', 'netapi', 'peeringdb', 'proxycheck', 'ripewhois', 'tlsgrab',
+        'vpndetection')),
+    ('Exposed hosts and services', (
+        'censys', 'fofa', 'fullhunt', 'grayhat', 'hunterhow', 'leakix', 'netlas', 'onyphe', 'shodan',
+        'zoomeye')),
+    ('Domains, DNS and certificates', (
+        'circlpdns', 'crtsh', 'dnsdumpster', 'dnstwist', 'dnstwister', 'domaintools', 'hackertarget',
+        'onionlookup', 'sslmate', 'validin')),
+    ('URLs and websites', (
+        'httpx', 'phishstats', 'unfurl', 'urlhaus', 'urlscan', 'wayback', 'waybacklister')),
+    ('Files and malware', (
+        'analyze', 'hybridanalysis', 'malpedia', 'malshare', 'malwarebazaar', 'mwdb', 'triage',
+        'yaraify')),
+    ('Vulnerabilities and assets', (
+        'euvd', 'ewa', 'opencve', 'qualys', 'variot', 'vulncheck')),
+    ('Actors, techniques and tools', (
+        'attackmatrix', 'bootloaders', 'caldera', 'd3fend', 'gtfobins', 'lolbas', 'loldrivers',
+        'lolrmm', 'loobins', 'malapi', 'ransomlook', 'unprotectit')),
+    ('People, accounts and leaks', (
+        'chainabuse', 'fourplebs', 'ghunt', 'haveibeenpwned', 'holehe', 'icij', 'openmeasures',
+        'snusbase')),
+    ('AI and translation', (
+        'argostrans', 'chatgpt', 'koboldcpp', 'ollama')),
+    (OTHER, (
+        'diceroll', 'docgen', 'docspell', 'example', 'geolookup', 'macvendors', 'watch', 'welcome',
+        'wigle', 'wikijs')),
+)
+_GROUP_OF = {module: title for title, names in GROUPS for module in names}
+
+
+def grouped(modules):
+    """[(group, [its modules, sorted])] for these modules, in GROUPS' order; no empty group."""
+    found = {}
+    for module in sorted(modules):
+        found.setdefault(_GROUP_OF.get(module, OTHER), []).append(module)
+    return [(title, found[title]) for title, _ in GROUPS if title in found]
 
 
 def _span(command):
@@ -35,7 +84,7 @@ def _markdown(name, value):
 
 
 def overview(modules, help_cmd='!help', map_cmd='!map', ai=None, seen=None, mcp=None):
-    """`!help` alone: what to type first, then every module here with its binds.
+    """`!help` alone: what to type first, then every module here with its binds, a section a group.
 
     modules is {module: [its binds]} for the modules this user may use where
     they asked. ai, seen and mcp are the commands that are no module, or None
@@ -61,28 +110,32 @@ def overview(modules, help_cmd='!help', map_cmd='!map', ai=None, seen=None, mcp=
         'records': [{'fields': start}],
         'render': 'kv',
     }]
-    listed = []
-    for module in sorted(modules):
+    listed = {}
+    for module in modules:
         # In the order the module gives them: its own name first, as a rule.
         binds = list(dict.fromkeys(modules[module]))
         # Under its module, @ioc would be on most of the rows. Unless it is all the module has.
         own = [bind for bind in binds if bind != EVERY_SOURCE] or binds
         if own:
-            listed.append(_markdown(module, _spans(own)))
+            listed[module] = _spans(own)
     if listed:
-        responses.append({
-            'paragraph': f"Modules here ({len(listed)})",
-            'preamble': 'Other channels can have other modules.',
-            'records': [{'fields': listed}],
-            'render': 'kv',
-        })
+        count = f'{len(listed)} modules' if len(listed) > 1 else '1 module'
+        responses[0]['preamble'] = (f'What you can use here: {count}, by what they look up. '
+                                    'Other channels can have other modules.')
+        # A section a group: a card's attachment each, so none is cut off for its length.
+        for title, names in grouped(listed):
+            responses.append({
+                'paragraph': f'{title} ({len(names)})',
+                'records': [{'fields': [_markdown(module, listed[module]) for module in names]}],
+                'render': 'kv',
+            })
     else:
         responses.append({'paragraph': 'Modules here', 'preamble': 'No module is bound here.'})
     return {'source': TITLE, 'responses': responses}
 
 
 def module_map(available, unbound=None, channel=None, admin_hint=None, help_cmd='!help'):
-    """`!map`: every module here, with its binds and what it does.
+    """`!map`: every module here, with its binds and what it does, under its group.
 
     available is {module: {'binds': [...], 'help': HELP}} for the modules this
     user may use here; unbound, for a bot admin, the ones that are not bound
@@ -114,12 +167,13 @@ def module_map(available, unbound=None, channel=None, admin_hint=None, help_cmd=
 
 
 def _map_rows(modules):
-    """A row a module: its name, then its binds and its description."""
+    """A row a module, under its group's header: its name, then its binds and its description."""
     rows = []
-    for module in sorted(modules):
-        entry = (modules[module].get('help') or {}).get('DEFAULT') or {}
-        parts = [_spans(dict.fromkeys(modules[module].get('binds') or ())), entry.get('desc') or '']
-        rows.append(_markdown(module, ' · '.join(part for part in parts if part)))
+    for title, names in grouped(modules):
+        for module in names:
+            entry = (modules[module].get('help') or {}).get('DEFAULT') or {}
+            parts = [_spans(dict.fromkeys(modules[module].get('binds') or ())), entry.get('desc') or '']
+            rows.append(dict(_markdown(module, ' · '.join(part for part in parts if part)), group=title))
     return rows
 
 

@@ -38,8 +38,9 @@ def fields(attachment):
 
 class OverviewTests(unittest.TestCase):
     def test_what_to_type_first_then_every_module_here(self):
-        text, (start, modules) = card(matterbot_help.overview(MODULES, ai='@ai', seen='@seen'))
-        self.assertEqual(text, '**MatterBot help**\n\nWhat you can use here.')
+        text, (start, *groups) = card(matterbot_help.overview(MODULES, ai='@ai', seen='@seen'))
+        self.assertEqual(text, '**MatterBot help**\n\nWhat you can use here: 4 modules, by what they look up. '
+                               'Other channels can have other modules.')
         self.assertEqual(start['title'], 'Start here')
         self.assertEqual(fields(start), {
             'Ask up to 3 sources at once': '`@ioc <indicator>`',
@@ -48,12 +49,21 @@ class OverviewTests(unittest.TestCase):
             'How a command works': '`!help <command>`',
             'What each module does': '`!map`',
         })
-        self.assertEqual(modules['title'], 'Modules here (4)')
-        self.assertEqual(modules['text'], 'Other channels can have other modules.')
-        self.assertEqual([field['title'] for field in modules['fields']], sorted(MODULES))
+        # A section a group, in the order of GROUPS; a module that is in none is under Other.
+        self.assertEqual([(group['title'], [field['title'] for field in group['fields']]) for group in groups], [
+            ('Any indicator: IP, domain, URL, hash (2)', ['alienvault', 'apivoid']),
+            ('IP addresses and networks (1)', ['abuseipdb']),
+            ('Other (1)', ['onlyioc'])])
+        self.assertTrue(all('text' not in group for group in groups))
+
+    def test_one_module_is_not_modules(self):
+        text = card(matterbot_help.overview({'apivoid': ['@apivoid']}))[0]
+        self.assertIn('What you can use here: 1 module, by', text)
 
     def test_ioc_is_named_once_not_under_every_module(self):
-        modules = fields(card(matterbot_help.overview(MODULES))[1][1])
+        modules = {}
+        for group in card(matterbot_help.overview(MODULES))[1][1:]:
+            modules.update(fields(group))
         self.assertEqual(modules['abuseipdb'], '`@abuseipdb`')
         self.assertEqual(modules['alienvault'], '`@alienvault` `@av`')
         # Unless it is all the module answers to.
@@ -72,12 +82,14 @@ class OverviewTests(unittest.TestCase):
 
     def test_no_module_here_is_said_so(self):
         text, (start, modules) = card(matterbot_help.overview({}))
+        self.assertEqual(text, '**MatterBot help**\n\nWhat you can use here.')
         self.assertEqual(modules, {'fallback': 'MatterBot help', 'text': 'No module is bound here.',
                                    'title': 'Modules here'})
 
     def test_with_cards_off_the_same_help_is_text(self):
         text = matterbot_structured.to_legacy(matterbot_help.overview(MODULES))['messages'][0]['text']
         self.assertIn('#### Start here', text)
+        self.assertIn('#### IP addresses and networks (1)', text)
         self.assertIn('| **alienvault** | `@alienvault` `@av` |', text)
 
 
@@ -145,16 +157,20 @@ class MapTests(unittest.TestCase):
                                'Other channels can have other modules.')
         self.assertEqual(attachments, [{
             'fallback': 'Modules in ~soc', 'title': 'Available here (2)',
-            'fields': [{'title': 'crtsh', 'value': '`@crtsh` `@cs` `@ioc` · Certificates of a domain.', 'short': False},
+            # Under its group's header, the groups in the order of GROUPS.
+            'fields': [{'title': 'Any indicator: IP, domain, URL, hash', 'value': '', 'short': False},
                        # Its own name first, as the module gives them; a pipe cannot end a table cell.
                        {'title': 'virustotal', 'value': '`@virustotal` `@vt` `@ioc` · Query VirusTotal / for the IoC.',
-                        'short': False}]}])
+                        'short': False},
+                       {'title': 'Domains, DNS and certificates', 'value': '', 'short': False},
+                       {'title': 'crtsh', 'value': '`@crtsh` `@cs` `@ioc` · Certificates of a domain.', 'short': False}]}])
 
     def test_a_bot_admin_also_sees_what_is_not_bound_here_and_how_to_bind_it(self):
         attachments = card(matterbot_help.module_map({'crtsh': CRTSH}, {'virustotal': VIRUSTOTAL}, 'SOC', HINT))[1]
         self.assertEqual([attachment.get('title') for attachment in attachments],
                          ['Available here (1)', 'Not bound here (1)', None])
-        self.assertEqual(fields(attachments[1]), {'virustotal': '`@virustotal` `@vt` `@ioc` · Query VirusTotal / for the IoC.'})
+        self.assertEqual(fields(attachments[1]), {'Any indicator: IP, domain, URL, hash': '',
+                                                  'virustotal': '`@virustotal` `@vt` `@ioc` · Query VirusTotal / for the IoC.'})
         self.assertEqual(attachments[2]['text'], HINT)
 
     def test_a_direct_message_and_an_empty_channel(self):
@@ -165,7 +181,7 @@ class MapTests(unittest.TestCase):
 
     def test_a_module_without_help_still_shows_its_binds(self):
         attachments = card(matterbot_help.module_map({'bare': {'binds': ['@bare']}}, channel='x'))[1]
-        self.assertEqual(fields(attachments[0]), {'bare': '`@bare`'})
+        self.assertEqual(fields(attachments[0]), {'Other': '', 'bare': '`@bare`'})
 
     def test_a_channel_name_mattermost_would_not_give_stays_in_a_code_span(self):
         text = card(matterbot_help.module_map({}, channel='a`b @all\nc'))[0]
@@ -173,7 +189,23 @@ class MapTests(unittest.TestCase):
 
     def test_with_cards_off_the_same_list_is_text(self):
         text = matterbot_structured.to_legacy(matterbot_help.module_map({'crtsh': CRTSH}, channel='x'))['messages'][0]['text']
+        self.assertIn('| ***Domains, DNS and certificates*** |  |', text)
         self.assertIn('| **crtsh** | `@crtsh` `@cs` `@ioc` · Certificates of a domain. |', text)
+
+
+class GroupTests(unittest.TestCase):
+    def test_every_module_is_in_one_group(self):
+        # A new module: add its name to a group in matterbot_help.GROUPS.
+        shipped = sorted(path.parent.name for path in (REPO_ROOT / 'commands').glob('*/defaults.py'))
+        named = sorted(module for _, names in matterbot_help.GROUPS for module in names)
+        self.assertEqual(named, shipped)
+
+    def test_the_groups_keep_their_order_and_an_empty_one_is_left_out(self):
+        self.assertEqual(matterbot_help.grouped(['shodan', 'mine', 'crtsh', 'diceroll', 'censys']), [
+            ('Exposed hosts and services', ['censys', 'shodan']),
+            ('Domains, DNS and certificates', ['crtsh']),
+            ('Other', ['diceroll', 'mine'])])
+        self.assertEqual(matterbot_help.GROUPS[-1][0], matterbot_help.OTHER)
 
 
 class MapWiringTests(unittest.TestCase):

@@ -117,9 +117,12 @@ read the text, which is the same either way.
   sets it from its verdict.
 - `!help` and `!map` answer in the same shape, built in `matterbot_help.py`.
   `!help` alone: a card of what to type first and the modules here with their
-  binds; with a command, one post with a section for every module it reaches.
-  `!map`: every module here with its binds and what it does, and for a bot
-  admin the modules not bound here. `!map status` (`matterbot_admin.status_result()`):
+  binds, a section for each group of `matterbot_help.GROUPS` (what a module is
+  asked about: IP addresses, domains, vulnerabilities, ...); with a command, one
+  post with a section for every module it reaches.
+  `!map`: every module here with its binds and what it does, under a header for
+  its group, and for a bot admin the modules not bound here. A new module is
+  added to a group in `GROUPS`; one that is not there is listed under `Other`. `!map status` (`matterbot_admin.status_result()`):
   the counts, then the modules that could not be imported and those that need
   attention, one row each.
 
