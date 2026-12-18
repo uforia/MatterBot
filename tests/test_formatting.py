@@ -8,7 +8,10 @@ from matterbot_formatting import (
     sanitize_blockquote,
     sanitize_heading_echo,
     sanitize_inline,
+    sanitize_prose,
 )
+
+ZWSP = chr(0x200B)
 
 
 class DefangIocTests(unittest.TestCase):
@@ -109,6 +112,96 @@ class SanitizeHeadingEchoTests(unittest.TestCase):
 
     def test_none_becomes_empty_string(self):
         self.assertEqual("", sanitize_heading_echo(None))
+
+
+class SanitizeProseTests(unittest.TestCase):
+    """Text a model wrote, quoting an attacker: it mentions no one, links nowhere, reads the same.
+
+    Checked beyond these cases against Mattermost itself: its server's Markdown
+    parser and mention scan, and its web app's marked (see the PR for #430).
+    """
+
+    def test_a_mention_notifies_no_one_and_looks_the_same(self):
+        for text in ("@all", "@here", "@channel", "hi @alice.", "(@all)", ".@all", "_@all", "@_"):
+            out = sanitize_prose(text)
+            self.assertNotEqual(text, out, text)
+            self.assertEqual(text, out.replace(ZWSP, ""), text)
+
+    def test_an_at_after_a_letter_or_digit_is_no_mention_and_stays(self):
+        self.assertEqual("x@all and 2@here", sanitize_prose("x@all and 2@here"))
+
+    def test_a_word_mattermost_would_link_goes_into_a_code_span(self):
+        cases = {
+            "see https://evil.example/p.": "see `https://evil.example/p`.",
+            "(www2.evil.example)": "(`www2.evil.example`)",
+            "call tel:+15551234": "call `tel:+15551234`",
+            "evil.com/x": "`evil.com/x`",
+            "mail a@evil.example": "mail `a@evil.example`",
+            "<https://evil.example/a>": "&lt;`https://evil.example/a`>",
+            "[here](https://evil.example/p)": f"[`here`]{ZWSP}`(https://evil.example/p`)",
+        }
+        for text, expected in cases.items():
+            self.assertEqual(expected, sanitize_prose(text), text)
+
+    def test_link_syntax_links_nothing_and_looks_the_same(self):
+        for text in ("[here](/reset)", "![x](evil.png)", "[1]: /login", "&#64;all"):
+            out = sanitize_prose(text)
+            self.assertNotEqual(text, out, text)
+            self.assertEqual(text, out.replace(ZWSP, ""), text)
+
+    def test_a_tag_or_autolink_cannot_start(self):
+        self.assertEqual("&lt;b>x&lt;/b> &lt;!-- y -->", sanitize_prose("<b>x</b> <!-- y -->"))
+
+    def test_code_mattermost_reads_as_code_stays_as_written(self):
+        for text in ("Not `@all` but `a@b`.",
+                     "```kql\nT | where @timestamp > ago(1d) // https://evil.example/@here\n```",
+                     "```\n[x](https://evil.example)\n```\nthen"):
+            self.assertEqual(text, sanitize_prose(text), text)
+
+    def test_code_mattermost_may_not_read_as_code_is_text(self):
+        # Each would hide a mention from a check that trusted every backtick.
+        cases = {
+            "x ```@all": f"x @{ZWSP}all",                            # not closed, mid-line
+            "   ```\n@all\n   ```": f"   \n@{ZWSP}all\n   ",        # indented: a list item's
+            "````\n@all\n````": f"\n@{ZWSP}all\n",                 # four backticks
+            "```\n```~\n@all\n```": f"\n~\n@{ZWSP}all\n",           # marked ends it at ```~
+            "```a~b\n@all\n```": f"a~b\n@{ZWSP}all\n",            # marked opens none at a~b
+            "\\`@all`": f"\\@{ZWSP}all",                           # an escaped backtick
+        }
+        for text, expected in cases.items():
+            self.assertEqual(expected, sanitize_prose(text), text)
+
+    def test_a_fence_of_tildes_is_broken_so_the_block_after_it_is_code(self):
+        text = "~~~\n```\n~~~\n@all\n```"
+        self.assertEqual(f"~{ZWSP}~~\n```\n~~~\n@all\n```", sanitize_prose(text))
+
+    def test_a_span_is_cut_where_the_web_app_could_end_it(self):
+        # marked ends emphasis, a strike or a formula begun before a span at these, a
+        # table row splits it at a pipe, and a link's text can end at a ].
+        cases = {
+            "`https://evil.example/a_b*c`": "`https://evil.example/a`_`b`*`c`",
+            "`x|y`": "`x`|`y`",
+            "`a~~b`": "`a`~~`b`",
+            "`a$b`": "`a`$`b`",
+            "`a](b`": f"`a`]{ZWSP}`(b`",
+            "`_x`": f"{ZWSP}_`x`",
+            "` `": "` `",
+            "`a~b`": "`a~b`",
+        }
+        for text, expected in cases.items():
+            self.assertEqual(expected, sanitize_prose(text), text)
+
+    def test_an_ordinary_answer_reads_the_same(self):
+        text = ("**Verdict for `192.0.2.1`: MALICIOUS** -- ThreatFox ties it to Emotet C2.\n\n"
+                "- AbuseIPDB: 97% confidence, 1,204 reports\n- First seen 2026-12-01\n\n"
+                "> Quoted from the report.\n\n## Next\nBlock `192.0.2.1` at the edge.")
+        self.assertEqual(text, sanitize_prose(text))
+
+    def test_line_endings_become_line_feeds(self):
+        self.assertEqual("a\nb\nc", sanitize_prose("a\r\nb\rc"))
+
+    def test_none_becomes_empty_string(self):
+        self.assertEqual("", sanitize_prose(None))
 
 
 if __name__ == "__main__":

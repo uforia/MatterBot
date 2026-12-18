@@ -106,3 +106,104 @@ def sanitize_heading_echo(value):
         indent = text[: len(text) - len(stripped)]
         return indent + "\\" + stripped
     return text
+
+
+# Code that Mattermost reads as code wherever it stands, on its server and in its
+# web app alike, so what is in it can be left as written: the server looks for
+# mentions in a post's text only after it parses the Markdown (app/notification.go,
+# getExplicitMentions), and a link in code is not a link. Any other backtick goes.
+# - A block: a line of exactly three backticks at the left margin, with at most a
+#   word (the language) after them, then lines none of which could close it, then a
+#   line of exactly three backticks. The web app's marked also closes a block at
+#   three backticks followed by tildes, and opens none for a word with a ~ in it.
+# - A span: one backtick, then neither a backtick nor a line break, then one backtick.
+_PROSE_CODE_RE = re.compile(
+    r"^```[^`~\s|]* *\n(?:(?! {0,3}`{3,}[`~]*[ \t]*$)[^\n]*\n)*?``` *$"
+    r"|(?<![`\\])`[^`\n]+`(?!`)",
+    re.M,
+)
+# In a span, marked still ends emphasis, a strike or an inline formula (when the
+# server allows those) begun before it, and a table splits it at a pipe: the rest
+# of the span would then be text. Where two spans meet, its link rule can also
+# end a link's text at a ] in the second. What can end one goes between spans
+# instead: a * or _ (marked ends emphasis at either in places CommonMark would
+# not), two ~, a $, a pipe and a ] (with a zero-width space after it, as in prose).
+_SPAN_SPLIT_RE = re.compile(r"([*_]+|~~+|[$|\]]+)")
+_PROSE_WORD_RE = re.compile(r"\S+")
+# What Mattermost's web app makes a link of (the url rule of its marked), and an
+# e-mail address: a scheme and what follows it (tel:+1 as much as https://), www.,
+# www2. and the like, and a domain name followed by a path.
+_LINK_RE = re.compile(
+    r"[A-Za-z][A-Za-z0-9.+-]*:(?:/|[^\W_]|[%+])|www\d{0,3}\.|\.[^\W\d_]{2,4}/"
+    r"|[A-Za-z0-9._%+-]@[A-Za-z0-9-]+\.[A-Za-z0-9]"
+)
+# What would start a mention (an @ after no letter or digit), an entity (&#64; is
+# an @), a link or a link reference definition, or a fence of tildes: a zero-width
+# space after it breaks it. A < is written &lt;, which looks the same: the web app's
+# marked makes a link of <...@...> and <...:/...> with anything but a space in it.
+_PROSE_BREAK_RE = re.compile(r"(?<![A-Za-z0-9])@(?=[\w.-])|&(?=#?\w+;)|\](?=[(:])|^~(?=~~)|<")
+_OPENERS, _CLOSERS = "(<[\"'*_", ".,;:!?)>]\"'*_"
+
+
+def sanitize_prose(value):
+    """Return prose safe to post as Markdown: it can neither mention anyone nor link anywhere.
+
+    For text a model wrote, which may quote what an attacker controls (a WHOIS
+    field, a page title). A word Mattermost could make a link of (a URL, a www.
+    address, a domain name with a path, an e-mail address) goes into a code span,
+    where Mattermost neither links nor notifies. A zero-width space breaks every
+    other mention, inline link, image, link reference definition and entity, and
+    every fence of tildes, and a < is written &lt;, so it starts no autolink or
+    HTML tag: none of this changes what the text looks like. The code the text
+    already has stays as written where Mattermost is sure to read it as code (see
+    _PROSE_CODE_RE). Any other backtick is taken out, so none can pair with the
+    spans added here, and a span is cut where a character in it could end what
+    began before it (see _SPAN_SPLIT_RE). Mattermost still notifies a user whose
+    own mention keywords (a first name) the text uses.
+    """
+    if value is None:
+        return ""
+    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    out, pos = [], 0
+    for match in _PROSE_CODE_RE.finditer(text):
+        out.append(_prose(text[pos:match.start()]))
+        code = match.group(0)
+        out.append(code if code.startswith("```") else _code_span(code[1:-1]))
+        pos = match.end()
+    out.append(_prose(text[pos:]))
+    return "".join(out)
+
+
+def _prose(text):
+    return _PROSE_WORD_RE.sub(_prose_word, text.replace("`", ""))
+
+
+def _prose_word(match):
+    word = match.group(0)
+    if _LINK_RE.search(word):
+        core = word.lstrip(_OPENERS)
+        lead = word[: len(word) - len(core)]
+        link = core.rstrip(_CLOSERS)
+        return f"{lead.replace('<', '&lt;')}{_code_span(link)}{core[len(link):]}"
+    return _PROSE_BREAK_RE.sub(_prose_break, word)
+
+
+def _code_span(content):
+    """`content` in code spans that nothing outside them can end early."""
+    out = []
+    for i, piece in enumerate(_SPAN_SPLIT_RE.split(content)):
+        if i == 1 and content.startswith("_"):
+            # Out of the span, a leading _ would join an @ just before it: @_ is
+            # a mention of the user _.
+            out.append(_ZWSP + piece)
+        elif i % 2:
+            out.append(piece.replace("]", "]" + _ZWSP))
+        elif not piece:
+            continue
+        else:
+            out.append(f"`{piece}`")
+    return "".join(out)
+
+
+def _prose_break(match):
+    return "&lt;" if match.group(0) == "<" else match.group(0) + _ZWSP
