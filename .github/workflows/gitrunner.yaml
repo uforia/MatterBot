@@ -1,4 +1,4 @@
-name: runner-smoke
+name: gitrunner
 on:
   workflow_dispatch:
   push:
