@@ -70,6 +70,20 @@ class ContextTests(unittest.TestCase):
                           ('exposed', 'link-text'), ('exposed', 'link-url'), ('exposed', 'plain')])
 
 
+    def test_prose_is_not_exposed_where_it_starts_a_line(self):
+        found = sites('''
+            from matterbot_formatting import sanitize_prose
+            def render(data):
+                answer = sanitize_prose(data['a']).replace('\\n', '\\n> ')
+                return [f"**Answer**:\\n> {answer}", f"Said:\\n{sanitize_prose(data['b'])}",
+                        sanitize_prose(data['c']), f"Said: {sanitize_prose(data['d'])}",
+                        f"- {sanitize_prose(data['e'])}", f"| {sanitize_prose(data['f'])} |"]
+        ''')
+        # Further along a line, a code block in it would not start one; a cell is a line too.
+        self.assertEqual([(kind, context) for kind, context, _, _ in found],
+                         [('exposed', 'plain'), ('exposed', 'plain'), ('exposed', 'cell')])
+
+
 class EscapeTests(unittest.TestCase):
     def test_the_shared_helpers(self):
         self.assertEqual(sites('''

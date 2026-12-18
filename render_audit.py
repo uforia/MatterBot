@@ -29,6 +29,9 @@ A site is reported when it needs something it does not get:
   are, a join of such items, and a call to a module function that only returns
   such text (a `_code()`). A slice of it is still reported, as it can cut off
   the closing backtick, and so is a link address, where a code span is no help.
+  Text through `sanitize_prose()` is not reported where it starts a line, or a
+  line of a quote: there it mentions no one and links nowhere. Further along a
+  line it is, as a code block in it would no longer start one.
 
 It cannot tell an API's text from a user's query or a value the module made
 itself, and it does not follow a string across statements (a block opened in
@@ -58,6 +61,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 BACKTICK, PIPE, NEWLINE, FENCE, QUOTE, HASH = '`', '|', '\n', '```', '>', '#'
+# Not a character: text that mentions no one and links nowhere (sanitize_prose).
+PROSE = 'prose'
 
 # What each shared helper takes out (matterbot_formatting.py).
 HELPERS = {
@@ -66,6 +71,7 @@ HELPERS = {
     'sanitize_blockquote': {QUOTE},
     'sanitize_heading_echo': {NEWLINE, HASH, QUOTE},
     'safe_markdown_cell': {PIPE, NEWLINE},
+    'sanitize_prose': {PROSE},
 }
 
 # What a context needs taken out of a value, for the value to stay in it.
@@ -740,6 +746,8 @@ def audit_source(source, name='module'):
                     continue
                 expr, spec = part
                 context = _context(before)
+                # Nothing but a quote's > before it on its line.
+                line_start = not before.rsplit('\n', 1)[-1].strip(' >')
                 before += '\x00'
                 if _not_text(expr) or NUMERIC_SPEC.search(spec or ''):
                     continue
@@ -759,6 +767,8 @@ def audit_source(source, name='module'):
                         continue
                     kind = 'breakout'
                 elif context != 'link-url' and escapers.spanned(expr, assigned, named):
+                    continue
+                elif context in ('plain', 'quote') and line_start and PROSE in taken:
                     continue
                 else:
                     missing = set()
