@@ -1329,6 +1329,11 @@ CARD_TEXT_MAX = 8000
 
 _BULLET_RE = re.compile(r'^\s{0,3}[-*\u2022]\s+')
 # "- AbuseIPDB: 40% confidence ...": a bullet that opens with the name of what it is about.
+# A line of its own that heads the list under it ("What matters for us:"), bold or
+# a heading or neither: the title of that list's field in a card (#473). Kept to
+# the characters of a bullet's name, so it can hold no mention, link or code.
+_LEAD_IN_RE = re.compile(r"^(?:#{1,6}\s+)?(?:\*\*|__)?([A-Za-z0-9][\w .,&/'()+-]{0,58}?)"
+                         r"(?:\*\*|__)?:(?:\*\*|__)?$")
 _NAMED_BULLET_RE = re.compile(r"^(?:\*\*)?([A-Za-z0-9][\w .&/'+-]{0,38}?)(?:\*\*)?:(?:\*\*)?\s+(\S.*)$", re.S)
 _ITALIC_LINE_RE = re.compile(r'^_(.+)_$', re.S)
 _QUERIED_GROUP_RE = re.compile(r'`([^`]*)`: ([^`]*?)(?:; (?=`)|$)')
@@ -1384,12 +1389,14 @@ def card_fields(text):
     as a wall. Here every part gets a heading of its own:
 
     - a bullet that opens with a name ("AbuseIPDB: ...") is a field under that name;
-      bullets that do not are one field, "Evidence";
+      bullets that do not are one field, "Evidence", or the field of the line of
+      the model's that heads them ("What matters for us:");
     - prose before the evidence is "Summary", prose after it "What to do next";
     - "Go deeper", the hunt offer, `Queried` and `Incomplete` are a field each.
 
     Nothing is left out and nothing is reworded, except the `Queried` line, which
-    is tidied (see _queried()).
+    is tidied (see _queried()), and a line heading a list of named bullets, which
+    each have a heading of their own: it is left out.
     """
     fields, prose, evidence = [], [], False
 
@@ -1408,6 +1415,14 @@ def card_fields(text):
         if not block.strip():
             continue
         bullets = _bullets(block)
+        lead = None
+        head, _, rest = block.strip().partition('\n')
+        if bullets is None and _LEAD_IN_RE.match(head) and _bullets(rest):
+            # The line that heads the list, with no blank line between them.
+            lead, bullets = _LEAD_IN_RE.match(head), _bullets(rest)
+        elif bullets and prose and '\n' not in prose[-1].strip() and _LEAD_IN_RE.match(prose[-1].strip()):
+            # The line that heads the list, a paragraph of its own.
+            lead = _LEAD_IN_RE.match(prose.pop().strip())
         italic = _ITALIC_LINE_RE.match(block.strip()) if '\n' not in block.strip() else None
         if block.startswith(_GO_DEEPER):
             flush()
@@ -1429,7 +1444,8 @@ def card_fields(text):
                 for match in named:
                     add(match.group(1).strip(), match.group(2))
             else:
-                add('Evidence', '\n'.join(f'- {bullet}' for bullet in bullets))
+                add(lead.group(1).strip() if lead else 'Evidence',
+                    '\n'.join(f'- {bullet}' for bullet in bullets))
             evidence = True
         else:
             prose.append(block)
@@ -1793,7 +1809,7 @@ PLAN_NOTE = ('The standard lookups for the indicators in this message have alrea
 
 # A planned lookup that ended in one of these left the answer short of a source
 # it normally rests on. 'no data' is not among them: that is a result.
-_INCOMPLETE_STATUSES = ('failed', 'timed out', 'rate limited', 'not configured')
+_INCOMPLETE_STATUSES = ('failed', 'timed out', 'rate limited', 'not configured', 'key refused')
 
 
 def normalise_lookup_plan(value):
@@ -1870,7 +1886,9 @@ _NO_DATA_SENTINEL_RE = re.compile(r'\AThe `[^`]*` module returned no data for `[
 _TIMEOUT_NOTICE_MAX_LEN = 200
 # Notices the modules emit instead of a result, in the order they are tested:
 # "CIRCL Passive DNS is not configured. Set `user` and `key` ...", "Error: the
-# AbuseIPDB module requires a valid API key.", "An error occurred in crtsh:\n
+# AbuseIPDB module requires a valid API key." (no key is set), "VulnCheck:
+# authentication failed — check API token." (the service refused the key), "An
+# error occurred in crtsh:\n
 # Error: ...", "CIRCL Passive DNS returned HTTP 500.", "No IPinfo data found
 # for `x`.", "CIRCL Passive DNS: no records for `x`."
 _NOTICE_MAX_LEN = 400
@@ -1878,9 +1896,10 @@ _NOTICE_MAX_LINES = 3
 _NOTICE_STATUSES = (
     # matterbot_core.QuotaExceeded: the module was not called at all.
     ('rate limited', re.compile(r'\AThe `[^`]*` lookup was not run:')),
+    # The service answered, and refused the key: not the same fix as no key (#473).
+    ('key refused', re.compile(r'(?i)\bauthentication failed\b')),
     ('not configured', re.compile(
-        r'(?i)\bnot configured\b|\brequires a valid api key\b|\bauthentication failed\b'
-        r'|\bvalid key required\b')),
+        r'(?i)\bnot configured\b|\brequires a valid api key\b|\bvalid key required\b')),
     ('failed', re.compile(
         r'(?i)\berror occurred\b|\brequest failed\b|\breturned HTTP \d{3}\b|\bforbidden\b'
         r'|\brate-limited\b|\bapi count exceeded\b')),
@@ -2030,6 +2049,20 @@ class AIAnalyst(object):
             out[name] = entry
         return out
 
+    def _permitted(self, ctx, names):
+        """Of `names`, registry modules all, those this user may run in this channel.
+
+        The operator's lists are _registry()'s; this is the user's and the channel's
+        (#473). Asked once per module and question, as each answer may cost the bot
+        a request to Mattermost: the model is offered only these, and the progress
+        line names only these. A call is still checked when it runs.
+        """
+        known = ctx.setdefault('permitted', {})
+        for name in names:
+            if name not in known:
+                known[name] = bool(self.is_allowed(ctx['userid'], name, ctx['chaninfo']))
+        return {name for name in names if known[name]}
+
     def help_text(self):
         """What the bot's help says about the analyst: how to ask, and what an answer rests on.
 
@@ -2117,7 +2150,7 @@ class AIAnalyst(object):
                      f'`{self.bind} brief …` stops that. The choice holds for the thread.')
         return '\n'.join(lines)
 
-    def _why_no_tools(self, state):
+    def _why_no_tools(self, state, refused=()):
         """One line for the log: which step left the model with nothing to call."""
         registry = self._get_registry() or {}
         decorated = sorted(name for name, entry in registry.items()
@@ -2133,6 +2166,9 @@ class AIAnalyst(object):
         if not types:
             return ('no indicator was recognised in the thread, so there is nothing '
                     f'the AI may look up (AI-enabled modules: {", ".join(allowed)})')
+        if refused:
+            return (f'the user may run none of the modules that accept {", ".join(types)} '
+                    f'in this channel ({", ".join(sorted(refused))})')
         return (f'no AI-enabled module accepts {", ".join(types)} '
                 f'(AI-enabled modules: {", ".join(allowed)})')
 
@@ -2592,17 +2628,20 @@ class AIAnalyst(object):
             await self._hunt(ctx, state, message, hunt)
             return
 
-        # Exposure: only modules the operator allows AND that accept an indicator
-        # type actually in play. No indicators anywhere in the case -> no tools, and
-        # the model simply talks. It cannot query what nobody has mentioned.
-        tools = build_tool_definitions(self._registry(), set(state.authorized.values()))
+        # Exposure: only modules the operator allows, that accept an indicator type
+        # actually in play, and that this user may run in this channel. No indicators
+        # anywhere in the case -> no tools, and the model simply talks. It cannot
+        # query what nobody has mentioned, nor ask for what it would be refused.
+        candidates = build_tool_definitions(self._registry(), set(state.authorized.values()))
+        permitted = self._permitted(ctx, [tool['function']['name'] for tool in candidates])
+        tools = [tool for tool in candidates if tool['function']['name'] in permitted]
         log.info('ai: thread %s: offering %d tool(s) [%s], tool mode %s',
                  rootid, len(tools),
                  ', '.join(tool['function']['name'] for tool in tools),
                  getattr(self.llm, 'active_tool_mode', 'native'))
         if not tools:
-            log.warning('ai: thread %s: no lookup tools offered -- %s',
-                        rootid, self._why_no_tools(state))
+            log.warning('ai: thread %s: no lookup tools offered -- %s', rootid, self._why_no_tools(
+                state, [tool['function']['name'] for tool in candidates]))
 
         sources = []      # [(module, indicator, status)] -> the compact footer
         evidence = []     # [(module, indicator, text)]   -> the `full` follow-ups
@@ -2752,7 +2791,9 @@ class AIAnalyst(object):
     async def _post_progress(self, ctx, tool_calls):
         # One entry per indicator, with the sources asked about it: four lookups
         # of one address used to read "Checking 1.1.1.1, 1.1.1.1, 1.1.1.1, 1.1.1.1".
-        # The module name is the model's own text, so only a real module is shown.
+        # The module name is the model's own text, so only a real module is shown,
+        # and only one this user may run here: the lookup of any other is refused,
+        # so its indicator is not being checked with it.
         known = self._registry()
         lookups = {}
         for c in tool_calls:
@@ -2762,9 +2803,12 @@ class AIAnalyst(object):
             q = args.get('query') if isinstance(args, dict) else None
             if not isinstance(q, str) or not q:
                 continue
-            modules = lookups.setdefault(q, [])
             name = c.get('name')
-            if isinstance(name, str) and name in known and name not in modules:
+            real = isinstance(name, str) and name in known
+            if real and not self._permitted(ctx, [name]):
+                continue
+            modules = lookups.setdefault(q, [])
+            if real and name not in modules:
                 modules.append(name)
         named = '; '.join(
             f'`{sanitize_inline(q)}` with {", ".join(modules)}' if modules

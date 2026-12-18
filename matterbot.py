@@ -506,7 +506,6 @@ class MattermostManager(object):
         'O' for a public channel, 'P' for a private channel, "D": Direct message channel (1:1), "G": Group message channel (group direct message)
         """
         channame = chaninfo['name']
-        username = self.userid_to_username(userid)
         if chaninfo['type'] in ('O', 'P'):
             log.debug(f"Channel name: {chaninfo['name']}")
             chans = self.commands[module]['chans']
