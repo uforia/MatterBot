@@ -17,11 +17,16 @@ import collections
 import datetime
 import re
 import requests
-import shelve
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 import traceback
 import yaml
 from bs4 import BeautifulSoup
-from pathlib import Path
 
 _TITLE_STRIP_RX = re.compile(r'[`\'\"\|]')
 _TITLE_MARKUP_RX = re.compile(r'([\\\[\]<>])')
@@ -81,19 +86,7 @@ def query(settings=None):
         })
         items = []
         try:
-            if Path(settings.HISTORY).is_file():
-                history = shelve.open(settings.HISTORY,writeback=True)
-            else:
-                if Path('modules/ransomleak/'+settings.HISTORY).is_file():
-                    history = shelve.open('modules/ransomleak/'+settings.HISTORY,writeback=True)
-            if not Path(settings.HISTORY).is_file() and not Path('modules/ransomleak/'+settings.HISTORY).is_file():
-                if Path('feed.py').is_file():
-                    history = shelve.open(settings.HISTORY,writeback=True)
-                else:
-                    if Path('modules/ransomleak/feed.py').is_file():
-                        history = shelve.open('modules/ransomleak/'+settings.HISTORY,writeback=True)
-            if 'ransomleak' not in history:
-                history['ransomleak'] = []
+            history = feedutils.Seen(feedutils.seen_path(__file__, settings.HISTORY))
         except Exception as e:
             messages.append({'text': f"An error occurred in the RansomLeak module:\nError: {e}\n{traceback.format_exc()}"})
         if history:
@@ -185,10 +178,10 @@ def query(settings=None):
                 table += '|\n'
                 for item in items:
                     historyitem = item.replace('%date%','-')
-                    if historyitem not in history['ransomleak']:
+                    if not history.seen(historyitem):
                         count += 1
                         today = datetime.datetime.now().strftime('%Y-%m-%d')
-                        history['ransomleak'].append(historyitem)
+                        history.record(historyitem)
                         table += item.replace('%date%',today)+'\n'
                 table += '\n\n'
                 if count>0:

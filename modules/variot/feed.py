@@ -16,9 +16,14 @@ import datetime
 import logging
 import re
 import requests
-import shelve
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 import unicodedata
-from pathlib import Path
 
 log = logging.getLogger('MatterBot')
 
@@ -45,19 +50,7 @@ def query(settings=None):
         'User-Agent': 'MatterBot integration for VARIoT v1.0',
     }
     try:
-        if Path(settings.HISTORY).is_file():
-            history = shelve.open(settings.HISTORY,writeback=True)
-        else:
-            if Path('modules/variot/'+settings.HISTORY).is_file():
-                history = shelve.open('modules/variot/'+settings.HISTORY,writeback=True)
-        if not Path(settings.HISTORY).is_file() and not Path('modules/variot/'+settings.HISTORY).is_file():
-            if Path('feed.py').is_file():
-                history = shelve.open(settings.HISTORY,writeback=True)
-            else:
-                if Path('modules/variot/feed.py').is_file():
-                    history = shelve.open('modules/variot/'+settings.HISTORY,writeback=True)
-        if 'variot' not in history:
-            history['variot'] = []
+        history = feedutils.Seen(feedutils.seen_path(__file__, settings.HISTORY))
     except Exception:
         log.exception("variot feed: history init error")
         raise
@@ -79,7 +72,7 @@ def query(settings=None):
                     last_update = entry['last_update_date']
                     cve = entry['cve'] if 'cve' in entry else None
                     historyitem = (var,last_update)
-                    if historyitem not in history['variot']:
+                    if not history.seen(historyitem):
                         description = regex.sub('',unicodedata.normalize('NFKD',entry['description']['data'])).strip().replace('\n','. ')
                         if len(description)>400:
                             description = description[:396]+" ..."
@@ -104,7 +97,7 @@ def query(settings=None):
                         content += f"\n>{description}\n"
                         for channel in settings.CHANNELS:
                             items.add((channel, content))
-                        history['variot'].append(historyitem)
+                        history.record(historyitem)
                     count += 1
             except IndexError:
                 return items # No more items

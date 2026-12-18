@@ -6,6 +6,7 @@ import json
 import time
 import os
 import re
+import sqlite3
 import urllib.parse
 from collections import namedtuple
 from types import SimpleNamespace
@@ -486,3 +487,102 @@ def clean_description(description, max_length=400):
     if len(text) > max_length:
         return text[:max_length - 4] + ' ...'
     return text
+
+
+SEEN_RETENTION_DAYS = 90
+_DAY = 86400
+
+
+def seen_path(module_file, history):
+    """Where a module's Seen store is: next to its feed.py, named after its HISTORY setting.
+
+    `history.cache` gives `history.seen`. The old file of that name was a
+    shelve; this one is not, so it gets a name of its own and the old file is
+    left where it is.
+    """
+    name = str(history)
+    if not os.path.isabs(name):
+        name = os.path.join(os.path.dirname(os.path.abspath(module_file)), name)
+    return os.path.splitext(name)[0] + '.seen'
+
+
+class Seen:
+    """What a feed module has posted before, for a module that builds a post from several rows.
+
+    matterfeed remembers whole posts (feedhistory). A module that puts the new
+    rows of a source in one table needs to know which rows are new, and that
+    is what this keeps: one line per row, in an SQLite file, written the
+    moment it is recorded. A module run is killed outright on a timeout, so
+    nothing may wait for a close().
+
+        history = feedutils.Seen(feedutils.seen_path(__file__, settings.HISTORY))
+        if not history.seen(row):
+            ...post the row...
+            history.record(row)
+
+    The first run with a new file posts nothing: seen() records every row it is
+    asked about and says it was seen. A module that starts on a new file would
+    otherwise post everything its source serves at that moment. `first_run`
+    says so. The run counts as the first until it has been asked about a row,
+    so a run that could not reach its source does not use it up.
+
+    A row not asked about for `retention_days` is forgotten.
+    """
+
+    def __init__(self, path, retention_days=SEEN_RETENTION_DAYS, now=time.time):
+        self._now = now
+        self._retention = retention_days * _DAY
+        self._db = sqlite3.connect(str(path), isolation_level=None, timeout=30)
+        # WAL with synchronous NORMAL: a write survives the process being killed
+        # without a sync to disk for every row, which a first run of thousands needs.
+        self._db.execute('PRAGMA journal_mode=WAL')
+        self._db.execute('PRAGMA synchronous=NORMAL')
+        self._db.execute('CREATE TABLE IF NOT EXISTS seen (item TEXT PRIMARY KEY, at REAL NOT NULL) WITHOUT ROWID')
+        self._db.execute('CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value REAL NOT NULL) WITHOUT ROWID')
+        self.first_run = self._meta('seeded') is None
+        if not self.first_run:
+            self._prune()
+
+    def __bool__(self):
+        return True
+
+    @staticmethod
+    def _key(item):
+        return json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+
+    def _meta(self, name):
+        row = self._db.execute('SELECT value FROM meta WHERE name = ?', (name,)).fetchone()
+        return row[0] if row else None
+
+    def _set_meta(self, name, value):
+        self._db.execute('INSERT OR REPLACE INTO meta (name, value) VALUES (?, ?)', (name, value))
+
+    def _prune(self):
+        now = self._now()
+        if now - (self._meta('pruned_at') or 0) < _DAY:
+            return
+        self._db.execute('DELETE FROM seen WHERE at < ?', (now - self._retention,))
+        self._set_meta('pruned_at', now)
+
+    def seen(self, item):
+        """Was this row posted before. On the first run: yes, and it is recorded."""
+        key, now = self._key(item), self._now()
+        if self.first_run:
+            if self._meta('seeded') is None:
+                self._set_meta('seeded', now)
+                self._set_meta('pruned_at', now)
+            self._db.execute('INSERT OR REPLACE INTO seen (item, at) VALUES (?, ?)', (key, now))
+            return True
+        row = self._db.execute('SELECT at FROM seen WHERE item = ?', (key,)).fetchone()
+        if row is None:
+            return False
+        if now - row[0] >= _DAY:
+            # Still served by the source: keep it from being forgotten.
+            self._db.execute('UPDATE seen SET at = ? WHERE item = ?', (now, key))
+        return True
+
+    def record(self, item):
+        self._db.execute('INSERT OR REPLACE INTO seen (item, at) VALUES (?, ?)', (self._key(item), self._now()))
+
+    def close(self):
+        self._db.close()
