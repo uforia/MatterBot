@@ -36,9 +36,11 @@ jobs:
   f821-delta:
     name: ruff F821 on changed .py files
     runs-on: [self-hosted, linux, x64, debian, build]
+    container:
+      image: python:3.12-slim
     steps:
       - uses: actions/checkout@v7
-      - run: python3 --version && pip install -r requirements.txt
+      - run: python --version && pip install -r requirements.txt
    
       - name: Checkout PR head with full history
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
