@@ -28,8 +28,11 @@ runner, like feedutils on the feeds side.
 """
 
 import copy
+import importlib
 import ipaddress
 import re
+from pathlib import Path
+from types import SimpleNamespace
 
 # The canonical indicator vocabulary. A module's ACCEPTS lists a subset of these.
 IP = 'ip'
@@ -374,3 +377,34 @@ def country_field(code, country=None, name='Country', group=None):
     if group:
         field['group'] = group
     return field
+
+
+def load_module(package, file, name):
+    """A file of a command module (`defaults`, `settings`, `store`), or None where it does not exist.
+
+    `package` and `file` are the calling module's `__package__` and `__file__`.
+    The file is imported from the module's own package; a module that was
+    imported with the command directory itself on sys.path has no package, so
+    its directory name stands in, and failing that the bare name is tried.
+    """
+    package = package or Path(file).parent.name
+    try:
+        return importlib.import_module(f'.{name}', package=package)
+    except ModuleNotFoundError:
+        try:
+            return importlib.import_module(name)
+        except ModuleNotFoundError:
+            return None
+
+
+def load_settings(package, file):
+    """A command module's settings: its defaults.py, with its settings.py on top where there is one.
+
+    Used as `settings = cmdutils.load_settings(__package__, __file__)`. Every
+    command module carried its own copy of this until they shared this one.
+    """
+    merged = {}
+    for module in (load_module(package, file, 'defaults'), load_module(package, file, 'settings')):
+        if module:
+            merged.update((k, v) for k, v in vars(module).items() if not k.startswith('__'))
+    return SimpleNamespace(**merged)
