@@ -4,6 +4,7 @@ import contextlib
 import io
 import logging
 import re
+from matterbot_formatting import sanitize_block
 
 log = logging.getLogger("MatterBot")
 
@@ -151,8 +152,9 @@ def process(command, channel, username, params, files, conn):
             if registered_only
             else "permutations (no DNS resolution)"
         )
+        # dnstwist's results, DNS answers included, go in a code block: no run of backticks may close it.
         wrapped = (
-            f"**DNSTwist {mode} for `{domain}`:**\n```\n{body}\n```{truncation_note}"
+            f"**DNSTwist {mode} for `{domain}`:**\n```\n{sanitize_block(body)}\n```{truncation_note}"
         )
         if truncated:
             wrapped += (

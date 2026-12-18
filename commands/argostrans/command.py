@@ -2,6 +2,7 @@
 
 from argostranslate import package, translate
 import requests
+from matterbot_formatting import sanitize_inline
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -112,7 +113,8 @@ def process(command, channel, username, params, files, conn):
                 return messages.append({'text': translationTable()[0]})
                     
             translation = translate.translate(content, sourceLan, destLan)
-            return messages.append({'text': f"**Argos Translation Results**:\n`{translation}`"})
+            # The model's text goes in a code span: no backtick or line break in it may end the span.
+            return messages.append({'text': f"**Argos Translation Results**:\n`{sanitize_inline(translation)}`"})
         
         translateString(content, sourceLan, prefLan)
 
