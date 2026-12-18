@@ -3,7 +3,7 @@
 BINDS = ['@koboldcpp']
 CHANS = ['debug']
 APIURL = {
-    'llm':   {
+    'koboldcpp': {
         'url': '<your-llm-api-instance>',
         'key': '<your-api-key>',
     },
