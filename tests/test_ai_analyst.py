@@ -1169,7 +1169,7 @@ def _analyst(llm, thread=None, executor=None, poster=None, allowed=True, config=
         run_tool=executor or StubExecutor(),
         get_thread=get_thread,
         post=poster or StubPoster(),
-        is_allowed=(lambda userid, module, chaninfo: allowed),
+        is_allowed=(allowed if callable(allowed) else (lambda userid, module, chaninfo: allowed)),
         llm=llm,
         bot_id=BOT,
         note_lookup=note_lookup,
@@ -1392,6 +1392,15 @@ class TypeAndAclGateTests(unittest.IsolatedAsyncioTestCase):
                       '@ai check evil.example.com')
         self.assertEqual(executor.calls, [])
         self.assertIn('not permitted', llm.requests[-1]['messages'][-1]['content'])
+
+    async def test_a_planned_lookup_whose_key_is_refused_marks_the_answer_incomplete(self):
+        poster = StubPoster()
+        executor = StubExecutor('crt.sh: authentication failed — check `key`.')
+        await _handle(_analyst(FakeLLM([_answer('Probably fine.')]), poster=poster, executor=executor,
+                               config={'lookup_plan': {'domain': ['crtsh']}}),
+                      '@ai check evil.example.com')
+        self.assertIn('_Incomplete: `evil.example.com`: crtsh (key refused). This read rests',
+                      _reply_post(poster)['text'])
 
     async def test_a_non_aitool_module_cannot_be_called(self):
         executor = StubExecutor()
@@ -2386,6 +2395,75 @@ class AutoToolModeTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Certificates found.', poster.posts[-1]['text'])
 
 
+class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
+    """A module this user may not run in this channel is neither offered nor named (#473)."""
+
+    @staticmethod
+    def _refusing(*refused, asked=None):
+        def is_allowed(userid, module, chaninfo):
+            if asked is not None:
+                asked.append(module)
+            return module not in refused
+        return is_allowed
+
+    async def test_it_is_not_offered_to_the_model(self):
+        llm = FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, allowed=self._refusing('crtsh')), '@ai check evil.example.com')
+        self.assertEqual({t['function']['name'] for t in llm.requests[0]['tools']}, {'circlpdns'})
+
+    async def test_the_progress_line_does_not_name_it_and_the_call_is_still_refused(self):
+        poster, executor = StubPoster(), StubExecutor()
+        reply = {'content': '', 'raw_message': {'role': 'assistant'}, 'tool_calls': [
+            {'id': 'c1', 'name': 'crtsh', 'arguments': {'query': 'evil.example.com'}},
+            {'id': 'c2', 'name': 'circlpdns', 'arguments': {'query': 'evil.example.com'}}]}
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster, executor=executor,
+                               allowed=self._refusing('crtsh')), '@ai check evil.example.com')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `evil.example.com` with circlpdns…'])
+        self.assertEqual([c['module'] for c in executor.calls], ['circlpdns'])
+
+    async def test_nor_does_the_progress_line_of_the_standard_lookups(self):
+        poster, executor = StubPoster(), StubExecutor()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster, executor=executor,
+                               allowed=self._refusing('crtsh'),
+                               config={'lookup_plan': {'domain': ['circlpdns', 'crtsh']}}),
+                      '@ai check evil.example.com')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `evil.example.com` with circlpdns…'])
+        self.assertEqual([c['module'] for c in executor.calls], ['circlpdns'])
+
+    async def test_with_every_planned_lookup_refused_no_progress_line_is_posted(self):
+        poster, executor = StubPoster(), StubExecutor()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster, executor=executor, allowed=False,
+                               config={'lookup_plan': {'domain': ['circlpdns', 'crtsh']}}),
+                      '@ai check evil.example.com')
+        self.assertEqual(_posts(poster, ai_analyst.PROP_PROGRESS), [])
+        self.assertEqual(executor.calls, [])
+
+    async def test_only_the_modules_that_could_be_offered_are_asked_about_each_once(self):
+        # A permission can cost a request to Mattermost: the hash and dice modules
+        # take no domain, and the list and the progress line share their answers.
+        asked = []
+        reply = {'content': '', 'raw_message': {'role': 'assistant'}, 'tool_calls': [
+            {'id': 'c1', 'name': 'circlpdns', 'arguments': {'query': 'evil.example.com'}}]}
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), allowed=self._refusing(asked=asked)),
+                      '@ai check evil.example.com')
+        self.assertNotIn('malwarebazaar', asked)
+        self.assertNotIn('diceroll', asked)
+        # Once for the tool list (the progress line reuses it), once when the call runs.
+        self.assertEqual(asked.count('circlpdns'), 2)
+        self.assertEqual(asked.count('crtsh'), 1)
+
+    async def test_the_log_says_so_when_the_user_may_run_none(self):
+        llm = FakeLLM([_answer('ok')])
+        with self.assertLogs('MatterBot', level='WARNING') as logs:
+            await _handle(_analyst(llm, allowed=self._refusing('crtsh', 'circlpdns')),
+                          '@ai check evil.example.com')
+        self.assertEqual(llm.requests[0]['tools'], [])
+        self.assertIn('no lookup tools offered -- the user may run none of the modules that accept '
+                      'domain in this channel (circlpdns, crtsh)', '\n'.join(logs.output))
+
+
 class NoToolsOfferedTests(unittest.IsolatedAsyncioTestCase):
     """A turn with nothing to call says so, to the model and in the log."""
 
@@ -2477,7 +2555,8 @@ class FooterStatusTests(unittest.TestCase):
             'CIRCL Passive DNS is not configured. Set `user` and `key` in `settings.py` '
             '(https://www.circl.lu/services/passive-dns/).': 'not configured',
             'Error: the AbuseIPDB module requires a valid API key.': 'not configured',
-            'CIRCL Passive DNS: authentication failed — check `user`/`key`.': 'not configured',
+            'CIRCL Passive DNS: authentication failed — check `user`/`key`.': 'key refused',
+            'VulnCheck: authentication failed — check API token.': 'key refused',
             "An error occurred in crtsh:\nError: 'entry_timestamp'": 'failed',
             'An error occurred in crtsh:\nError: 502 Server Error: Bad Gateway for url: '
             'https://crt.sh/json?q=evil.example.com': 'failed',

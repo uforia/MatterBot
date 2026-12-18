@@ -127,6 +127,32 @@ class LayoutTests(unittest.TestCase):
             ('Evidence', '- Seven abuse reports this week.\n- AbuseIPDB: 40%.'),
             ('What to do next', ADVICE)])
 
+    def test_the_line_that_heads_the_bullets_is_their_heading(self):
+        # On 2026-12-15 "What matters for us:" ended the Summary, with nothing under it (#473).
+        bullets = '- Seven abuse reports this week.\n- Seen scanning SSH.'
+        for lead in ('What matters for us:', '**What matters for us:**', '**What matters for us**:',
+                     '### What matters for us:'):
+            for gap in ('\n\n', '\n'):
+                with self.subTest(lead=lead, gap=gap):
+                    body = f'{SUSPICIOUS}\n\nA word first.\n\n{lead}{gap}{bullets}\n\n{ADVICE}'
+                    self.assertEqual(_fields(body), [
+                        ('Summary', 'A word first.'),
+                        ('What matters for us', bullets),
+                        ('What to do next', ADVICE)])
+
+    def test_above_named_bullets_the_heading_is_left_out(self):
+        body = f'{SUSPICIOUS}\n\nWhat matters for us:\n\n- AbuseIPDB: 40%.\n- Shodan: only SSH.'
+        self.assertEqual(_fields(body), [('AbuseIPDB', '40%.'), ('Shodan', 'only SSH.')])
+
+    def test_a_line_that_is_no_heading_stays_prose(self):
+        # Too long, more than one line, or with what a heading may not hold (a mention, code).
+        bullets = '- Seven abuse reports this week.'
+        for lead in ('This address was reported by several sources in the last few days, as follows:',
+                     'Two lines\nof prose:', 'Ask @all:', 'See `x`:', 'No colon at the end'):
+            with self.subTest(lead=lead):
+                self.assertEqual(_fields(f'{SUSPICIOUS}\n\n{lead}\n\n{bullets}'), [
+                    ('Summary', lead), ('Evidence', bullets)])
+
     def test_a_bullet_that_runs_over_a_line_break_stays_one(self):
         body = f'{SUSPICIOUS}\n\n- AbuseIPDB: 40% confidence,\n  last report yesterday.\n* **Shodan:** only SSH.'
         self.assertEqual(_fields(body), [('AbuseIPDB', '40% confidence, last report yesterday.'), ('Shodan', 'only SSH.')])

@@ -57,8 +57,9 @@ budgets are enforced in code on every call, whichever way the call arrived.
 If the log instead says `no lookup tools offered`, the mode is not the problem:
 the bot had nothing to offer the model on that turn, and the line says why (no
 module marked `@cmdutils.aitool` is loaded, `AI.modules` / `AI.blocked_modules`
-exclude them all, no indicator was recognised in the thread, or no AI-enabled
-module accepts that indicator type).
+exclude them all, no indicator was recognised in the thread, no AI-enabled
+module accepts that indicator type, or the user may run none of those that do
+in that channel).
 
 What to know before switching:
 
@@ -107,7 +108,8 @@ not already allowed to do:
   what it proposed before you approve — a pivot is still only ever a read-only,
   ACL-checked, rate-capped lookup, but approve the ones you meant to.
 - **It cannot bypass your ACLs.** A module you may not use, the AI may not use on your
-  behalf (`isallowed_module`).
+  behalf (`isallowed_module`). It is not offered to the model in that channel, and the
+  progress line does not name it; a call the model makes anyway is refused.
 - **It cannot hand a module the wrong kind of indicator** — the types the module
   declares with `@cmdutils.handles(...)` are checked first.
 - **It has no write or destructive tools.** v1 is read-only lookups only.
@@ -233,7 +235,7 @@ part, so it does not read as one block of text:
 | Heading | What is under it |
 | :- | :- |
 | the name a bullet opens with (`AbuseIPDB`, `Shodan`) | that bullet |
-| **Evidence** | the bullets, when they do not all open with a name |
+| **Evidence**, or the line the model wrote above them (`What matters for us:`) | the bullets, when they do not all open with a name |
 | **Summary** | prose before the evidence |
 | **What to do next** | prose after the evidence |
 | **Go deeper**, **Hunt query** | the follow-up lookups and the offer of a hunt query |
@@ -241,7 +243,8 @@ part, so it does not read as one block of text:
 | **Incomplete** | the sources a verdict had to do without |
 
 Nothing of the answer is left out or reworded; only the `Queried` line is
-tidied. The layout is made by the bot from the text the model wrote, so the
+tidied, and a line above bullets that each open with a name is left out, as each
+has a heading of its own. The layout is made by the bot from the text the model wrote, so the
 prompt and the verdicts are the same with and without it. An answer without a
 list keeps its text as the card's text. An answer about several indicators has
 a verdict line for each; those do not fit one heading and are the first lines
@@ -331,8 +334,10 @@ AI:
   `max_tool_calls_per_turn` ends it early every indicator has had the modules
   its list starts with. Put the sources you trust most first, and raise the
   limit if your analysts often ask about several indicators at once.
-- When a planned lookup fails, times out, is rate limited, is not configured or
-  is cut by the budget, the bot adds an `Incomplete: …` line under the answer,
+- When a planned lookup fails, times out, is rate limited, is not configured,
+  has its key refused by the service (`key refused`, where the module says
+  "authentication failed") or is cut by the budget, the bot adds an
+  `Incomplete: …` line under the answer,
   naming the indicator and the source. A read that rests on fewer sources than
   usual then says so, in the same words every time.
 
