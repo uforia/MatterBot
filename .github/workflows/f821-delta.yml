@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python --version && pip install -r requirements.txt
-   
+
       - name: Checkout PR head with full history
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
           # fetch-depth: 0 so we have the base ref locally for the diff.
