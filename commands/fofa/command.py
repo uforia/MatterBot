@@ -87,9 +87,15 @@ def _build_query(raw):
     bare = q.replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
     bare = re.sub(r'^(?:https?|hxxps?)://', '', bare).split('/', 1)[0]
     try:
-        return 'ip="%s"' % (ipaddress.ip_address(bare),), None
+        address = ipaddress.ip_address(bare)
     except ValueError:
-        pass
+        address = None
+    if address is not None and '%' in bare:
+        # An IPv6 zone names an interface on one machine, and ipaddress keeps any text after
+        # the % (a backtick, a mention): refused, as cmdutils.classify() refuses it.
+        return None, 'an IPv6 address with a zone (`%`) is no indicator'
+    if address is not None:
+        return 'ip="%s"' % (address,), None
     if HOSTNAME_RE.match(bare.lower()):
         return 'domain="%s"' % (bare.lower(),), None
     return q, None

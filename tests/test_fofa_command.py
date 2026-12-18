@@ -106,6 +106,16 @@ class SearchTests(unittest.TestCase):
         values = {name: value for name, value, _ in _fields(_run(['x'], body=answer)[0]['responses'][0])}
         self.assertEqual((values['Host'], values['Server'], values['Title']), ('h' * 60 + '…', 's' * 40 + '…', 't' * 50 + '…'))
 
+    def test_an_ipv6_address_with_a_zone_is_refused(self):
+        for value in ('fe80::1%`@all`', 'hxxps://fe80::1%eth0/a'):
+            with self.subTest(value=value):
+                _, text, asked = _run([value])
+                self.assertEqual((text, asked), ('Fofa: an IPv6 address with a zone (`%`) is no indicator.', []))
+
+    def test_a_query_with_a_percent_sign_is_still_sent(self):
+        _, _, asked = _run(['title="100%"'])
+        self.assertEqual(base64.b64decode(asked[0]['params']['qbase64']).decode(), 'title="100%"')
+
     def test_nothing_found(self):
         for body in ({'error': False, 'size': 0, 'results': []}, {'error': False}, {'error': False, 'results': 'x'}):
             with self.subTest(body=body):

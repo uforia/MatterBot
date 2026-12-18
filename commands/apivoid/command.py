@@ -75,6 +75,10 @@ def _plain(value, limit=60):
 def _validate_ip(raw):
     q = raw.strip().replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
     q = re.sub(r'^(?:https?|hxxps?)://', '', q).split('/', 1)[0]
+    if '%' in q:
+        # An IPv6 zone names an interface on one machine, and ipaddress keeps any text after
+        # the % (a backtick, a mention): refused, as cmdutils.classify() refuses it.
+        return None
     try:
         return str(ipaddress.ip_address(q))
     except ValueError:
