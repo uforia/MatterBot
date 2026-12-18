@@ -38,6 +38,8 @@ jobs:
     runs-on: [self-hosted, linux, x64, debian, build]
     container:
       image: python:3.12-slim
+      volumes:
+        - /var/cache/pip:/root/.cache/pip
     steps:
       - uses: actions/checkout@v7
       - run: python --version && pip install -r requirements.txt
