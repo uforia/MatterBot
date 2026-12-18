@@ -1,0 +1,12 @@
+name: runner-smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: [self-hosted, linux, x64, debian, build]
+    steps:
+      - run: |
+          whoami; hostname; uname -a; cat /etc/debian_version
+          nproc; free -h; df -h "$PWD"
