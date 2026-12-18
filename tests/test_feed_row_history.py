@@ -1,6 +1,6 @@
 """The feed modules that post the new rows of a source, run against a canned source.
 
-ncscnl, opencve, phishingcatcher and ransomleak each keep which rows they
+ncscnl, opencve, phishingcatcher, ransomleak and variot each keep which rows they
 posted before in a feedutils.Seen file (tests/test_feed_seen.py). What an
 operator sees of that: the first run on a new file posts no row, a run
 without news posts nothing, and a new row is posted once.
@@ -47,14 +47,18 @@ class Source:
     def __init__(self):
         self.pages = {}
         self.asked = []
+        self.headers = []
         self.exceptions = types.SimpleNamespace(TooManyRedirects=type('TooManyRedirects', (Exception,), {}),
                                                 Timeout=type('Timeout', (Exception,), {}))
 
     def get(self, url=None, **kwargs):
         self.asked.append(url)
-        if url not in self.pages:
+        self.headers.append(dict(kwargs.get('headers') or {}))
+        # An address with a query (variot asks for a time window) is answered by its page without one.
+        page = url if url in self.pages else url.split('?')[0]
+        if page not in self.pages:
             return Response(404)
-        return Response(200, self.pages[url])
+        return Response(200, self.pages[page])
 
     def Session(self):
         return types.SimpleNamespace(get=self.get, headers={}, auth=None)
@@ -252,6 +256,49 @@ class NcscnlTests(unittest.TestCase):
         self.serve('NCSC-2026-0401 [1.00] [H/H] Kwetsbaarheid verholpen in Acme Gateway')
         for _ in range(2):
             self.assertEqual([post[0] for post in self.feed.run()], ['newsfeed'])
+
+
+class VariotTests(unittest.TestCase):
+    """variot built a list and then called .add() on it, so every new entry raised and was caught:
+    the module posted nothing."""
+
+    URL = 'https://variot.example/api/vulns/'
+
+    def setUp(self):
+        self.feed = Feed(self, 'variot', URL=self.URL, ENTRIES=30, CHANNELS=('vulnerabilities',))
+
+    def serve(self, *entries):
+        """`entries` are (id, last_update_date) pairs, in the shape the VARIoT API answers."""
+        self.feed.source.pages = {self.URL: {'count': len(entries), 'next': None, 'previous': None, 'results': [
+            {'id': var, 'last_update_date': updated, 'cve': 'CVE-2026-1000',
+             'description': {'data': f'A flaw described by {var}.'},
+             'cvss': {'data': [{'cvssV2': [], 'cvssV3': [{'baseScore': 9.8}], 'severity': [{'value': 'HIGH'}]}]}}
+            for var, updated in entries]}}
+
+    def test_the_first_run_posts_nothing_and_a_new_entry_is_posted_once(self):
+        self.serve(('VAR-202612-0001', '2026-12-18T10:00:00Z'))
+        self.assertEqual(self.feed.run(), [])
+        self.assertEqual(self.feed.run(), [])
+
+        self.serve(('VAR-202612-0002', '2026-12-18T11:00:00Z'), ('VAR-202612-0001', '2026-12-18T10:00:00Z'))
+        posts = self.feed.run()
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0][0], 'vulnerabilities')
+        self.assertIn('[VAR-202612-0002](https://www.variotdbs.pl/vuln/VAR-202612-0002/)', posts[0][1])
+        self.assertIn('CVSSv3: `9.8`', posts[0][1])
+        self.assertEqual(self.feed.run(), [])
+
+    def test_the_key_is_sent_when_one_is_set(self):
+        self.serve()
+        self.feed.run()
+        self.assertNotIn('Authorization', self.feed.source.headers[-1])  # the placeholder from defaults.py
+        self.feed.settings['KEY'] = 'Token abc'
+        self.feed.run()
+        self.assertEqual(self.feed.source.headers[-1]['Authorization'], 'Token abc')
+
+    def test_a_failed_fetch_posts_nothing(self):
+        self.feed.source.pages = {}
+        self.assertEqual(self.feed.run(), [])
 
 
 class NoShelveTests(unittest.TestCase):

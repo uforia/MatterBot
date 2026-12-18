@@ -49,6 +49,11 @@ def query(settings=None):
         'Content-Type': settings.CONTENTTYPE,
         'User-Agent': 'MatterBot integration for VARIoT v1.0',
     }
+    # Sent as it is written, like the variot command module does; without one
+    # the API answers too, with a lower daily limit.
+    key = getattr(settings, 'KEY', '')
+    if key and '<' not in key:
+        headers['Authorization'] = key
     try:
         history = feedutils.Seen(feedutils.seen_path(__file__, settings.HISTORY))
     except Exception:
@@ -61,8 +66,11 @@ def query(settings=None):
             since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
             url = f"{settings.URL}?limit={settings.ENTRIES}&before={before}&since={since}"
             with session.get(url=url, headers=headers, timeout=(10, 30)) as response:
-                if response.status_code in (200,):
-                    json_response = response.json()
+                # Anything but the list is a failed fetch: say which, instead of
+                # falling through to a name that was never bound.
+                if response.status_code != 200:
+                    raise RuntimeError(f'HTTP {response.status_code}')
+                json_response = response.json()
         if 'results' in json_response:
             results = json_response['results']
             try:
@@ -96,7 +104,7 @@ def query(settings=None):
                             content += f"- Severity: `{severity}`"
                         content += f"\n>{description}\n"
                         for channel in settings.CHANNELS:
-                            items.add((channel, content))
+                            items.append([channel, content])
                         history.record(historyitem)
                     count += 1
             except IndexError:
