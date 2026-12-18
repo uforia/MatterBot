@@ -1820,6 +1820,84 @@ def normalise_lookup_plan(value):
     return plan
 
 
+_RULE_KEYS = ('when', 'contains', 'run')
+
+
+def normalise_lookup_rules(value, plan):
+    """AI.lookup_rules as {indicator type: [{'when', 'contains', 'run'}, ...]}. Raises ValueError.
+
+    `plan` is the normalised lookup plan. A rule fires on what a lookup of this
+    turn returned, before the model is asked, so its `when` must be in the plan
+    for that type or in the `run` of a rule above it. One that is not could never
+    fire, and is rejected here for the same reason a misspelled type is.
+    """
+    if not value:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError('AI lookup_rules must map an indicator type to a list of rules')
+    rules = {}
+    for itype, entries in value.items():
+        if itype not in cmdutils.TYPES:
+            raise ValueError(f'AI lookup_rules: {itype!r} is not an indicator type '
+                             f'({", ".join(cmdutils.TYPES)})')
+        if not isinstance(entries, list):
+            raise ValueError(f'AI lookup_rules: {itype} must list rules')
+        reachable = set(plan.get(itype, ()))
+        rules[itype] = []
+        for number, entry in enumerate(entries, 1):
+            rule = _lookup_rule(f'AI lookup_rules: {itype} rule {number}', entry)
+            if rule['when'] not in reachable:
+                raise ValueError(f'AI lookup_rules: {itype} rule {number} waits for '
+                                 f'{rule["when"]}, which neither the lookup plan nor a rule '
+                                 f'above it runs for {itype}')
+            reachable.update(rule['run'])
+            rules[itype].append(rule)
+    return rules
+
+
+def _lookup_rule(where, entry):
+    """One rule of AI.lookup_rules, checked. Raises ValueError."""
+    if not isinstance(entry, dict) or set(entry) - set(_RULE_KEYS):
+        raise ValueError(f'{where} must be a mapping of {", ".join(_RULE_KEYS)}')
+    when, run = entry.get('when'), entry.get('run')
+    contains = entry.get('contains')
+    contains = [] if contains is None else contains
+    if not isinstance(when, str) or not when:
+        raise ValueError(f'{where}: when must name a module')
+    if not isinstance(run, list) or not run or not all(
+            isinstance(module, str) and module for module in run):
+        raise ValueError(f'{where}: run must list module names')
+    if not isinstance(contains, list) or not all(
+            isinstance(word, str) and word.strip() for word in contains):
+        raise ValueError(f'{where}: contains must list the words to look for')
+    return {'when': when, 'contains': list(dict.fromkeys(contains)),
+            'run': list(dict.fromkeys(run))}
+
+
+def rule_fires(rule, result):
+    """Whether a lookup rule adds its lookups, given its `when` lookup's text (None: no data).
+
+    Case is ignored. The text is what the AI reads, so it may be cut short
+    (max_evidence_chars) and a word past the cut is not seen.
+    """
+    if result is None:
+        return False
+    if not rule['contains']:
+        return True
+    text = result.casefold()
+    return any(word.casefold() in text for word in rule['contains'])
+
+
+class _PlanLookups(object):
+    """What the bot's own lookups of one turn did: the plan's and the rules'."""
+
+    def __init__(self):
+        self.calls = []      # the assistant turn's tool_calls, in the native shape
+        self.results = []    # a tool message for each of them
+        self.tried = set()   # (module, indicator) asked for, whether it ran or was refused
+        self.answered = {}   # (module, indicator) -> the text of a lookup that returned data
+
+
 _TRUNCATION_NOTE = (
     '\n\n[... truncated. Run the module directly with `{command} {query}` for the full output.]'
 )
@@ -2005,6 +2083,10 @@ class AIAnalyst(object):
         # model is asked anything. Which sources a verdict rests on is then the
         # operator's choice, the same on every ask, instead of the model's.
         self.lookup_plan = normalise_lookup_plan(self.config.get('lookup_plan'))
+        # Lookups the plan's results call for: "when abuseipdb says Portscan, ask
+        # greynoise". Run by the bot too, after the plan, from the same budget.
+        self.lookup_rules = normalise_lookup_rules(self.config.get('lookup_rules'),
+                                                   self.lookup_plan)
         # Operator-level control, on top of the developer-level @cmdutils.aitool
         # decorator. The decorator says "this module is SAFE to expose"; these say
         # "this deployment WANTS it exposed", and are the only runtime lever --
@@ -2029,6 +2111,16 @@ class AIAnalyst(object):
                 continue
             out[name] = entry
         return out
+
+    def _rules_text(self):
+        """The lookup rules in a line of the help: "ip: greynoise when abuseipdb says "Portscan"; …"."""
+        described = []
+        for itype in cmdutils.TYPES:
+            for rule in self.lookup_rules.get(itype, ()):
+                words = ' or '.join(f'"{word}"' for word in rule['contains'])
+                trigger = f'says {words}' if words else 'has data'
+                described.append(f"{itype}: {', '.join(rule['run'])} when {rule['when']} {trigger}")
+        return '; '.join(described)
 
     def help_text(self):
         """What the bot's help says about the analyst: how to ask, and what an answer rests on.
@@ -2064,6 +2156,9 @@ class AIAnalyst(object):
             lines.append(f'**Standard lookups**, run for every indicator you name: {plan}. '
                          f'The AI may add lookups of its own, up to '
                          f'{self.max_tool_calls_per_turn} per message in all.')
+            if self.lookup_rules:
+                lines.append(f'**Lookups on condition**, run after those when a source answers: '
+                             f'{self._rules_text()}.')
         else:
             lines.append(f'**Lookups**: no standard set is configured, so the AI picks its own '
                          f'for each question, up to {self.max_tool_calls_per_turn} per message.')
@@ -2278,13 +2373,19 @@ class AIAnalyst(object):
         }
 
     async def _run_plan(self, named, state, ctx, sources, evidence):
-        """Run the lookup plan for this turn's indicators. Returns (messages, calls).
+        """Run the lookup plan, then the lookup rules, for this turn's indicators.
 
-        `named` are the indicators this turn brought in: the ones in the message
-        and a pivot it approved. Each planned lookup goes through
-        _run_tool_call() like a call of the model's own, so the allow-lists, the
-        ACLs and both budgets hold; one that is refused is left out, and the
-        refusal is in the log.
+        Returns (messages, calls). `named` are the indicators this turn brought
+        in: the ones in the message and a pivot it approved. Each lookup goes
+        through _run_tool_call() like a call of the model's own, so the
+        allow-lists, the ACLs and both budgets hold; one that is refused is left
+        out, and the refusal is in the log.
+
+        A rule adds its lookups for an indicator when its `when` lookup returned
+        data, with one of its `contains` words when it lists any. The rules are
+        read after the whole plan, in order, each against what the plan and the
+        rules above it returned. A rule only looks up the indicator it read
+        about: what a source said can add a source, never an indicator.
 
         The messages are an assistant turn that made these calls and their
         results, in the native shape. That is how a model reads lookups as done,
@@ -2293,7 +2394,7 @@ class AIAnalyst(object):
         # Dealt out one module at a time across the indicators, not one indicator
         # at a time: when the budget ends the plan early, every indicator has had
         # the modules its list starts with, instead of the first indicator having
-        # had all of its list and the last one none.
+        # had all of its list and the last one none. The rules are dealt alike.
         plans = [(value, self.lookup_plan.get(state.authorized.get(value), ()))
                  for value in sorted(named)]
         planned = [(modules[rank], value)
@@ -2303,30 +2404,59 @@ class AIAnalyst(object):
             return [], 0
         await self._post_progress(ctx, [{'name': module, 'arguments': {'query': value}}
                                         for module, value in planned])
-        calls, results = [], []
+        done = _PlanLookups()
         for module, value in planned:
-            result, did_run = await self._run_tool_call(
-                module, {'query': value}, state, ctx, len(calls))
-            if not did_run:
-                # A lookup the budget cut leaves its indicator short of a source
-                # just as a failed one does, so the answer says so. One that was
-                # refused for another reason was never going to run.
-                if self._budget_spent(state, len(calls)) and self._may_run(module, value, state, ctx):
-                    ctx['incomplete'].append((module, value, 'not run: lookup budget spent'))
-                continue
-            status = _result_status(result)
-            sources.append((module, value, status))
-            if status == 'ok':
-                evidence.append((module, value, result))
-            elif status in _INCOMPLETE_STATUSES:
-                ctx['incomplete'].append((module, value, status))
-            call_id = f'call_{uuid.uuid4().hex[:24]}'
-            calls.append({'id': call_id, 'type': 'function', 'function': {
-                'name': module, 'arguments': json.dumps({'query': value})}})
-            results.append(self._tool_message(call_id, module, value, result))
-        if not calls:
+            await self._plan_lookup(module, value, state, ctx, sources, evidence, done)
+        rules = [(value, self.lookup_rules.get(state.authorized.get(value), ()))
+                 for value in sorted(named)]
+        ordered = [(entries[rank], value)
+                   for rank in range(max((len(entries) for _value, entries in rules), default=0))
+                   for value, entries in rules if rank < len(entries)]
+        for rule, value in ordered:
+            await self._run_rule(rule, value, state, ctx, sources, evidence, done)
+        if not done.calls:
             return [], 0
-        return [{'role': 'assistant', 'content': '', 'tool_calls': calls}] + results, len(calls)
+        return ([{'role': 'assistant', 'content': '', 'tool_calls': done.calls}] + done.results,
+                len(done.calls))
+
+    async def _run_rule(self, rule, value, state, ctx, sources, evidence, done):
+        """One lookup rule for one indicator: its lookups, when what it waits for came back."""
+        wanted = [module for module in rule['run'] if (module, value) not in done.tried]
+        if not wanted or not rule_fires(rule, done.answered.get((rule['when'], value))):
+            return
+        log.info('ai: lookup rule on %s fired for %s: %s', rule['when'], value, ', '.join(wanted))
+        if not self._budget_spent(state, len(done.calls)):
+            # Only the sources this user can ask here: the progress line is no
+            # place to name one the ACL is about to refuse.
+            await self._post_progress(ctx, [{'name': module, 'arguments': {'query': value}}
+                                            for module in wanted
+                                            if self._may_run(module, value, state, ctx)])
+        for module in wanted:
+            await self._plan_lookup(module, value, state, ctx, sources, evidence, done)
+
+    async def _plan_lookup(self, module, value, state, ctx, sources, evidence, done):
+        """One lookup of the plan or of a rule, run through _run_tool_call() and kept in `done`."""
+        done.tried.add((module, value))
+        result, did_run = await self._run_tool_call(
+            module, {'query': value}, state, ctx, len(done.calls))
+        if not did_run:
+            # A lookup the budget cut leaves its indicator short of a source
+            # just as a failed one does, so the answer says so. One that was
+            # refused for another reason was never going to run.
+            if self._budget_spent(state, len(done.calls)) and self._may_run(module, value, state, ctx):
+                ctx['incomplete'].append((module, value, 'not run: lookup budget spent'))
+            return
+        status = _result_status(result)
+        sources.append((module, value, status))
+        if status == 'ok':
+            evidence.append((module, value, result))
+            done.answered[(module, value)] = result
+        elif status in _INCOMPLETE_STATUSES:
+            ctx['incomplete'].append((module, value, status))
+        call_id = f'call_{uuid.uuid4().hex[:24]}'
+        done.calls.append({'id': call_id, 'type': 'function', 'function': {
+            'name': module, 'arguments': json.dumps({'query': value})}})
+        done.results.append(self._tool_message(call_id, module, value, result))
 
     def _authorization_context(self, state, pending):
         """Tell the model the authorization state it is operating under.
