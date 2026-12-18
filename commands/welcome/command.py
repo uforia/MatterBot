@@ -10,6 +10,7 @@ channel allowlist).
 
 import logging
 import re
+from matterbot_formatting import sanitize_inline
 
 log = logging.getLogger('MatterBot')
 
@@ -150,15 +151,15 @@ def _read_attached_markdown(conn, files):
             raw = conn.files.get_file(f['id']).content
         except Exception as e:
             log.warning(f"welcome: get_file({f.get('name')!r}) failed: {e}")
-            return None, f"Could not read attached file `{f.get('name')}` ({e})."
+            return None, f"Could not read attached file `{sanitize_inline(f.get('name'))}` ({e})."
         if not isinstance(raw, (bytes, bytearray)):
-            return None, f"Attached file `{f.get('name')}` returned a non-bytes payload — refusing."
+            return None, f"Attached file `{sanitize_inline(f.get('name'))}` returned a non-bytes payload — refusing."
         if len(raw) > _MAX_ATTACHMENT_BYTES:
-            return None, f"Attached file `{f.get('name')}` is too large ({len(raw)} bytes; cap {_MAX_ATTACHMENT_BYTES})."
+            return None, f"Attached file `{sanitize_inline(f.get('name'))}` is too large ({len(raw)} bytes; cap {_MAX_ATTACHMENT_BYTES})."
         try:
             text = raw.decode('utf-8').strip()
         except UnicodeDecodeError as e:
-            return None, f"Attached file `{f.get('name')}` is not valid UTF-8 ({e})."
+            return None, f"Attached file `{sanitize_inline(f.get('name'))}` is not valid UTF-8 ({e})."
         if not text:
             # Empty text file — fall through to args fallback rather than
             # storing an empty welcome.
@@ -307,7 +308,7 @@ def _sub_reset(conn, args, channel_id, channel_name):
         return f"Welcomed-state cleared for ALL users in `#{channel_name}`. They will be re-welcomed on next sighting."
     target_id = _resolve_mention(conn, args[0])
     if not target_id:
-        return f"Could not resolve `{args[0]}` to a user — use `@username`."
+        return f"Could not resolve `{sanitize_inline(args[0])}` to a user — use `@username`."
     wm.reset_welcomed(channel_id, target_id)
     return f"Welcomed-state cleared for {args[0]} in `#{channel_name}`."
 
@@ -336,14 +337,14 @@ def _sub_admin(conn, args, channel_id, channel_name, caller_user_id):
             return f"Usage: `@welcome admin {op} @user`"
         target_id = _resolve_mention(conn, args[1])
         if not target_id:
-            return f"Could not resolve `{args[1]}` to a user — use `@username`."
+            return f"Could not resolve `{sanitize_inline(args[1])}` to a user — use `@username`."
         if op == 'add':
             wm.add_channel_admin(channel_id, target_id, caller_user_id)
             return f"Added {args[1]} to the per-channel admin allowlist for `#{channel_name}`."
         else:
             wm.remove_channel_admin(channel_id, target_id)
             return f"Removed {args[1]} from the per-channel admin allowlist for `#{channel_name}`."
-    return f"Unknown admin subcommand `{op}`. Use `add`, `remove`, or `list`."
+    return f"Unknown admin subcommand `{sanitize_inline(op)}`. Use `add`, `remove`, or `list`."
 
 
 # ----- process() entry point -------------------------------------------------

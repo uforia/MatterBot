@@ -80,6 +80,19 @@ class SubcommandTests(unittest.TestCase):
         self.assertEqual(sent, [])
         self.assertIn('Usage', result['messages'][0]['text'])
 
+    def test_an_address_with_a_zone_is_no_target(self):
+        # ipaddress keeps any text after the %: it would be sent, and echoed in a code span.
+        for sub in ('asn', 'rdns', 'geoip', 'mtr'):
+            for target in ('fe80::1%eth0', 'fe80::1%`@all[p](https:evil.example)y'):
+                with self.subTest(sub=sub, target=target):
+                    result, sent, _ = _run([sub, target])
+                    self.assertEqual(sent, [])
+                    self.assertIn('is not a valid target', result['messages'][0]['text'])
+
+    def test_an_address_without_a_zone_is_still_sent(self):
+        _, sent, _ = _run(['asn', '2001:db8::1'])
+        self.assertEqual(sent, [('https://api.hackertarget.com/aslookup/', {'q': '2001:db8::1'})])
+
 
 class DeclarationTests(unittest.TestCase):
     def test_offered_to_the_ai_for_domains_and_ips_only(self):

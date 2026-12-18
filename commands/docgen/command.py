@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import base64
+from matterbot_formatting import sanitize_inline
 import csv
 import datetime
 from io import BytesIO
@@ -398,7 +399,7 @@ def process(command, channel, username, params, files, conn):
                             try:
                                 html = html.replace('%'+field+'%',customerdata[field])
                             except:
-                                messages.append({'text': "Warning: the `%s` field could not be templatized during document generation!" % (field,)})
+                                messages.append({'text': "Warning: the `%s` field could not be templatized during document generation!" % (sanitize_inline(field),)})
                         if '%TOCMARKER%' in html:
                             toc = ''
                             sections = re.findall(r'<section id=[^>]+>',html,re.DOTALL)
@@ -439,7 +440,7 @@ def process(command, channel, username, params, files, conn):
                                 filename = pdffile.replace(MODULEDIR,'')
                             if filecontent:
                                 messages.append({
-                                    'text': '**Document Generated Successfully**: `%s`' % (filename,),
+                                    'text': '**Document Generated Successfully**: `%s`' % (sanitize_inline(filename),),
                                     'uploads': [
                                         {'filename': filename, 'bytes': filecontent}
                                     ]

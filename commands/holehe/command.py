@@ -4,6 +4,7 @@ import logging
 import re
 import shutil
 import subprocess
+from matterbot_formatting import sanitize_block, sanitize_inline
 
 log = logging.getLogger("MatterBot")
 
@@ -152,7 +153,8 @@ def process(command, channel, username, params, files, conn):
         body = body[: settings.MAX_OUTPUT_CHARS]
         truncated = True
 
-    wrapped = f"**Holehe results for `{email}`:**\n```\n{body}\n```"
+    # The tool's output goes in a code block: no run of backticks in it may close the block.
+    wrapped = f"**Holehe results for `{sanitize_inline(email)}`:**\n```\n{sanitize_block(body)}\n```"
     if truncated:
         wrapped += (
             f"\n_Output truncated at {settings.MAX_OUTPUT_CHARS} characters._"
