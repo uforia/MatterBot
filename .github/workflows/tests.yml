@@ -18,7 +18,26 @@ jobs:
       volumes:
         - /var/cache/pip:/root/.cache/pip
     steps:
-      - uses: actions/checkout@v7
+      - name: Diagnose pip cache mount
+        run: |
+          echo "User:"
+          whoami
+
+          echo "HOME:"
+          echo "$HOME"
+
+          echo "Pip cache:"
+          pip cache dir
+
+          echo "Mount:"
+          df -h /root/.cache/pip
+
+          echo "Directory permissions:"
+          ls -ld /root/.cache/pip
+
+          echo "Write test:"
+          touch /root/.cache/pip/test-write
+          ls -l /root/.cache/pip/test-write      - uses: actions/checkout@v7
       - run: python --version && pip install -r requirements.txt
 
       # cyberthreat finds a name's registered domain with tldextract (requirements.txt);
