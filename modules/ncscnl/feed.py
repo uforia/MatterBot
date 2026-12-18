@@ -22,8 +22,6 @@ except ImportError:  # run directly (`python feed.py`): modules/ is not on the p
     import feedutils
 import logging
 import re
-import shelve
-from pathlib import Path
 
 log = logging.getLogger('MatterBot')
 
@@ -47,19 +45,7 @@ def query(settings=None):
     stripchars = r'`\\[\\]\'\"'
     regex = re.compile('[%s]' % stripchars)
     try:
-        if Path(settings.HISTORY).is_file():
-            history = shelve.open(settings.HISTORY,writeback=True)
-        else:
-            if Path('modules/ncscnl/'+settings.HISTORY).is_file():
-                history = shelve.open('modules/ncscnl/'+settings.HISTORY,writeback=True)
-        if not Path(settings.HISTORY).is_file() and not Path('modules/ncscnl/'+settings.HISTORY).is_file():
-            if Path('feed.py').is_file():
-                history = shelve.open(settings.HISTORY,writeback=True)
-            else:
-                if Path('modules/ncscnl/feed.py').is_file():
-                    history = shelve.open('modules/ncscnl/'+settings.HISTORY,writeback=True)
-        if 'ncscnl' not in history:
-            history['ncscnl'] = []
+        history = feedutils.Seen(feedutils.seen_path(__file__, settings.HISTORY))
     except Exception:
         log.exception("ncscnl feed: history init error")
         raise
@@ -82,7 +68,7 @@ def query(settings=None):
                         matches = historyregex.search(title)
                         if matches:
                             historyitem = matches.group(0)
-                            if historyitem not in history['ncscnl']:
+                            if not history.seen(historyitem):
                                 productnames = set()
                                 for lookupvalue in settings.LOOKUPVALUES:
                                     luregex = re.compile('%s' % lookupvalue)
@@ -106,7 +92,7 @@ def query(settings=None):
                                         for lookup in settings.ADVISORYCHANS[channel]:
                                             items.append([channel, content])
                                             items.append([channel, ' '.join([lookup,productname])])
-                                history['ncscnl'].append(historyitem)
+                                history.record(historyitem)
                 count+=1
             except IndexError:
                 return items # No more items

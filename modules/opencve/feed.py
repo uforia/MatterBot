@@ -16,9 +16,14 @@ import datetime
 import logging
 import re
 import requests
-import shelve
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 import unicodedata
-from pathlib import Path
 
 log = logging.getLogger('MatterBot')
 
@@ -42,19 +47,7 @@ def query(settings=None):
     stripchars = r'\_\+\=\/\"\'\\\/'
     regex = re.compile('[%s]' % stripchars)
     try:
-        if Path(settings.HISTORY).is_file():
-            history = shelve.open(settings.HISTORY,writeback=True)
-        else:
-            if Path('modules/opencve/'+settings.HISTORY).is_file():
-                history = shelve.open('modules/opencve/'+settings.HISTORY,writeback=True)
-        if not Path(settings.HISTORY).is_file() and not Path('modules/opencve/'+settings.HISTORY).is_file():
-            if Path('feed.py').is_file():
-                history = shelve.open(settings.HISTORY,writeback=True)
-            else:
-                if Path('modules/opencve/feed.py').is_file():
-                    history = shelve.open('modules/opencve/'+settings.HISTORY,writeback=True)
-        if 'opencve' not in history:
-            history['opencve'] = []
+        history = feedutils.Seen(feedutils.seen_path(__file__, settings.HISTORY))
     except Exception:
         log.exception("opencve feed: history init error")
         raise
@@ -94,7 +87,7 @@ def query(settings=None):
                 if not filtered:
                     last_update = entry['updated_at']
                     historyitem = (cve,last_update)
-                    if historyitem not in history['opencve']:
+                    if not history.seen(historyitem):
                         if settings.PUBLICDESCURL:
                             link = f"https://app.opencve.io/cve/{cve}"
                         else:
@@ -118,7 +111,7 @@ def query(settings=None):
                             if ((isinstance(cvss,float) or isinstance(cvss,int)) and cvss >= settings.THRESHOLD) or settings.NOCVSS:
                                 for channel in settings.CHANNELS:
                                     items.add((channel, content))
-                                    history['opencve'].append(historyitem)
+                                    history.record(historyitem)
                             if settings.AUTOADVISORY:
                                 if (isinstance(cvss,float) or isinstance(cvss,int)):
                                     if cvss > settings.ADVISORYTHRESHOLD:

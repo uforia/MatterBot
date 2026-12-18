@@ -25,6 +25,10 @@ modules/*/*.cache.dir
 modules/*/*.cache.dat
 modules/*/*.cache.bak
 modules/*/*.cache.unreadable-*
+# What a feed module posted before, row by row (feedutils.Seen, SQLite)
+modules/*/*.seen
+modules/*/*.seen-wal
+modules/*/*.seen-shm
 modules/*/*.json
 modules/*/settings.py
 modules/csirt*/*

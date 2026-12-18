@@ -15,7 +15,13 @@
 import logging
 import re
 import requests
-import shelve
+try:
+    import feedutils
+except ImportError:  # run directly (`python feed.py`): modules/ is not on the path
+    import os
+    import sys
+    sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import feedutils
 from pathlib import Path
 
 log = logging.getLogger('MatterBot')
@@ -61,19 +67,7 @@ def query(settings=None):
                 data = set(f.readlines())
     if data:
         try:
-            if Path(settings.HISTORY).is_file():
-                history = shelve.open(settings.HISTORY,writeback=True)
-            else:
-                if Path('modules/phishingcatcher/'+settings.HISTORY).is_file():
-                    history = shelve.open('modules/phishingcatcher/'+settings.HISTORY,writeback=True)
-            if not Path(settings.HISTORY).is_file() and not Path('modules/phishingcatcher/'+settings.HISTORY).is_file():
-                if Path('feed.py').is_file():
-                    history = shelve.open(settings.HISTORY,writeback=True)
-                else:
-                    if Path('modules/phishingcatcher/feed.py').is_file():
-                        history = shelve.open('modules/phishingcatcher/'+settings.HISTORY,writeback=True)
-            if 'phishingcatcher' not in history:
-                history['phishingcatcher'] = []
+            history = feedutils.Seen(feedutils.seen_path(__file__, settings.HISTORY))
         except Exception:
             log.exception("phishingcatcher feed: history init error")
             raise
@@ -89,8 +83,8 @@ def query(settings=None):
             while count < len(suspicious_domains):
                 domain, score = suspicious_domains[count]
                 score = score.replace(')','')
-                if domain not in history['phishingcatcher']:
-                    history['phishingcatcher'].append(domain)
+                if not history.seen(domain):
+                    history.record(domain)
                     try:
                         if int(score) > int(settings.THRESHOLD):
                             content += '\n| `%s` | `%s` |' % (score, domain)
