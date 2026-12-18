@@ -31,6 +31,9 @@ jobs:
       volumes:
         - /var/cache/pip:/root/.cache/pip
 
+    env:
+      PIP_CACHE_DIR: /root/.cache/pip
+
     steps:
       - name: Install system dependencies
         run: |
