@@ -190,8 +190,6 @@
    "echo-exposed": 1
   },
   "koboldcpp": {
-   "exposed": 2,
-   "echo-breakout": 1,
    "echo-exposed": 1
   },
   "leakix": {

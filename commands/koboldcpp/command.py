@@ -6,8 +6,21 @@ import re
 import requests
 
 from commands import cmdutils
+from matterbot_formatting import sanitize_inline, sanitize_prose
 
 settings = cmdutils.load_settings(__package__, __file__)
+
+
+def _answer(prompt, num, text):
+    """One answer as it is posted: the prompt in its code span, the model's text in a quote.
+
+    The model's text mentions no one and links nowhere (sanitize_prose(), #430): a
+    prompt can lead it to write anything. Every line of it is quoted, so the quote
+    holds the text as sanitize_prose() read it, a code block whole.
+    """
+    quoted = sanitize_prose(text).replace('\n', '\n> ')
+    return f'**KoboldCPP LLM** Prompt: `{sanitize_inline(prompt)}` - Answer {num:d}:\n> {quoted}\n'
+
 
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
@@ -58,10 +71,7 @@ def process(command, channel, username, params, files, conn):
                 num = 1
                 messages = []
                 for answer in answers['results']:
-                    message = f'**KoboldCPP LLM** Prompt: `{params}` - Answer {num}:\n'
-                    message += ">"+answer['text']
-                    message += '\n'
-                    messages.append({'text': message})
+                    messages.append({'text': _answer(params, num, answer['text'])})
             if len(messages):
                 return {'messages': messages}
     else:
