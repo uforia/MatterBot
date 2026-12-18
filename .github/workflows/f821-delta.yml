@@ -39,7 +39,10 @@ jobs:
     steps:
       - name: Checkout PR head with full history
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        env:
+          ImageOS: ubuntu2404
         with:
+          python-version: '3.12'
           # fetch-depth: 0 so we have the base ref locally for the diff.
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
