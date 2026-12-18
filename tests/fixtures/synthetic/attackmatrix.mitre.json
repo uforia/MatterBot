@@ -1,42 +1,68 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as the handlers in https://github.com/uforia/AttackMatrix (attackmatrix.py) answer, with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. An entry is asked for in each category until one has it: here Techniques.",
  "query": "mitre T1566",
  "params": [
   "mitre",
   "T1566"
  ],
  "answer": {
-  "Metadata": {
-   "name": [
-    "Phishing"
-   ],
-   "description": [
-    "Adversaries may send phishing messages."
-   ],
-   "url": [
-    "https://attack.mitre.org/techniques/T1566"
-   ]
+  "explore/Actors/": {
+   "error": "Key does not exist: 'T1566'"
   },
-  "Actors": {
-   "G0007": {
+  "explore/Techniques/T1566": {
+   "Metadata": {
     "name": [
-     "APT28"
+     "Phishing"
+    ],
+    "description": [
+     "Adversaries may send phishing messages."
     ],
     "url": [
-     "https://attack.mitre.org/groups/G0007"
+     "https://attack.mitre.org/techniques/T1566"
     ]
-   }
-  },
-  "Mitigations": {
-   "M1049": {
-    "name": [
-     "Antivirus/Antimalware"
-    ],
-    "url": [
-     "https://attack.mitre.org/mitigations/M1049"
-    ]
+   },
+   "Actors": {
+    "G0007": {
+     "name": [
+      "APT28"
+     ],
+     "url": [
+      "https://attack.mitre.org/groups/G0007"
+     ]
+    }
+   },
+   "Mitigations": {
+    "M1049": {
+     "name": [
+      "Antivirus/Antimalware"
+     ],
+     "url": [
+      "https://attack.mitre.org/mitigations/M1049"
+     ]
+    }
+   },
+   "Matrices": {
+    "enterprise": {
+     "name": [
+      "Enterprise ATT&CK"
+     ],
+     "description": [
+      "Techniques against enterprise networks"
+     ],
+     "url": [
+      "https://attack.mitre.org/matrices/enterprise/"
+     ]
+    }
    }
   }
  },
- "reply": "\n\n| **MITRE ID** | **Name** | **Description** | **URL** |\n|:- |:- |:- |:- |\n| T1566 | `Phishing` | `Adversaries may send phishing messages.` | https://attack.mitre.org/techniques/T1566 |\n\n\n\n\n\n**Associated** `Actors`\n\n\n| **MITRE ID** | **Name ** | **URL** |\n|:- |:- |:- |\n| G0007 | `APT28` | https://attack.mitre.org/groups/G0007 |\n\n\n\n\n\n**Associated** `Mitigations`\n\n\n| **MITRE ID** | **Name ** | **URL** |\n|:- |:- |:- |\n| M1049 | `Antivirus/Antimalware` | https://attack.mitre.org/mitigations/M1049 |\n\n\n"
+ "reply": "**AttackMatrix**\n\nAttackMatrix entry `T1566`:\n\n| Field | Value |\n| :- | :- |\n| **Category** | `Techniques` |\n| **MITRE ID** | [T1566](https://attack.mitre.org/techniques/T1566) |\n| **Name** | `Phishing` |\n| **Description** | `Adversaries may send phishing messages.` |\n\n#### Associated Actors (1)\n\n| MITRE ID | Name |\n| :- | :- |\n| [G0007](https://attack.mitre.org/groups/G0007) | `APT28` |\n\n#### Associated Mitigations (1)\n\n| MITRE ID | Name |\n| :- | :- |\n| [M1049](https://attack.mitre.org/mitigations/M1049) | `Antivirus/Antimalware` |\n\n#### Associated Matrices (1)\n\n| MITRE ID | Name |\n| :- | :- |\n| `enterprise` | `Enterprise ATT&CK` |\n**AttackMatrix**\n\nAttackMatrix entry `T1566`:\nCategory\n`Techniques`\nMITRE ID\n[T1566](https://attack.mitre.org/techniques/T1566)\nName\n`Phishing`\nDescription\n`Adversaries may send phishing messages.`\nAssociated Actors (1)\n- **MITRE ID**: [G0007](https://attack.mitre.org/groups/G0007) · **Name**: `APT28`\nAssociated Mitigations (1)\n- **MITRE ID**: [M1049](https://attack.mitre.org/mitigations/M1049) · **Name**: `Antivirus/Antimalware`\nAssociated Matrices (1)\n- **MITRE ID**: `enterprise` · **Name**: `Enterprise ATT&CK`",
+ "routes": true,
+ "unreached": {
+  "explore/Techniques/T1566.Actors.G0007.url.0": "a link only for a plain web address; hostile text is none, so the ID is shown without one",
+  "explore/Techniques/T1566.Mitigations.M1049.url.0": "a link only for a plain web address; hostile text is none, so the ID is shown without one",
+  "explore/Techniques/T1566.Metadata.url.0": "a link only for a plain web address; hostile text is none, so the ID is shown without one",
+  "explore/Techniques/T1566.Matrices.enterprise.url.0": "a link only for a plain web address; hostile text is none, so the ID is shown without one",
+  "explore/Techniques/T1566.Matrices.enterprise.description.0": "an associated entry shows its ID and name only"
+ }
 }

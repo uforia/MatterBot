@@ -1,10 +1,37 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as VulnCheck's OpenAPI spec (https://api.vulncheck.com/v3/openapi) gives /index/vulncheck-nvd2 (NVD20CVEExtended records in data) and /index/exploits (one ExploitV3Result per CVE), with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "CVE-2021-44228",
  "answer": {
-  "data": [
-   {
-    "cve": {
+  "index/exploits": {
+   "_meta": {
+    "total_documents": 1
+   },
+   "data": [
+    {
+     "id": "CVE-2021-44228",
+     "inKEV": true,
+     "inVCKEV": true,
+     "reported_exploited": true,
+     "max_exploit_maturity": "weaponized",
+     "counts": {
+      "exploits": 37,
+      "threat_actors": 12,
+      "ransomware_families": 8,
+      "botnets": 5
+     },
+     "epss": {
+      "epss_score": 0.97,
+      "epss_percentile": 0.99
+     }
+    }
+   ]
+  },
+  "index/vulncheck-nvd2": {
+   "_meta": {
+    "total_documents": 1
+   },
+   "data": [
+    {
      "id": "CVE-2021-44228",
      "published": "2021-12-10T10:15:09.143",
      "lastModified": "2026-12-01T00:00:00.000",
@@ -18,7 +45,7 @@
       "cvssMetricV31": [
        {
         "cvssData": {
-         "baseScore": "10.0",
+         "baseScore": 10.0,
          "baseSeverity": "CRITICAL",
          "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"
         }
@@ -38,16 +65,21 @@
       {
        "url": "https://logging.apache.org/log4j/2.x/security.html"
       },
-      "https://www.cve.org/CVERecord?id=CVE-2021-44228"
-     ]
+      {
+       "url": "https://www.cve.org/CVERecord?id=CVE-2021-44228"
+      }
+     ],
+     "vulnStatus": "Analyzed"
     }
-   }
-  ]
+   ]
+  }
  },
- "reply": "VulnCheck record for `CVE-2021-44228`:\n> `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints.`\n> `Fixed in 2.15.0.`\n\n| Field | Value |\n| :- | :- |\n| **CVSS v3.1** | `10.0 / CRITICAL` |\n| **Vector** | `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` |\n| **Weakness** | `CWE-502` |\n| **Published** | `2021-12-10T10:15:09.143` |\n| **Modified** | `2026-12-01T00:00:00.000` |\n| **Known exploits** | `1` |\n\n**References:**\n- https://logging.apache.org/log4j/2.x/security.html\n- https://www.cve.org/CVERecord?id=CVE-2021-44228",
+ "reply": "**VulnCheck**\n\nVulnCheck record for `CVE-2021-44228`:\n\n| Field | Value |\n| :- | :- |\n| **CVE** | `CVE-2021-44228` |\n| **Description** | `Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints. Fixed in 2.15.0.` |\n| **CVSS v3.1** | `10.0 / CRITICAL` |\n| **Vector** | `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H` |\n| **Weakness** | `CWE-502` |\n| **Published** | `2021-12-10T10:15:09.143` |\n| **Modified** | `2026-12-01T00:00:00.000` |\n| **Status** | `Analyzed` |\n| ***Exploitation*** |  |\n| **Known exploits** | `37` |\n| **Exploitation reported** | `yes` |\n| **In CISA KEV** | `yes` |\n| **In VulnCheck KEV** | `yes` |\n| **Most mature exploit** | `weaponized` |\n| **Threat actors** | `12` |\n| **Ransomware families** | `8` |\n| **Botnets** | `5` |\n| **EPSS** | `0.97 (percentile 0.99)` |\n\n#### References\n\n- **Link**: [https://logging.apache.org/log4j/2.x/security.html](https://logging.apache.org/log4j/2.x/security.html)\n\n- **Link**: [https://www.cve.org/CVERecord?id=CVE-2021-44228](https://www.cve.org/CVERecord?id=CVE-2021-44228)\n**VulnCheck**\n\nVulnCheck record for `CVE-2021-44228`:\nCVE\n`CVE-2021-44228`\nDescription\n`Apache Log4j2 JNDI features do not protect against attacker controlled LDAP endpoints. Fixed in 2.15.0.`\nCVSS v3.1\n`10.0 / CRITICAL`\nVector\n`CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H`\nWeakness\n`CWE-502`\nPublished\n`2021-12-10T10:15:09.143`\nModified\n`2026-12-01T00:00:00.000`\nStatus\n`Analyzed`\nExploitation\n\nKnown exploits\n`37`\nExploitation reported\n`yes`\nIn CISA KEV\n`yes`\nIn VulnCheck KEV\n`yes`\nMost mature exploit\n`weaponized`\nThreat actors\n`12`\nRansomware families\n`8`\nBotnets\n`5`\nEPSS\n`0.97 (percentile 0.99)`\nReferences\n- **Link**: [https://logging.apache.org/log4j/2.x/security.html](https://logging.apache.org/log4j/2.x/security.html)\n- **Link**: [https://www.cve.org/CVERecord?id=CVE-2021-44228](https://www.cve.org/CVERecord?id=CVE-2021-44228)",
+ "routes": true,
  "unreached": {
-  "data.0.cve.descriptions.0.lang": "the language the module picks the description by",
-  "data.0.cve.id": "the CVE ID shown is the one asked for",
-  "data.0.cve.weaknesses.0.description.0.value": "shown only when it starts with `CWE-`"
+  "index/exploits.data.0.id": "the exploits index is asked for the CVE; its record's ID is not shown",
+  "index/vulncheck-nvd2.data.0.descriptions.0.lang": "the language the module picks the description by",
+  "index/vulncheck-nvd2.data.0.id": "the CVE ID shown is the one asked for",
+  "index/vulncheck-nvd2.data.0.weaknesses.0.description.0.value": "shown only when it starts with `CWE-`"
  }
 }

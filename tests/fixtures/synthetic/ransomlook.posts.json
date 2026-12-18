@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as RansomLook's API gives it (website/web/api/genericapi.py in https://github.com/RansomLook/RansomLook), with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. A post's screenshot is a path the site serves.",
  "query": "posts",
  "params": [
   "posts"
@@ -10,8 +10,11 @@
    "group_name": "examplegang",
    "post_title": "Example Corp",
    "description": "Data published",
-   "screen": "/screenshots/examplegang/example.png"
+   "screen": "screenshots/examplegang/example.png"
   }
  ],
- "reply": "**Ransomlook Posts** - Last `10` entries\n\n| Timestamp | Group | Title | Description | Screenshot |\n| :- | :- | :- | :- | :- |\n| `2026-12-01 00:00:00.000000` | `examplegang` | `Example Corp` | `Data published` | [`example.png`](https://www.ransomlook.io//screenshots/examplegang/example.png) |\n\n\n"
+ "reply": "**RansomLook**\n\nThe newest 1 RansomLook posts:\n\n| Discovered | Group | Title | Description | Screenshot |\n| :- | :- | :- | :- | :- |\n| `2026-12-01 00:00:00.000000` | `examplegang` | `Example Corp` | `Data published` | [screenshot](https://www.ransomlook.io/screenshots/examplegang/example.png) |\n**RansomLook**\n\nThe newest 1 RansomLook posts:\n- **Discovered**: `2026-12-01 00:00:00.000000` · **Group**: `examplegang` · **Title**: `Example Corp` · **Description**: `Data published` · **Screenshot**: [screenshot](https://www.ransomlook.io/screenshots/examplegang/example.png)",
+ "unreached": {
+  "0.screen": "a link only for a path the site serves; hostile text is none"
+ }
 }

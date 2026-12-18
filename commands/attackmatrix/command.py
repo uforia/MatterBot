@@ -1,10 +1,21 @@
 #!/usr/bin/env python3
+"""What the reply shows.
+
+`search`: a table per category of the entries that hold every keyword (MITRE
+ID linked to its page, name, description), at most `MAX_ROWS` each. `mitre`:
+the entry as one record, then a table per category of what it is linked to, at
+most `MAX_ROWS` each. `actoroverlap` and `ttpoverlap`: the actors, the TTPs
+they have in common and those of each alone, as tables (the other actors and
+the matrices an entry is in are not TTPs), and the overlap as a PNG when
+graphviz is installed; `ttpoverlap` compares at most `MAXRESULTS` actors.
+`findactor`: the actors that have some of the TTPs, the most first, at most
+`MAX_ROWS`. `matrices`: the databases loaded. AttackMatrix's errors are said
+in a code span.
+"""
 
 import logging
-import collections
 import re
 import requests
-import urllib
 
 ### Dynamic configuration loader (do not change/edit)
 from importlib import import_module
@@ -30,504 +41,339 @@ _settings_dict = {
 }
 settings = SimpleNamespace(**_settings_dict)
 ### Loader end, actual module functionality starts here
- 
+
 log = logging.getLogger('MatterBot')
 
-
-def _cell(value):
-    return str(value).replace('`', '').replace('|', '/').replace('\n', ' ').replace('\r', '')
-
-
-def _code(value):
-    """Text from the API in a code span."""
-    return '`' + _cell(value) + '`'
-
-
-def _word(value):
-    """An ID or a count as it is when it is one word; anything else in a code span."""
-    return str(value) if re.fullmatch(r'[\w.%/+-]+', str(value)) else _code(value)
-
-
-def _urls(value):
-    """The API's URLs, joined by `, `: each one as it is (the client links it) only when it is a plain web address."""
-    return ', '.join(url if re.fullmatch(r'https?://[^\s()\[\]<>`|,]+', url) else _code(url)
-                     for url in (part.strip() for part in str(value).split(',')) if url)
+QUERYTYPES = ('search', 'mitre', 'actoroverlap', 'ttpoverlap', 'findactor', 'matrices', 'config')
+# The categories AttackMatrix files its entries under (`categories` in attackmatrix.py), in the order shown.
+CATEGORIES = ('Actors', 'Techniques', 'Malwares', 'Tools', 'Mitigations', 'Tactics', 'Data Sources',
+              'Case Studies', 'Campaigns', 'Detection Rules', 'Code Snippets', 'Matrices')
+# Not what an actor does: the other actors and the matrices an entry is in.
+_NOT_TTPS = ('Actors', 'Matrices')
+_ID_RE = re.compile(r'^[A-Z0-9][A-Z0-9._-]{0,31}$')
+_URL_RE = re.compile(r'^https?://[^\s()\[\]<>`|]+$')
+_STRIP_RE = re.compile('[`|\n\r\'"]')
+_DESCRIPTION = 120
+_SOURCE = 'AttackMatrix'
+_FAILED = 'The AttackMatrix lookup failed; see the bot log for details.'
+_USAGE = 'Please specify an AttackMatrix query type: `' + '`, `'.join(QUERYTYPES) + '`.'
 
 
-class _NoGraph(object):
-    """Stands in for a graphviz.Digraph where graphviz is not installed: the tables go out, the picture does not."""
-    def __bool__(self):
-        return False
-
-    def __getattr__(self, name):
-        return lambda *args, **kwargs: None
+class _Refused(Exception):
+    """AttackMatrix answered, but not with what was asked: the reply says what it said."""
 
 
-def _digraph(filename):
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
+def _plain(value, limit=60):
+    """A value as text for the module's own messages: printable, no backtick, pipe or quote."""
+    text = ''.join(c for c in str(value) if c.isprintable())
+    text = _STRIP_RE.sub(' ', text).strip()
+    return text[:limit] + ('[...]' if len(text) > limit else '')
+
+
+def _max_rows():
+    try:
+        return max(1, int(getattr(settings, 'MAX_ROWS', 25)))
+    except (TypeError, ValueError):
+        return 25
+
+
+def _joined(value):
+    """AttackMatrix keeps a name, a description and a URL as a list."""
+    values = value if isinstance(value, list) else [value]
+    return ', '.join(str(item) for item in values if item not in (None, ''))
+
+
+def _meta(entry, key):
+    meta = entry.get('Metadata') if isinstance(entry, dict) else None
+    return _joined(meta.get(key)) if isinstance(meta, dict) else ''
+
+
+def _short(text):
+    return text if len(text) <= _DESCRIPTION else text[:_DESCRIPTION - 1] + '…'
+
+
+def _first_url(value):
+    for url in value if isinstance(value, list) else [value]:
+        if isinstance(url, str) and _URL_RE.match(url.strip()):
+            return url.strip()
+    return None
+
+
+def _id_field(mitreid, urls):
+    """The ID, as a link to its page when both are plain enough to sit in a Markdown link."""
+    url = _first_url(urls)
+    if url and _ID_RE.match(str(mitreid)):
+        return {'name': 'MITRE ID', 'value': '[%s](%s)' % (mitreid, url), 'stixtype': 'x-mb:markdown'}
+    return {'name': 'MITRE ID', 'value': mitreid}
+
+
+def _get(path, params=None):
+    """AttackMatrix's answer to <url>/<path>. Raises _Refused when it answers with an error."""
+    url = settings.APIURL['attackmatrix']['url'].rstrip('/') + '/' + path
+    with requests.get(url, params=params, headers={'Accept': settings.CONTENTTYPE}, timeout=(10, 30)) as response:
+        if response.status_code != 200:
+            raise _Refused('HTTP %d' % response.status_code)
+        answer = response.json()
+    if isinstance(answer, dict) and answer.get('error'):
+        raise _Refused(answer['error'])
+    if not isinstance(answer, dict):
+        raise _Refused('an answer that is not an object')
+    return answer
+
+
+def _ids(words):
+    """The words as MITRE IDs, or None when one of them is not one."""
+    ids = [word.strip().upper() for word in words]
+    return ids if ids and all(_ID_RE.match(mitreid) for mitreid in ids) else None
+
+
+def _ttps(entry):
+    """{category: {id: entry}} of what an actor is linked to, other actors and matrices left out."""
+    ttps = {}
+    for category in CATEGORIES:
+        linked = entry.get(category) if isinstance(entry, dict) else None
+        if category not in _NOT_TTPS and isinstance(linked, dict) and linked:
+            ttps[category] = {mitreid: item for mitreid, item in linked.items() if isinstance(item, dict)}
+    return ttps
+
+
+def _ttp_records(ttps, leave_out=None):
+    leave_out = leave_out or {}
+    records = []
+    for category, linked in ttps.items():
+        for mitreid in sorted(linked):
+            if mitreid not in leave_out.get(category, {}):
+                records.append({'fields': [
+                    {'name': 'Type', 'value': category},
+                    _id_field(mitreid, linked[mitreid].get('url')),
+                    {'name': 'Name', 'value': _joined(linked[mitreid].get('name'))},
+                ]})
+    return records
+
+
+def _graph(filename, actors, unique, common):
+    """The overlap as a PNG upload, or [] when graphviz (the package or its `dot`) is not there."""
     try:
         import graphviz
     except ImportError:
         log.warning("attackmatrix: graphviz is not installed; the overlap goes out without its graph")
-        return _NoGraph()
-    return graphviz.Digraph(comment=filename, format='png')
+        return []
+    graph = graphviz.Digraph(comment=filename, format='png')
+    graph.attr(layout='sfdp', overlap='prism')
+    for actor, name in actors.items():
+        graph.node(actor, '%s\n%s' % (actor, name), style='filled', fillcolor='#000080', fontcolor='white')
+        for linked in unique.get(actor, {}).values():
+            for ttp, entry in linked.items():
+                graph.node(ttp, '%s\n%s' % (ttp, _joined(entry.get('name'))), shape='box', style='filled',
+                           fillcolor='#800000', fontcolor='white')
+                graph.edge(actor, ttp)
+    for linked in common.values():
+        for ttp, entry in linked.items():
+            graph.node(ttp, '%s\n%s' % (ttp, _joined(entry.get('name'))), shape='box', style='filled',
+                       fillcolor='#008000', fontcolor='white')
+            for actor in actors:
+                graph.edge(actor, ttp)
+    try:
+        return [{'filename': filename, 'bytes': graph.pipe()}]
+    except Exception:
+        log.exception("attackmatrix: graphviz could not draw the overlap")
+        return []
+
+
+def _overlap(preamble, actors, common, unique, filename):
+    """The actors, the TTPs they have in common, then each one's own, as tables; the graph as an upload."""
+    responses = [{'preamble': preamble, 'render': 'table', 'records': [
+        {'fields': [{'name': 'MITRE ID', 'value': actor}, {'name': 'Name', 'value': name}]}
+        for actor, name in actors.items()]}]
+    records = _ttp_records(common)
+    responses.append({'paragraph': 'In common', 'records': records, 'render': 'table'} if records else
+                     {'paragraph': 'In common', 'preamble': 'They have no TTP in common.'})
+    for number, actor in enumerate(actors, 1):
+        # A heading is Markdown: an ID AttackMatrix sent is named in it only when it is one.
+        heading = 'Only %s' % (actor if _ID_RE.match(actor) else 'actor %d' % number)
+        if unique.get(actor) is None:
+            responses.append({'paragraph': heading, 'preamble': 'AttackMatrix did not return its entry.'})
+            continue
+        records = _ttp_records(unique[actor])
+        if records:
+            responses.append({'paragraph': heading, 'records': records, 'render': 'table'})
+    result = {'source': _SOURCE, 'responses': responses}
+    uploads = _graph(filename, actors, unique, common)
+    if uploads:
+        result['uploads'] = uploads
+    return result
+
+
+def _matrices():
+    matrices = (_get('explore/').get('Metadata') or {}).get('matrices')
+    matrices = matrices if isinstance(matrices, dict) else {}
+    records = [{'fields': [{'name': 'Matrix', 'value': _meta(matrix, 'name')},
+                           {'name': 'Description', 'value': _meta(matrix, 'description')}]}
+               for matrix in matrices.values() if isinstance(matrix, dict)]
+    if not records:
+        return _text('AttackMatrix has no database loaded.')
+    return {'source': _SOURCE, 'responses': [{
+        'preamble': 'AttackMatrix has %d databases loaded.' % len(records), 'records': records, 'render': 'table'}]}
+
+
+def _search(keywords):
+    answer = _get('search', {'params': keywords})
+    quoted = _plain(' '.join(keywords), 100)
+    most, responses, total = _max_rows(), [], 0
+    for category in CATEGORIES:
+        entries = answer.get(category)
+        entries = {key: entry for key, entry in entries.items() if isinstance(entry, dict)} \
+            if isinstance(entries, dict) else {}
+        if not entries:
+            continue
+        total += len(entries)
+        records = [{'fields': [
+            _id_field(mitreid, (entries[mitreid].get('Metadata') or {}).get('url')),
+            {'name': 'Name', 'value': _meta(entries[mitreid], 'name')},
+            {'name': 'Description', 'value': _short(_meta(entries[mitreid], 'description'))},
+        ]} for mitreid in sorted(entries)[:most]]
+        shown = '' if len(entries) <= most else ', the first %d' % most
+        responses.append({'paragraph': '%s (%d%s)' % (category, len(entries), shown),
+                          'records': records, 'render': 'table'})
+    if not responses:
+        return _text('No AttackMatrix entry holds every word of `%s`.' % quoted)
+    responses[0]['preamble'] = 'AttackMatrix entries that hold every word of `%s`: %d.' % (quoted, total)
+    return {'source': _SOURCE, 'responses': responses}
+
+
+def _mitre(mitreid):
+    for category in CATEGORIES:
+        try:
+            entry = _get('explore/%s/%s' % (category, mitreid))
+        except _Refused as refused:
+            if str(refused).startswith('Key does not exist'):
+                continue
+            raise
+        if 'Metadata' not in entry:
+            continue
+        responses = [{'preamble': 'AttackMatrix entry `%s`:' % mitreid, 'records': [{'fields': [
+            {'name': 'Category', 'value': category},
+            _id_field(mitreid, (entry.get('Metadata') or {}).get('url')),
+            {'name': 'Name', 'value': _meta(entry, 'name')},
+            {'name': 'Description', 'value': _meta(entry, 'description')},
+        ]}], 'render': 'kv'}]
+        most = _max_rows()
+        for linked_category in CATEGORIES:
+            linked = entry.get(linked_category)
+            linked = {key: item for key, item in linked.items() if isinstance(item, dict)} \
+                if isinstance(linked, dict) else {}
+            if not linked:
+                continue
+            records = [{'fields': [_id_field(key, linked[key].get('url')),
+                                   {'name': 'Name', 'value': _joined(linked[key].get('name'))}]}
+                       for key in sorted(linked)[:most]]
+            shown = '' if len(linked) <= most else ', the first %d' % most
+            responses.append({'paragraph': 'Associated %s (%d%s)' % (linked_category, len(linked), shown),
+                              'records': records, 'render': 'table'})
+        return {'source': _SOURCE, 'responses': responses}
+    return _text('AttackMatrix has no entry `%s`.' % mitreid)
+
+
+def _actoroverlap(actors):
+    answer = _get('actoroverlap', {'actors': actors})
+    names = {actor: _meta(answer.get(actor), 'name') for actor in actors}
+    # AttackMatrix puts the TTPs all the actors share under each of them.
+    common = _ttps(answer.get(actors[0]))
+    unique = {}
+    for actor in actors:
+        try:
+            unique[actor] = _ttps(_get('explore/Actors/%s' % actor))
+        except Exception:
+            log.exception("attackmatrix: the entry of %s could not be read", actor)
+            unique[actor] = None
+    unique = {actor: (None if ttps is None else {
+        category: {key: item for key, item in linked.items() if key not in common.get(category, {})}
+        for category, linked in ttps.items()}) for actor, ttps in unique.items()}
+    preamble = 'The TTPs of %s, in common and of each alone:' % ', '.join('`%s`' % actor for actor in actors)
+    return _overlap(preamble, names, common, unique, 'Actor-overlap-for-%s.png' % '-'.join(actors))
+
+
+def _ttpoverlap(ttps):
+    answer = _get('ttpoverlap', {'ttps': ttps})
+    found = {actor: entry for actor, entry in answer.items() if isinstance(entry, dict)}
+    asked = ', '.join('`%s`' % ttp for ttp in ttps)
+    if not found:
+        return _text('AttackMatrix knows no actor with all of %s.' % asked)
+    if len(found) > settings.MAXRESULTS:
+        return _text('%d actors have all of %s, more than the %d this compares: add TTPs, or more specific '
+                     'ones. They are: %s.' % (len(found), asked, settings.MAXRESULTS,
+                                              ', '.join('`%s`' % _plain(actor, 32) for actor in sorted(found))))
+    actors = {actor: _meta(found[actor], 'name') for actor in sorted(found)}
+    linked = {actor: _ttps(found[actor]) for actor in actors}
+    # In common: in the same category of every actor. A category one actor lacks has nothing in common.
+    common = {}
+    for category in CATEGORIES:
+        shared = set.intersection(*(set(linked[actor].get(category, {})) for actor in actors))
+        if shared:
+            first = linked[next(iter(actors))][category]
+            common[category] = {key: first[key] for key in shared}
+    unique = {actor: {category: {key: item for key, item in items.items()
+                                 if key not in common.get(category, {})}
+                      for category, items in linked[actor].items()} for actor in actors}
+    preamble = '%d actor(s) have all of %s; their TTPs in common and of each alone:' % (len(actors), asked)
+    return _overlap(preamble, actors, common, unique, 'TTP-overlap-for-%s.png' % '-'.join(ttps))
+
+
+def _findactor(ttps):
+    answer = _get('findactor', {'ttps': ttps})
+    matches = [match for key, match in answer.items() if key != 'count' and isinstance(match, dict)]
+    asked = ', '.join('`%s`' % ttp for ttp in ttps)
+    if not matches:
+        return _text('AttackMatrix knows no actor with enough of %s.' % asked)
+    most = _max_rows()
+
+    def share(match, of, coverage):
+        return '%s/%s (%s)' % (match.get('num_matching_ttps'), match.get(of), match.get(coverage))
+    records = [{'fields': [
+        {'name': 'MITRE ID', 'value': match.get('id')},
+        {'name': 'Name', 'value': match.get('name')},
+        {'name': 'Matching TTPs', 'value': ', '.join(str(ttp) for ttp in match.get('matching_ttps') or ())},
+        {'name': 'Of those asked', 'value': share(match, 'num_given_ttps', 'matching_coverage')},
+        {'name': 'Of the actor\'s', 'value': share(match, 'num_known_ttps', 'total_coverage')},
+    ]} for match in matches[:most]]
+    shown = '' if len(matches) <= most else '; the first %d' % most
+    return {'source': _SOURCE, 'responses': [{
+        'preamble': '%d actor(s) have some of %s%s, the most first:' % (len(matches), asked, shown),
+        'records': records, 'render': 'table'}]}
 
 
 def process(command, channel, username, params, files, conn):
-    messages = []
-    querytypes = ('search', 'mitre', 'actoroverlap', 'ttpoverlap', 'findactor', 'matrices', 'config')
-    querytype = params[0].strip()
-    stripchars = '`\n\r\'\"'
-    regex = re.compile('[%s]' % stripchars)
-    categories = ('Actors', 'Techniques', 'Malwares', 'Tools', 'Mitigations', 'Tactics', 'Data Sources', 'Case Studies', 'Campaigns', 'Detection Rules', 'Code Snippets', 'Matrices')
-    tableheaders = collections.OrderedDict({
-        'type': 'Type',
-        'name': 'Name',
-        'details': 'MITRE ID',
-    })
-    if params[0] not in querytypes:
-        messages.append({'text': 'Please specify an AttackMatrix query type: `'+'`, `'.join(querytypes)+'`.'})
-    else:
-        try:
-            keywords = params[1:]
-            if len(' '.join(keywords))<4 and querytype not in ('matrices', 'config'):
-                messages.append({'text': 'Please specify at least one reasonably-sized keyword to query the AttackMatrix `'+querytype+'`.'})
-            else:
-                headers={
-                    'Content-Type': settings.CONTENTTYPE,
-                }
-                if querytype in ('matrices', 'config'):
-                    APIENDPOINT = settings.APIURL['attackmatrix']['url']+'/explore/'
-                    with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
-                        json_response = response.json()
-                        if len(json_response):
-                            table = 'ATT&CK Matrix API endpoint currently has ' + str(len(json_response['Metadata']['matrices'])) + ' databases loaded:'
-                            table += '\n\n'
-                            table += '| **Matrix Name** | **Description** |\n'
-                            table += '|:- |:- |\n'
-                            for matrix in json_response['Metadata']['matrices']:
-                                name = json_response['Metadata']['matrices'][matrix]['Metadata']['name'][0]
-                                description = json_response['Metadata']['matrices'][matrix]['Metadata']['description'][0]
-                                table += '| '+_code(name)+' | '+_code(description)+' |\n'
-                            table += '\n\n'
-                            messages.append({'text': table})
-                if querytype == 'search':
-                    searchterms = '&params='.join([urllib.parse.quote(_) for _ in keywords])
-                    APIENDPOINT = settings.APIURL['attackmatrix']['url']+'/search?params='+searchterms
-                    with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
-                        json_response = response.json()
-                        if json_response != 'null':
-                            if 'count' in json_response:
-                                count = json_response['count']
-                                if count==0:
-                                    text = "No AttackMatrix API search results for: `%s`\n" % ('`, `'.join(keywords))
-                                    messages.append({'text': text})
-                                else:
-                                    text = "AttackMatrix API search results for: `%s`\n" % ('`, `'.join(keywords))
-                                    text += "\n"
-                                    messages.append({'text': text})
-                                    numresults = 0
-                                    for category in categories:
-                                        if category in json_response:
-                                            table = '\n\n'
-                                            table += '| **MITRE ID** | **'+category+'** | **Description** | **URL** |\n'
-                                            table += '|:- |:- |:- |:- |\n'
-                                            for entry in sorted(json_response[category]):
-                                                jsonentry = json_response[category][entry]
-                                                numresults += 1
-                                                name = regex.sub(' ', ', '.join(jsonentry['Metadata']['name']))
-                                                description = regex.sub(' ', ', '.join(jsonentry['Metadata']['description']))
-                                                url = regex.sub(' ', ', '.join(jsonentry['Metadata']['url']))
-                                                if len(description)>80:
-                                                    description = description[:80]+' ...'
-                                                table += '| '+_word(entry)+' | '+_code(name)+' | '+_code(description)+' | '+_urls(url)+' |\n'
-                                            table += '\n\n'
-                                            messages.append({'text': table})
-                if querytype == 'mitre':
-                    mitreid = keywords[0].upper().strip()
-                    for category in categories:
-                        APIENDPOINT = settings.APIURL['attackmatrix']['url']+'/explore/'+category+'/'+mitreid
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
-                            json_response = response.json()
-                            result = False
-                            if len(json_response)>0:
-                                if 'error' in json_response:
-                                    if json_response['error'].startswith('Key does not exist: '):
-                                        continue
-                                    messages.append({'text': 'An error occurred querying AttackMatrix:\nError: '+_code(json_response['error'])})
-                                else:
-                                    result = True
-                                    table = '\n\n'
-                                    table += '| **MITRE ID** | **Name** | **Description** | **URL** |\n'
-                                    table += '|:- |:- |:- |:- |\n'
-                                    name = regex.sub(' ', ' '.join(json_response['Metadata']['name']))
-                                    description = regex.sub(' ', ' '.join(json_response['Metadata']['description']))
-                                    url = regex.sub(' ', ' '.join(json_response['Metadata']['url']))
-                                    table += '| '+_word(mitreid)+' | '+_code(name)+' | '+_code(description)+' | '+_urls(url)+' |\n'
-                                    table += '\n\n'
-                                    messages.append({'text': table})
-                                    for category in categories:
-                                        if category in json_response:
-                                            if len(json_response[category]):
-                                                table = '\n\n**Associated** `'+category+'`\n'
-                                                table += '\n\n'
-                                                table += '| **MITRE ID** | **Name ** | **URL** |\n'
-                                                table += '|:- |:- |:- |\n'
-                                                for entry in sorted(json_response[category]):
-                                                    name = regex.sub(' ', ' '.join(json_response[category][entry]['name']))
-                                                    url = regex.sub(' ', ' '.join(json_response[category][entry]['url']))
-                                                    table += '| '+_word(entry)+' | '+_code(name)+' | '+_urls(url)+' |\n'
-                                                table += '\n\n'
-                                                messages.append({'text': table})
-                                    break
-                        if not result:
-                            messages.append({'text': 'AttackMatrix: MITRE ID not found.'})
-                if querytype == 'actoroverlap':
-                    keywords = [_.upper().strip() for _ in keywords]
-                    searchterms = '&actors='.join([urllib.parse.quote(_) for _ in keywords])
-                    if re.search(r"[\w\s,.\+\-]+", searchterms):
-                        text = None
-                        APIENDPOINT = settings.APIURL['attackmatrix']['url']+'/actoroverlap?actors='+searchterms
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
-                            json_response = response.json()
-                            if len(json_response)>0:
-                                if 'error' in json_response:
-                                    text = 'AttackMatrix error: '+_code(json_response['error'])
-                                else:
-                                    count = json_response.pop('count')
-                                    actorttps = {}
-                                    commonttps = {}
-                                    for actor in json_response:
-                                        # `Actors` is in the categories tuple because the API exposes
-                                        # actor-to-actor relations on the same key. Skip it here so
-                                        # commonttps doesn't get a self-referential `Actors` bucket
-                                        # that the downstream renderer / graph code would treat as
-                                        # TTPs (closes #17 self-reference path A).
-                                        if not isinstance(json_response[actor], dict):
-                                            continue
-                                        for category in categories:
-                                            if category == 'Actors':
-                                                continue
-                                            if category in json_response[actor]:
-                                                commonttps[category] = {}
-                                                for entry in json_response[actor][category]:
-                                                    commonttps[category][entry] = json_response[actor][category][entry]
-                                        table = '**Common TTPs** for '
-                                        for actor in keywords:
-                                            table += '`'+actor+'`: `'
-                                            table += '`, `'.join(_cell(name) for name in json_response[actor]['Metadata']['name'])
-                                            table += '` and '
-                                        table = table[:-5]
-                                        table += '\n\n\n'
-                                        table += '| **Type** | **MITRE ID** | **Name** |\n'
-                                        table += '|:- |:- |:- |\n'
-                                        for category in commonttps:
-                                            for entry in sorted(commonttps[category]):
-                                                name = regex.sub(' ', ' '.join(commonttps[category][entry]['name']))
-                                                table += '| '+category+' | '+_word(entry)+' | '+_code(name)+' |\n'
-                                        table += '\n\n'
-                                        messages.append({'text': table})
-                                        break
-                                    for actor in keywords:
-                                        actorttps[actor] = {}
-                                        APIENDPOINT = settings.APIURL['attackmatrix']['url']+'/explore/Actors/'+actor
-                                        try:
-                                            with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
-                                                json_response = response.json()
-                                        except (requests.RequestException, ValueError):
-                                            # Log it, tell the channel, and move on to the next actor.
-                                            log.exception("attackmatrix per-actor follow-up failed")
-                                            messages.append({'text': 'AttackMatrix: per-actor follow-up failed for `'+actor+'`; see the bot log for details.'})
-                                            continue
-                                        if not isinstance(json_response, dict):
-                                            continue
-                                        # Subtract the common TTPs from the per-actor record so what
-                                        # remains is the actor's UNIQUE TTPs. Guard every step with
-                                        # `in` checks — the response shape varies (and may omit
-                                        # categories entirely) and the original code KeyErrored on
-                                        # any missing category (closes #17 self-reference path B
-                                        # / uforia's "actoroverlap sometimes errors on ttpoverlap"
-                                        # follow-up).
-                                        for commonttpcategory in commonttps:
-                                            if commonttpcategory == 'Actors':
-                                                continue
-                                            if commonttpcategory not in json_response:
-                                                continue
-                                            if not isinstance(json_response[commonttpcategory], dict):
-                                                continue
-                                            if len(json_response[commonttpcategory]) == 0:
-                                                del json_response[commonttpcategory]
-                                                continue
-                                            for commonttp in commonttps[commonttpcategory]:
-                                                if commonttp in json_response[commonttpcategory]:
-                                                    del json_response[commonttpcategory][commonttp]
-                                        actorttps[actor] = json_response
-                                for actor in keywords:
-                                    table = '\n\n'
-                                    table += '**Unique TTPs** for `'+actor+'`: `'
-                                    table += '`, `'.join(_cell(name) for name in actorttps[actor]['Metadata']['name'])
-                                    table += '`\n\n\n'
-                                    messages.append({'text': table})
-                                    for category in actorttps[actor]:
-                                        if len(actorttps[actor][category])>0:
-                                            table = '\n\n'
-                                            if category in categories:
-                                                table += '| **Type** | **MITRE IDs** |\n'
-                                                table += '|:- |:- |\n'
-                                                table += '| '+category+' | '
-                                                for entry in sorted(actorttps[actor][category]):
-                                                    name = regex.sub(' ', ' '.join(actorttps[actor][category][entry]['name']))
-                                                    table += _word(entry)+': '+_code(name)+', '
-                                                table = table[:-2]
-                                                table += '|\n'
-                                                table += '\n\n'
-                                            messages.append({'text': table})
-                                # Create a graph
-                                filename = 'Actor-overlap-for-'+'-'.join(keywords)+'.png'
-                                graph = _digraph(filename)
-                                graph.attr(layout='sfdp', overlap='prism')
-                                # Create the actor nodes
-                                for actorid in actorttps:
-                                    contents = actorid+'\n'
-                                    contents += ', '.join(actorttps[actorid]['Metadata']['name'])
-                                    # Add all actors to the graph
-                                    graph.node(actorid,
-                                               contents,
-                                               style='filled',
-                                               fillcolor='#000080',
-                                               fontcolor='white')
-                                    # Add all TTPs to the graph
-                                    for category in categories:
-                                        # Skip the self-referential Actors category — those nodes
-                                        # are already in the graph as actor-styled nodes; re-adding
-                                        # them as TTP-styled nodes would overwrite the style and
-                                        # create actor↔actor edges (closes #17 graph path).
-                                        if category == 'Actors':
-                                            continue
-                                        if category in actorttps[actorid]:
-                                            for ttpid in actorttps[actorid][category]:
-                                                entry = actorttps[actorid][category][ttpid]
-                                                contents = ttpid+'\n'
-                                                contents += ', '.join(entry['name'])
-                                                graph.node(ttpid,
-                                                           contents,
-                                                           shape='box',
-                                                           style='filled',
-                                                           fillcolor='#800000',
-                                                           fontcolor='white')
-                                                graph.edge(actorid, ttpid)
-                                # Create the nodes for the TTPs they have in common
-                                for category in categories:
-                                    if category == 'Actors':
-                                        continue
-                                    if category in commonttps:
-                                        for ttpid in commonttps[category]:
-                                            entry = commonttps[category][ttpid]
-                                            contents = ttpid+'\n'
-                                            contents += ', '.join(entry['name'])
-                                            graph.node(ttpid,
-                                                       contents,
-                                                       shape='box',
-                                                       style='filled',
-                                                       fillcolor='#008000',
-                                                       fontcolor='white')
-                                            for actor in keywords:
-                                                graph.edge(actor, ttpid)
-                                if graph:
-                                    bytes = graph.pipe()
-                                    messages.append({
-                                        'text': 'Graphical representation of overlap:\n', 'uploads': [{'filename': filename, 'bytes': bytes}]
-                                    })
-                            else:
-                                messages.append({'text': 'AttackMatrix: invalid MITRE Actor ID or no overlap.\n'})
-                if querytype == 'ttpoverlap':
-                    keywords = [_.upper().strip() for _ in keywords]
-                    searchterms = '&ttps='.join([urllib.parse.quote(_) for _ in keywords])
-                    if re.search(r"[\w\s,.\+\-]+", searchterms):
-                        text = None
-                        APIENDPOINT = settings.APIURL['attackmatrix']['url']+'/ttpoverlap?ttps='+searchterms
-                        with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
-                            json_response = response.json()
-                            if len(json_response)>0:
-                                count = len(json_response)
-                                if 'error' in json_response:
-                                    text = 'AttackMatrix error: '+_code(json_response['error'])
-                                else:
-                                    if count>settings.MAXRESULTS:
-                                        text = 'AttackMatrix: More than '+str(settings.MAXRESULTS)+' actors match your TTP set, '
-                                        text += 'making the resulting data set too large to be useful. Narrow down your selection by '
-                                        text += 'either adding more TTPs or selecting more specific TTPs.\n'
-                                        text += 'You are currently matching '+str(count)+' actors: `'+'`, `'.join(_cell(actor) for actor in sorted(json_response.keys()))+'`.'
-                                        messages.append({'text': text})
-                                    else:
-                                        actors = sorted(list(json_response.keys()))
-                                        additionalttps = {}
-                                        commonttps = []
-                                        table = '**Common TTPs** for '
-                                        for actor in json_response.keys():
-                                            table += '`'+_cell(actor)+'`: `'
-                                            table += '`, `'.join(_cell(name) for name in json_response[actor]['Metadata']['name'])
-                                            table += '` and '
-                                        table = table[:-5]
-                                        table += '\n\n\n'
-                                        table += '| **Type** | **MITRE ID** | **Name** |\n'
-                                        table += '|:- |:- |:- |\n'
-                                        allttps = {}
-                                        for actor in actors:
-                                            for category in categories:
-                                                if category == 'Actors':
-                                                    continue
-                                                if category in json_response[actor]:
-                                                    if category not in allttps:
-                                                        allttps[category] = {}
-                                                    for ttp in json_response[actor][category]:
-                                                        if ttp not in allttps[category]:
-                                                            allttps[category][ttp] = json_response[actor][category][ttp]
-                                        commonttps = {}
-                                        for ttpcategory in allttps:
-                                            commonttps[ttpcategory] = {}
-                                            for ttp in allttps[ttpcategory]:
-                                                # First, assume the TTP exists for all actors
-                                                exists = True
-                                                for actor in actors:
-                                                    if ttpcategory in json_response[actor]:
-                                                        if ttp not in json_response[actor][ttpcategory]:
-                                                            # Check if the TTP exists for every actor, otherwise set to False
-                                                            exists = False
-                                                if exists:
-                                                    commonttps[ttpcategory][ttp] = json_response[actor][ttpcategory][ttp]
-                                            if len(commonttps[ttpcategory])==0:
-                                                del commonttps[ttpcategory]
-                                        for category in commonttps:
-                                            for ttp in sorted(commonttps[category]):
-                                                table += '| '+category+' '
-                                                table += '| '+_word(ttp)+' '
-                                                name = regex.sub(' ', ' '.join(commonttps[category][ttp]['name']))
-                                                table += '| '+_code(name)+' '
-                                                table += '|\n'
-                                        table += '\n\n'
-                                        messages.append({'text': table})
-                                        for actor in actors:
-                                            numresults = 0
-                                            table = '**Unique TTPs** for '
-                                            table += '`'+_cell(actor)+'`: `'
-                                            table += '`, `'.join(_cell(name) for name in json_response[actor]['Metadata']['name'])
-                                            table += '`'
-                                            table += '\n\n\n'
-                                            table += '| **Type** | **MITRE ID** | **Name** |\n'
-                                            table += '|:- |:- |:- |\n'
-                                            for category in categories:
-                                                if category == 'Actors':
-                                                    continue
-                                                if category in json_response[actor]:
-                                                    for ttp in sorted(json_response[actor][category]):
-                                                        if category in commonttps:
-                                                            if ttp not in commonttps[category]:
-                                                                table += '| '+category+' '
-                                                                table += '| '+_word(ttp)+' '
-                                                                name = regex.sub(' ', ' '.join(json_response[actor][category][ttp]['name']))
-                                                                table += '| '+_code(name)+' '
-                                                                table += '|\n'
-                                                                numresults += 1
-                                            table += '\n\n'
-                                            if numresults>0:
-                                                messages.append({'text': table})
-                                        # Digraph
-                                        filename = 'TTP-overlap-for-'+'-'.join(actors)+'.png'
-                                        graph = _digraph(filename)
-                                        graph.attr(layout='sfdp', overlap='prism')
-                                        # Create the actor nodes
-                                        for actor in actors:
-                                            contents = actor+'\n'
-                                            contents += ' '.join(json_response[actor]['Metadata']['name'])
-                                            graph.node(actor,
-                                                       contents,
-                                                       style='filled',
-                                                       fillcolor='#000080',
-                                                       fontcolor='white')
-                                            for category in categories:
-                                                if category == 'Actors':
-                                                    continue
-                                                if category in json_response[actor]:
-                                                    for ttp in json_response[actor][category]:
-                                                        if category in commonttps:
-                                                            if ttp not in commonttps[category]:
-                                                                mitreid = ttp
-                                                                contents = mitreid+'\n'
-                                                                contents += ' '.join(json_response[actor][category][ttp]['name'])
-                                                                graph.node(mitreid,
-                                                                           contents,
-                                                                           shape='box',
-                                                                           style='filled',
-                                                                           fillcolor='#800000',
-                                                                           fontcolor='white')
-                                                                graph.edge(actor, mitreid)
-                                        # Create the nodes for the TTPs they have in common
-                                        for category in commonttps:
-                                            if category in categories:
-                                                if category in commonttps:
-                                                    for ttp in commonttps[category]:
-                                                        mitreid = ttp
-                                                        contents = mitreid+'\n'
-                                                        contents += ' '.join(commonttps[category][ttp]['name'])
-                                                        graph.node(mitreid,
-                                                                   contents,
-                                                                   shape='box',
-                                                                   style='filled',
-                                                                   fillcolor='#008000',
-                                                                   fontcolor='white')
-                                                        for actor in actors:
-                                                            graph.edge(actor, mitreid)
-                                        if graph:
-                                            bytes = graph.pipe()
-                                            messages.append({
-                                                'text': 'Graphical representation of overlap:\n', 'uploads': [{'filename': filename, 'bytes': bytes}]
-                                            })
-                            else:
-                                if len(keywords)>1:
-                                    messages.append({
-                                        'text': 'AttackMatrix: no results found for `'+'`, `'.join(keywords)+'`.'
-                                    })
-                                else:
-                                    messages.append({
-                                        'text': 'AttackMatrix: you must specify at least two TTPs!'
-                                    })
-                if querytype == 'findactor':
-                    keywords = [_.upper().strip() for _ in keywords]
-                    searchterms = '&ttps='.join([urllib.parse.quote(_) for _ in keywords])
-                    if len(keywords)>2:
-                        if re.search(r"[\w\s,.\+\-]+", searchterms):
-                            APIENDPOINT = settings.APIURL['attackmatrix']['url']+'/findactor?ttps='+searchterms
-                            with requests.get(APIENDPOINT, headers=headers, timeout=(10, 30)) as response:
-                                json_response = response.json()
-                                if len(json_response)>0:
-                                    count = json_response['count']
-                                    if 'error' in json_response:
-                                        text = 'AttackMatrix error: '+_code(json_response['error'])
-                                        messages.append({'text': text})
-                                    else:
-                                        table = 'Found ' + _word(count) + ' potential matches:\n\n'
-                                        table += '| **MITRE ID** | **Name** | **Matching TTPs** | **TTP Match %** | **TTP Known %** |\n'
-                                        table += '| :-           | :-       | :-                |              -: |              -: |\n'
-                                        for actor in json_response:
-                                            if actor != 'count':
-                                                id = json_response[actor]['id']
-                                                name = json_response[actor]['name']
-                                                matching_ttps = json_response[actor]['matching_ttps']
-                                                num_matching_ttps = str(json_response[actor]['num_matching_ttps'])
-                                                num_given_ttps = str(json_response[actor]['num_given_ttps'])
-                                                num_known_ttps = str(json_response[actor]['num_known_ttps'])
-                                                matching_coverage = json_response[actor]['matching_coverage']
-                                                total_coverage = json_response[actor]['total_coverage']
-                                                table += '| ' + _word(id)
-                                                table += ' | ' + _code(name)
-                                                table += ' | ' + ', '.join(_word(ttp) for ttp in matching_ttps)
-                                                table += ' | ' + _word(num_matching_ttps) + '/' + _word(num_given_ttps) + ' (' + _word(matching_coverage) + ')'
-                                                table += ' | ' + _word(num_matching_ttps) + '/' + _word(num_known_ttps) + ' (' + _word(total_coverage) + ')'
-                                                table += ' |\n'
-                                        table += '\n\n'
-                                        messages.append({'text': table})
-        except Exception:
-            log.exception("attackmatrix module error")
-            messages.append({'text': 'The AttackMatrix lookup failed; see the bot log for details.'})
-        finally:
-            return {'messages': messages}
+    querytype = params[0].strip().lower() if params else ''
+    if querytype not in QUERYTYPES:
+        return _text(_USAGE)
+    words = [word for word in params[1:] if word.strip()]
+    try:
+        if querytype in ('matrices', 'config'):
+            return _matrices()
+        if querytype == 'search':
+            if len(' '.join(words)) < 4:
+                return _text('Please give at least four characters to search AttackMatrix for.')
+            return _search(words)
+        ids = _ids(words)
+        if ids is None:
+            return _text('Please give MITRE ATT&CK IDs (`T1566`, `G0007`, `S0002`) after `%s`.' % querytype)
+        if querytype == 'mitre':
+            return _mitre(ids[0])
+        if querytype == 'findactor' and len(ids) < 3:
+            return _text('Please give at least three TTPs to find the actors that have them.')
+        if len(ids) < 2:
+            return _text('Please give at least two %s to compare.' % ('actors' if querytype == 'actoroverlap' else 'TTPs'))
+        if querytype == 'actoroverlap':
+            return _actoroverlap(ids)
+        if querytype == 'ttpoverlap':
+            return _ttpoverlap(ids)
+        return _findactor(ids)
+    except _Refused as refused:
+        return _text('AttackMatrix: `%s`' % _plain(refused, 200))
+    except Exception:
+        log.exception("attackmatrix module error")
+        return _text(_FAILED)

@@ -9,8 +9,11 @@ APIURL = {
     }
 }
 CONTENTTYPE = 'application/json'
+# How many actors `ttpoverlap` compares; more, and it lists them instead.
 MAXRESULTS = 4
 CONFIDENCE = 0.33
+# How many rows a table of `search`, `mitre` or `findactor` shows.
+MAX_ROWS = 25
 HELP = {
     'DEFAULT': {
         'args': None,
@@ -19,7 +22,7 @@ HELP = {
     },
     'search': {
         'args': '<keyword1> <keyword2> ... <keyword#>',
-        'desc': 'Find all entries (Actors, TTPs, etc.) that contain any of the given keyword(s) (logical OR). '
+        'desc': 'Find all entries (Actors, TTPs, etc.) that contain every one of the given keyword(s) (logical AND). '
                 'Useful for finding the correct MITRE ATT&CK names (e.g. T1574, G0064, S0008) for followup '
                 'queries.',
     },
@@ -44,8 +47,9 @@ HELP = {
         'args': '<ttp1> <ttp2> ... <ttp3>',
         'desc': 'Similar to the `ttpoverlap` feature, but will perform a \'fuzzy\' match by cycling through '
         'all combinations of the TTPs to find which actors match the specific the TTP subset, and display '
-        'the resulting list of matching actors with the matching certainty. Particularly useful with the '
-        'lists of MITRE IDs, such as the `easy pivoting` one from the VirusTotal module output.',
+        'the resulting list of matching actors with the matching certainty. At least three TTPs must be given. '
+        'Particularly useful with the lists of MITRE IDs, such as the `easy pivoting` one from the VirusTotal '
+        'module output.',
     },
     'matrices': {
         'args': None,

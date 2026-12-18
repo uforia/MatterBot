@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as Caldera's v2 schemas give it (app/objects/c_ability.py in https://github.com/mitre/caldera), with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "ability",
  "params": [
   "ability",
@@ -19,10 +19,24 @@
   "tactic": "discovery",
   "technique_id": "T1033",
   "description": "Find the user running the agent",
-  "platforms": [
-   "windows",
-   "linux"
+  "technique_name": "System Owner/User Discovery",
+  "privilege": "User",
+  "executors": [
+   {
+    "name": "psh",
+    "platform": "windows",
+    "command": "whoami"
+   },
+   {
+    "name": "sh",
+    "platform": "linux",
+    "command": "whoami"
+   }
   ]
  },
- "reply": "Caldera ability `Identify active user`:\n| Field | Value |\n| :- | :- |\n| **Ability** | `Identify active user` |\n| **ID** | `c0da588f` |\n| **Tactic** | `discovery` |\n| **MITRE technique** | `T1033` |\n| **Description** | `Find the user running the agent` |\n| **Platforms** | `windows, linux` |"
+ "reply": "**Caldera**\n\nCaldera ability `c0da588f`:\n\n| Field | Value |\n| :- | :- |\n| **Ability** | `Identify active user` |\n| **ID** | `c0da588f` |\n| **Tactic** | `discovery` |\n| **MITRE technique** | `T1033` |\n| **Technique** | `System Owner/User Discovery` |\n| **Description** | `Find the user running the agent` |\n| **Platforms** | `linux, windows` |\n| **Executors** | `psh, sh` |\n| **Privilege** | `User` |\n**Caldera**\n\nCaldera ability `c0da588f`:\nAbility\n`Identify active user`\nID\n`c0da588f`\nTactic\n`discovery`\nMITRE technique\n`T1033`\nTechnique\n`System Owner/User Discovery`\nDescription\n`Find the user running the agent`\nPlatforms\n`linux, windows`\nExecutors\n`psh, sh`\nPrivilege\n`User`",
+ "unreached": {
+  "executors.0.command": "an executor shows its name and platform, not its command",
+  "executors.1.command": "an executor shows its name and platform, not its command"
+ }
 }

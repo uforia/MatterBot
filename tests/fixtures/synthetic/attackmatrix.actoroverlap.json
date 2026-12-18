@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as the handlers in https://github.com/uforia/AttackMatrix (attackmatrix.py) answer, with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. The overlap answer puts the TTPs all the actors share under each of them; each actor's own entry is then read for the rest.",
  "query": "actoroverlap G0007 G0016",
  "params": [
   "actoroverlap",
@@ -11,8 +11,8 @@
   "graphviz"
  ],
  "answer": {
-  "actoroverlap?": {
-   "count": 2,
+  "api/actoroverlap": {
+   "count": 1.0,
    "G0007": {
     "Metadata": {
      "name": [
@@ -23,6 +23,19 @@
      "T1566": {
       "name": [
        "Phishing"
+      ]
+     }
+    },
+    "Matrices": {
+     "enterprise": {
+      "name": [
+       "Enterprise ATT&CK"
+      ],
+      "description": [
+       "Techniques against enterprise networks"
+      ],
+      "url": [
+       "https://attack.mitre.org/matrices/enterprise/"
       ]
      }
     }
@@ -37,6 +50,19 @@
      "T1566": {
       "name": [
        "Phishing"
+      ]
+     }
+    },
+    "Matrices": {
+     "enterprise": {
+      "name": [
+       "Enterprise ATT&CK"
+      ],
+      "description": [
+       "Techniques against enterprise networks"
+      ],
+      "url": [
+       "https://attack.mitre.org/matrices/enterprise/"
       ]
      }
     }
@@ -60,6 +86,19 @@
       "Application Layer Protocol"
      ]
     }
+   },
+   "Matrices": {
+    "enterprise": {
+     "name": [
+      "Enterprise ATT&CK"
+     ],
+     "description": [
+      "Techniques against enterprise networks"
+     ],
+     "url": [
+      "https://attack.mitre.org/matrices/enterprise/"
+     ]
+    }
    }
   },
   "explore/Actors/G0016": {
@@ -80,13 +119,42 @@
       "Valid Accounts"
      ]
     }
+   },
+   "Matrices": {
+    "enterprise": {
+     "name": [
+      "Enterprise ATT&CK"
+     ],
+     "description": [
+      "Techniques against enterprise networks"
+     ],
+     "url": [
+      "https://attack.mitre.org/matrices/enterprise/"
+     ]
+    }
    }
   }
  },
- "reply": "**Common TTPs** for `G0007`: `APT28` and `G0016`: `APT29`\n\n\n| **Type** | **MITRE ID** | **Name** |\n|:- |:- |:- |\n| Techniques | T1566 | `Phishing` |\n\n\n\n\n\n**Unique TTPs** for `G0007`: `APT28`, `Fancy Bear`\n\n\n\n\n\n\n\n\n| **Type** | **MITRE IDs** |\n|:- |:- |\n| Techniques | T1071: `Application Layer Protocol`|\n\n\n\n\n\n**Unique TTPs** for `G0016`: `APT29`, `Cozy Bear`\n\n\n\n\n\n\n\n\n| **Type** | **MITRE IDs** |\n|:- |:- |\n| Techniques | T1078: `Valid Accounts`|\n\n\n",
+ "reply": "**AttackMatrix**\n\nThe TTPs of `G0007`, `G0016`, in common and of each alone:\n\n| MITRE ID | Name |\n| :- | :- |\n| `G0007` | `APT28` |\n| `G0016` | `APT29` |\n\n#### In common\n\n| Type | MITRE ID | Name |\n| :- | :- | :- |\n| `Techniques` | `T1566` | `Phishing` |\n\n#### Only G0007\n\n| Type | MITRE ID | Name |\n| :- | :- | :- |\n| `Techniques` | `T1071` | `Application Layer Protocol` |\n\n#### Only G0016\n\n| Type | MITRE ID | Name |\n| :- | :- | :- |\n| `Techniques` | `T1078` | `Valid Accounts` |\n**AttackMatrix**\n\nThe TTPs of `G0007`, `G0016`, in common and of each alone:\n- **MITRE ID**: `G0007` · **Name**: `APT28`\n- **MITRE ID**: `G0016` · **Name**: `APT29`\nIn common\n- **Type**: `Techniques` · **MITRE ID**: `T1566` · **Name**: `Phishing`\nOnly G0007\n- **Type**: `Techniques` · **MITRE ID**: `T1071` · **Name**: `Application Layer Protocol`\nOnly G0016\n- **Type**: `Techniques` · **MITRE ID**: `T1078` · **Name**: `Valid Accounts`",
  "unreached": {
-  "actoroverlap?.G0016.Techniques.T1566.name.0": "the common TTPs are listed from the first actor in the answer",
-  "explore/Actors/G0007.Techniques.T1566.name.0": "a common TTP is taken out of the actor's unique ones",
-  "explore/Actors/G0016.Techniques.T1566.name.0": "a common TTP is taken out of the actor's unique ones"
+  "api/actoroverlap.G0007.Matrices.enterprise.description.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "api/actoroverlap.G0007.Matrices.enterprise.name.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "api/actoroverlap.G0007.Matrices.enterprise.url.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "api/actoroverlap.G0016.Matrices.enterprise.description.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "api/actoroverlap.G0016.Matrices.enterprise.name.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "api/actoroverlap.G0016.Matrices.enterprise.url.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "explore/Actors/G0007.Matrices.enterprise.description.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "explore/Actors/G0007.Matrices.enterprise.name.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "explore/Actors/G0007.Matrices.enterprise.url.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "explore/Actors/G0016.Matrices.enterprise.description.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "explore/Actors/G0016.Matrices.enterprise.name.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "explore/Actors/G0016.Matrices.enterprise.url.0": "the matrices an entry is in are not TTPs, so not in an overlap",
+  "api/actoroverlap.G0016.Techniques.T1566.name.0": "the TTPs all the actors share are named from the first actor",
+  "explore/Actors/G0007.Techniques.T1566.name.0": "a common TTP is taken out of the actor's own",
+  "explore/Actors/G0016.Techniques.T1566.name.0": "a common TTP is taken out of the actor's own",
+  "explore/Actors/G0007.Metadata.name.0": "the actors are named from the overlap answer, not from their own entries",
+  "explore/Actors/G0007.Metadata.name.1": "the actors are named from the overlap answer, not from their own entries",
+  "explore/Actors/G0016.Metadata.name.0": "the actors are named from the overlap answer, not from their own entries",
+  "explore/Actors/G0016.Metadata.name.1": "the actors are named from the overlap answer, not from their own entries"
  }
 }

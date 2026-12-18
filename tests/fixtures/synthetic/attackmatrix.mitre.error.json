@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as the handlers in https://github.com/uforia/AttackMatrix (attackmatrix.py) answer, with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. An error other than a missing key is said.",
  "query": "mitre T1566",
  "params": [
   "mitre",
@@ -11,5 +11,5 @@
    "error": "Database not loaded"
   }
  },
- "reply": "An error occurred querying AttackMatrix:\nError: `Database not loaded`\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found.\nAttackMatrix: MITRE ID not found."
+ "reply": "AttackMatrix: `Database not loaded`"
 }

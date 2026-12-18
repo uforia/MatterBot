@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as the handlers in https://github.com/uforia/AttackMatrix (attackmatrix.py) answer, with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given. explore/ alone answers with the matrices loaded.",
  "query": "matrices",
  "params": [
   "matrices"
@@ -20,5 +20,5 @@
    }
   }
  },
- "reply": "ATT&CK Matrix API endpoint currently has 1 databases loaded:\n\n| **Matrix Name** | **Description** |\n|:- |:- |\n| `Enterprise ATT&CK` | `Tactics and techniques against enterprise networks` |\n\n\n"
+ "reply": "**AttackMatrix**\n\nAttackMatrix has 1 databases loaded.\n\n| Matrix | Description |\n| :- | :- |\n| `Enterprise ATT&CK` | `Tactics and techniques against enterprise networks` |\n**AttackMatrix**\n\nAttackMatrix has 1 databases loaded.\n- **Matrix**: `Enterprise ATT&CK` · **Description**: `Tactics and techniques against enterprise networks`"
 }

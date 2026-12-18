@@ -8,6 +8,7 @@ APIURL = {
     },
 }
 WIDTH = 6 # Number of columns in grouped displays
+# How many posts `group`, `market` and `posts` show when no count is given (at most 100).
 LIMIT = 10
 CONTENTTYPE = 'application/json'
 HELP = {
@@ -36,7 +37,7 @@ HELP = {
     },
     'posts': {
         'args': '[string] [#]',
-        'desc': 'If [string] (optional) is specified, only show recent posts (default: `%s` posts) ' % (LIMIT,) +
-                'that contain [string].',
+        'desc': 'Show the # (default: `%s`) newest posts. If [string] is specified, show the posts among ' % (LIMIT,) +
+                'the newest 100 whose group, title or description contains [string].',
     },
 }

@@ -1,5 +1,5 @@
 {
- "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
+ "note": "Not recorded from the API: shaped as Caldera's v2 schemas give it (app/objects/c_operation.py in https://github.com/mitre/caldera), with the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "operation",
  "params": [
   "operation",
@@ -22,7 +22,23 @@
   },
   "start": "2026-12-01T00:00:00Z",
   "group": "red",
-  "chain": []
+  "chain": [
+   {
+    "id": "l1"
+   }
+  ],
+  "planner": {
+   "name": "atomic"
+  },
+  "host_group": [
+   {
+    "paw": "abcdef"
+   }
+  ]
  },
- "reply": "Caldera operation `Quarterly test`:\n| Field | Value |\n| :- | :- |\n| **Operation** | `Quarterly test` |\n| **ID** | `op-1` |\n| **State** | `finished` |\n| **Adversary** | `Hunter` |\n| **Started** | `2026-12-01T00:00:00Z` |\n| **Agent group** | `red` |\n| **Chain length** | `0` |"
+ "reply": "**Caldera**\n\nCaldera operation `op-1`:\n\n| Field | Value |\n| :- | :- |\n| **Operation** | `Quarterly test` |\n| **ID** | `op-1` |\n| **State** | `finished` |\n| **Adversary** | `Hunter` |\n| **Planner** | `atomic` |\n| **Started** | `2026-12-01T00:00:00Z` |\n| **Agent group** | `red` |\n| **Agents** | `1` |\n| **Links run** | `1` |\n**Caldera**\n\nCaldera operation `op-1`:\nOperation\n`Quarterly test`\nID\n`op-1`\nState\n`finished`\nAdversary\n`Hunter`\nPlanner\n`atomic`\nStarted\n`2026-12-01T00:00:00Z`\nAgent group\n`red`\nAgents\n`1`\nLinks run\n`1`",
+ "unreached": {
+  "chain.0.id": "the links run are counted, not listed",
+  "host_group.0.paw": "the agents are counted, not listed"
+ }
 }

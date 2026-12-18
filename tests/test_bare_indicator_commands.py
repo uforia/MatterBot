@@ -92,7 +92,7 @@ class QualysTests(unittest.TestCase):
 
 class CveAndAsnTests(unittest.TestCase):
     def test_a_bare_cve_is_looked_up(self):
-        for module, ending in (('vulncheck', '/CVE-2021-44228'), ('opencve', '/cve/CVE-2021-44228')):
+        for module, ending in (('vulncheck', '/index/vulncheck-nvd2?cve=CVE-2021-44228'), ('opencve', '/cve/CVE-2021-44228')):
             with self.subTest(module=module):
                 _, urls, declared = _run(module, ['CVE-2021-44228'])
                 self.assertTrue(urls and urls[0].endswith(ending), urls)

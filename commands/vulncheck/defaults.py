@@ -13,10 +13,9 @@ APIURL = {
 CONTENTTYPE = 'application/json'
 MAX_REFERENCES = 8
 MAX_DESC_CHARS = 800
-MAX_OUTPUT_CHARS = 8000
 HELP = {
     'DEFAULT': {
         'args': '<CVE-YYYY-NNNN+>',
-        'desc': 'Query VulnCheck for CVE detail (description, CVSS, CWE, references) and known exploit count. Requires a free VulnCheck account (https://vulncheck.com/).',
+        'desc': 'Query VulnCheck for CVE detail (description, CVSS, CWE, references) and its exploitation (exploits, KEV, EPSS). Requires a free VulnCheck account (https://vulncheck.com/).',
     },
 }
