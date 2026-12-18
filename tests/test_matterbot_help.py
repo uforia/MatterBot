@@ -196,6 +196,36 @@ class MapWiringTests(unittest.TestCase):
         self.assertIn("channel=None if chaninfo['type'] == 'D' else channame,", self.block)
 
 
+class SendWiringTests(unittest.TestCase):
+    """The `!help` overview and `!map` are a card only with both settings on: read from matterbot.py's source."""
+
+    def setUp(self):
+        self.source = (REPO_ROOT / 'matterbot.py').read_text()
+        start = self.source.index('    async def _send_result(')
+        self.block = self.source[start:self.source.index('    async def ', start + 1)]
+
+    def test_help_cards_is_read_for_a_listing_only_and_cards_off_still_gives_text(self):
+        self.assertIn('async def _send_result(self, chanid, result, rootid, listing=False):', self.block)
+        self.assertIn("        cards = options.Matterbot.get('cards', True)\n"
+                      "        if listing:\n"
+                      "            cards = cards and options.Matterbot.get('help_cards', True)\n", self.block)
+        self.assertIn("card = message.get('card') if cards else None", self.block)
+
+    def test_the_listings_are_the_map_and_the_help_without_a_command(self):
+        self.assertEqual(self.source.count('listing=True'), 1)
+        self.assertIn('                    help_cmd=options.Matterbot[\'helpcmds\'][0])\n'
+                      '                await self._send_result(chanid, result, rootid, listing=True)', self.source)
+        self.assertIn('await self._send_result(chanid, result, rootid, listing=not params)', self.source)
+
+    def test_the_module_status_and_a_lookup_do_not_read_the_setting(self):
+        self.assertIn('await self._send_result(chanid, self._module_status(params[1:]), rootid)', self.source)
+        self.assertEqual(self.source.count("'help_cards'"), 1)
+
+    def test_both_configs_name_the_setting(self):
+        for name in ('config.defaults.yaml', 'config.container.yaml'):
+            self.assertIn('\n  help_cards: True', (REPO_ROOT / name).read_text(), name)
+
+
 def _defaults():
     """{module: (BINDS, HELP)} for every module whose defaults.py spells both out."""
     found = {}
