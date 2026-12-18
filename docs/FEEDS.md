@@ -660,7 +660,7 @@ and vendors that build their pages with JavaScript gave next to nothing:
 JavaScript.
 
 A module that logs in to its source (`LOGS_IN = True`) or posts from leak sites
-(`LEAK_SITE = True`: `ransomleak`, `ransomlook`, `ransomwatch`) is never read,
+(`LEAK_SITE = True`: `ransomleak`, `ransomlook`) is never read,
 even when named; matterfeed logs an error that says so. The text on a leak site
 is the attackers'.
 
