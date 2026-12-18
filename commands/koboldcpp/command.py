@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import json
+import logging
 import random
 import re
 import requests
@@ -9,6 +10,21 @@ from commands import cmdutils
 from matterbot_formatting import sanitize_inline, sanitize_prose
 
 settings = cmdutils.load_settings(__package__, __file__)
+log = logging.getLogger('MatterBot')
+
+# Taken out of the prompt: a backtick, a line break, a quote (#532).
+_STRIP = re.compile(r'[`\r\n\'"]')
+_NOT_CONFIGURED = 'KoboldCPP is not configured. Set `url` and `key` under `koboldcpp` in `settings.py`.'
+
+
+def _text(text):
+    return {'messages': [{'text': text}]}
+
+
+def _api():
+    """The module's entry of APIURL: `koboldcpp`, or `llm`, as defaults.py named it before #532."""
+    apiurl = getattr(settings, 'APIURL', None) or {}
+    return apiurl.get('koboldcpp') or apiurl.get('llm') or {}
 
 
 def _answer(prompt, num, text):
@@ -24,13 +40,14 @@ def _answer(prompt, num, text):
 
 def process(command, channel, username, params, files, conn):
     if len(params)>0:
-        params = ' '.join(params)
-        stripchars = r'`\n\r\'\"'
-        regex = re.compile(stripchars)
-        params = json.dumps(regex.sub(' ', params, re.IGNORECASE))
+        api = _api()
+        url = api.get('url')
+        if not isinstance(url, str) or not url or url.startswith('<'):
+            return _text(_NOT_CONFIGURED)
+        params = json.dumps(_STRIP.sub(' ', ' '.join(params)))
         headers = {
             "Content-Type": settings.CONTENTTYPE,
-            "Authorization": "Bearer %s" % settings.APIURL['koboldcpp']['key'],
+            "Authorization": "Bearer %s" % (api.get('key') or ''),
         }
         randkey = random.randint(0,9999)
         data = {
@@ -65,15 +82,23 @@ def process(command, channel, username, params, files, conn):
             "quiet": True,
             "genkey": "KCPP{:03d}".format(randkey)
         }
-        with requests.post(settings.APIURL['koboldcpp']['url'], json=json.dumps(data), headers=headers, timeout=(10, 30)) as response:
-            answers = response.json()
-            if 'results' in answers:
-                num = 1
-                messages = []
-                for answer in answers['results']:
-                    messages.append({'text': _answer(params, num, answer['text'])})
-            if len(messages):
-                return {'messages': messages}
+        try:
+            with requests.post(url, json=json.dumps(data), headers=headers, timeout=(10, 30)) as response:
+                if response.status_code != 200:
+                    return _text(f'KoboldCPP returned HTTP {int(response.status_code)}.')
+                answers = response.json()
+        except requests.RequestException:
+            log.exception('koboldcpp request failed')
+            return _text('The KoboldCPP request failed; see the bot log for details.')
+        except ValueError:
+            log.exception('koboldcpp returned non-JSON')
+            return _text('KoboldCPP returned a non-JSON response.')
+        results = answers.get('results') if isinstance(answers, dict) else None
+        texts = [result['text'] for result in (results if isinstance(results, list) else [])
+                 if isinstance(result, dict) and isinstance(result.get('text'), str)]
+        if not texts:
+            return _text('KoboldCPP returned no answer.')
+        return {'messages': [{'text': _answer(params, num, text)} for num, text in enumerate(texts, 1)]}
     else:
         return {'messages': [
             {'text': 'At least ask me something, %s!' % (username,)},
