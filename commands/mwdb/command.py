@@ -43,6 +43,7 @@ settings = SimpleNamespace(**_settings_dict)
 # The hashes MWDB finds an object by: MD5, SHA1, SHA256, SHA512.
 _HASH_RE = re.compile(r'^(?:[A-Fa-f0-9]{32}|[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}|[A-Fa-f0-9]{128})$')
 # An object's id, as MWDB answers it. It goes into the next request's path.
+# Matched whole (fullmatch): `$` also matches before a final line break, and the id comes from the answer.
 _ID_RE = re.compile(r'^[a-f0-9]{64}$')
 # The `type` of an object, and the endpoint that has the whole of it.
 _ENDPOINTS = {'file': 'file', 'static_config': 'config', 'text_blob': 'blob'}
@@ -171,7 +172,7 @@ def _lookup_hash(value):
     if data is None:
         return None
     kind, ident = data.get('type'), data.get('id')
-    if kind not in _ENDPOINTS or not isinstance(ident, str) or not _ID_RE.match(ident):
+    if kind not in _ENDPOINTS or not isinstance(ident, str) or not _ID_RE.fullmatch(ident):
         raise _Failed('Failed MWDB lookup, try again later ...')
     if by_id:
         data = _fetch(f'{_ENDPOINTS[kind]}/{ident}') or data
@@ -191,7 +192,7 @@ def _blob_parents(blobs):
     """Add its parents to every blob of a search answer; the list has none."""
     def parents(blob):
         ident = blob.get('id')
-        if not isinstance(ident, str) or not _ID_RE.match(ident):
+        if not isinstance(ident, str) or not _ID_RE.fullmatch(ident):
             return None
         try:
             return (_fetch(f'object/{ident}') or {}).get('parents')

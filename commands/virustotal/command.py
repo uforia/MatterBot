@@ -56,7 +56,8 @@ _COLLECTIONS = {
 _DNS_RECORD_TYPES = ('A', 'NS', 'MX', 'CNAME', 'TXT')
 _MITRE_TREES = ('malwares', 'subtechniques', 'techniques', 'tools')
 _MALPEDIA_SOURCE = 'https://malpedia.caad.fkie.fraunhofer.de/'
-# A ruleset name goes into a request path and a file name.
+# A ruleset name goes into a request path and a file name. Both patterns below are matched whole
+# (fullmatch): `$` also matches before a final line break, and the names and ids come from the answer.
 _RULESET_RE = re.compile(r'^[A-Za-z0-9._-]{1,100}$')
 # The MITRE ATT&CK pages this module links to, by the shape of the id. The link
 # is built from the id; the link in the answer is not used.
@@ -214,7 +215,7 @@ _FIELDS = {'ip_addresses': _ip_fields, 'domains': _domain_fields, 'urls': _url_f
 def _mitre_page(identifier):
     """The ATT&CK page of an id this module recognises, or None."""
     for pattern, path in _MITRE_PAGES:
-        match = pattern.match(identifier)
+        match = pattern.fullmatch(identifier)
         if match:
             return 'https://attack.mitre.org/' + path.format(*([match.group(0)] + list(match.groups())))
     return None
@@ -278,7 +279,7 @@ def _malpedia_uploads(attributes):
         if not isinstance(result, dict) or result.get('source') != _MALPEDIA_SOURCE:
             continue
         ruleset = str(result.get('ruleset_name') or '').replace('_auto', '')
-        if ruleset in seen or not _RULESET_RE.match(ruleset):
+        if ruleset in seen or not _RULESET_RE.fullmatch(ruleset):
             continue
         seen.add(ruleset)
         with requests.get(malpedia['url'] + '/' + ruleset + '/zip', headers=headers,
