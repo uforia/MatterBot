@@ -1,6 +1,9 @@
 {
  "note": "Not recorded from the API: built in the shapes of the Onyphe summary API (https://search.onyphe.io/docs/general-apis/summary): count, error, myip, page, results with @category and @timestamp, status, text, took and total; the categories' fields as the Cortex Onyphe analyzer reads them, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "192.0.2.10",
+ "fakes": [
+  "tldextract"
+ ],
  "answer": {
   "count": 5,
   "error": 0,

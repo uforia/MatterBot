@@ -5,9 +5,16 @@ The answers here are built in the shapes Onyphe documents
 error, myip, results with @category and @timestamp, status, text, total), the
 categories' fields as the Cortex Onyphe analyzer reads them, with values
 reserved for documentation. None of them was recorded from the API.
+
+The module needs tldextract (requirements.txt) to tell a domain from a host
+name. These tests use the render test's stand-in, whose registered domain is
+a name's last two labels; the one test that needs the public-suffix list is
+skipped where tldextract is not installed.
 """
 
+import contextlib
 import importlib
+import importlib.util
 import logging
 import sys
 import unittest
@@ -18,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_command_output_safety as harness  # noqa: E402
 from matterbot_structured import to_legacy, validate_structured  # noqa: E402
+from test_command_render import FAKES  # noqa: E402
 
 BASE = 'https://www.onyphe.io/api/v2/'
 GEOLOC = {'@category': 'geoloc', '@timestamp': '2026-12-01T00:00:00.000Z', 'seen_date': '2026-12-01',
@@ -37,9 +45,10 @@ def _answer(results, total=None):
 ANSWER = _answer([GEOLOC, THREAT, SCAN])
 
 
-def _run(params, status=200, body=None, key='op-key-123', settings=None, logs=None):
+def _run(params, status=200, body=None, key='op-key-123', settings=None, logs=None, real_tldextract=False):
     """Returns (the result, its text, requests made); with `logs`, a list, what the module logged goes in it."""
-    with harness._isolated(REPO_ROOT):
+    with harness._isolated(REPO_ROOT) as wire, \
+            (contextlib.nullcontext() if real_tldextract else FAKES['tldextract'](wire)):
         command = importlib.import_module('commands.onyphe.command')
         command.settings.APIURL['onyphe']['key'] = key
         for name, value in (settings or {}).items():
@@ -92,13 +101,20 @@ class SummaryTests(unittest.TestCase):
 
     def test_a_domain_and_a_host_name_get_their_own_summary(self):
         for target, path, label in (('example.com', 'summary/domain/example.com', 'domain `example.com`'),
-                                    ('Example.co.uk.', 'summary/domain/example.co.uk', 'domain `example.co.uk`'),
                                     ('www[.]example[.]com', 'summary/hostname/www.example.com', 'host name `www.example.com`'),
                                     ('hxxps://mail.example.com/x', 'summary/hostname/mail.example.com', 'host name `mail.example.com`')):
             with self.subTest(target=target):
                 result, _, asked = _run([target])
                 self.assertEqual(asked[0]['url'], BASE + path)
                 self.assertEqual(result['responses'][0]['preamble'], f'Onyphe summary for {label}, last 30 days (3 records):')
+
+    @unittest.skipUnless(importlib.util.find_spec('tldextract'), 'needs tldextract (requirements.txt)')
+    def test_the_public_suffix_list_tells_a_domain_from_a_host_name(self):
+        for target, path in (('Example.co.uk.', 'summary/domain/example.co.uk'),
+                             ('www.example.co.uk', 'summary/hostname/www.example.co.uk')):
+            with self.subTest(target=target):
+                _, _, asked = _run([target], real_tldextract=True)
+                self.assertEqual(asked[0]['url'], BASE + path)
 
     def test_for_a_domain_the_ip_column_is_shown(self):
         result, _, _ = _run(['example.com'])

@@ -1,6 +1,9 @@
 {
  "note": "Not recorded from the API: built in the shapes of the error answer Onyphe's API gives (count, error, myip, status nok, text, took, total), with HTTP 400 as it sends for an unknown endpoint, with values reserved for documentation and made-up names. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "192.0.2.10",
+ "fakes": [
+  "tldextract"
+ ],
  "status": 400,
  "answer": {
   "count": 0,
