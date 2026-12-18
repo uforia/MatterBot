@@ -25,6 +25,11 @@ modules/*/*.cache.dir
 modules/*/*.cache.dat
 modules/*/*.cache.bak
 modules/*/*.cache.unreadable-*
+# matterfeed's post history per module (feedhistory, SQLite)
+modules/*/*.posts
+modules/*/*.posts-wal
+modules/*/*.posts-shm
+modules/*/*.posts.unreadable-*
 # What a feed module posted before, row by row (feedutils.Seen, SQLite)
 modules/*/*.seen
 modules/*/*.seen-wal
