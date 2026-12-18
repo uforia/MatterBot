@@ -145,6 +145,10 @@ def _target(raw):
     """('ip' | 'domain' | 'hostname', the target as sent), or (None, None) for what is none of them."""
     text = raw.strip().replace('[.]', '.').replace('(.)', '.').replace('[:]', ':')
     text = re.sub(r'^(?:https?|hxxps?)://', '', text, flags=re.IGNORECASE).split('/', 1)[0]
+    if '%' in text:
+        # An IPv6 zone names an interface on one machine, and ipaddress keeps any text after
+        # the % (a backtick, a mention): refused, as cmdutils.classify() refuses it.
+        return None, None
     try:
         return 'ip', str(ipaddress.ip_address(text))
     except ValueError:

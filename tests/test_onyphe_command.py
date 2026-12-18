@@ -191,6 +191,14 @@ class SubcommandTests(unittest.TestCase):
         result, text, asked = _run(['hello'])
         self.assertEqual((result, text, asked), ({'messages': []}, '', []))
 
+    def test_an_ipv6_address_with_a_zone_is_no_target(self):
+        for value in ('fe80::1%`x`', 'fe80::1%eth0', 'fe80::1%25eth0'):
+            with self.subTest(value=value):
+                result, _, asked = _run([value])
+                self.assertEqual((result, asked), ({'messages': []}, []))
+                _, text, asked = _run(['datascan', value])
+                self.assertEqual((text, asked), ('Onyphe datascan takes an IP address.', []))
+
     def test_the_preamble_names_what_was_asked(self):
         result, _, _ = _run(['threatlist', '192.0.2.10'], body=_answer([THREAT]))
         self.assertEqual(result['responses'][0]['preamble'],
