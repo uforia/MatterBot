@@ -22,7 +22,7 @@ for a module that asks two services (a request no part matches gets `{}`).
 whether they are installed (`attackmatrix` draws its graph only with `graphviz`).
 `fakes` names stand-ins for what a module asks other than a web API (see FAKES):
 `tool`, a command-line tool whose output is the answer; `certificate`, a TLS
-server whose certificate names are the answer; `tldextract`, the package; `pypandoc`
+server whose certificate is the answer, read through a stand-in for `cryptography`; `tldextract`, the package; `pypandoc`
 and `weasyprint`, empty, for `ewa`, whose PDF path alone uses them; `pandas`, the
 three calls `grayhat` makes; `azuresearch`, an Azure AI Search client that answers
 `wikijs` with the answer, the pages its index found; `feedstore`, the feed store, whose
@@ -55,7 +55,10 @@ replies are not pinned, and a field need not reach the reply.
 """
 
 import contextlib
+import datetime
+import hashlib
 import importlib
+import ipaddress
 import json
 import shutil
 import ssl
@@ -124,15 +127,64 @@ def _tool(wire):
 
 
 def _certificate(wire):
-    """A TLS server whose certificate's subject holds the answer's common names (a list), read
-    through a stand-in for pyOpenSSL: the "PEM" passed between the two is the answer as JSON."""
-    def load_certificate(kind, pem):
-        components = [(b'CN', str(name).encode('utf-8')) for name in json.loads(pem)]
-        subject = types.SimpleNamespace(get_components=lambda: components)
-        return types.SimpleNamespace(get_subject=lambda: subject)
-    openssl = types.SimpleNamespace(crypto=types.SimpleNamespace(FILETYPE_PEM=1, load_certificate=load_certificate))
+    """A TLS server whose certificate is the answer, read through a stand-in for `cryptography`: the "PEM"
+    passed between the two is the answer as JSON. `subject` and `issuer` are lists of [type, value]
+    pairs (`CN`, `O`), `dns` and `ip` the alternative names, `not_before` and `not_after` seconds since
+    1970 and `serial` a number; the fingerprints are digests of that JSON."""
+    class ExtensionNotFound(Exception):
+        pass
+
+    class DuplicateExtension(Exception):
+        pass
+
+    class Name(object):
+        def __init__(self, pairs):
+            self.pairs = [tuple(pair) for pair in pairs or ()]
+
+        def get_attributes_for_oid(self, oid):
+            return [types.SimpleNamespace(value=value) for kind, value in self.pairs if kind == oid]
+
+        def rfc4514_string(self):
+            return ','.join('%s=%s' % pair for pair in reversed(self.pairs))
+
+        def __eq__(self, other):
+            return isinstance(other, Name) and self.pairs == other.pairs
+
+    def load_pem_x509_certificate(data):
+        answer = json.loads(data)
+        # An IP address in a certificate is 4 or 16 bytes: an answer's string that is no address is no certificate.
+        names = {'DNSName': list(answer.get('dns') or ()),
+                 'IPAddress': [ipaddress.ip_address(address) for address in answer.get('ip') or ()]}
+
+        def get_extension_for_class(kind):
+            if not any(names.values()):
+                raise ExtensionNotFound('no subjectAltName')
+            return types.SimpleNamespace(value=types.SimpleNamespace(get_values_for_type=lambda of: names[of]))
+
+        def moment(seconds):
+            return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc)
+        return types.SimpleNamespace(
+            subject=Name(answer.get('subject')), issuer=Name(answer.get('issuer')),
+            extensions=types.SimpleNamespace(get_extension_for_class=get_extension_for_class),
+            not_valid_before_utc=moment(answer['not_before']), not_valid_after_utc=moment(answer['not_after']),
+            serial_number=answer['serial'],
+            fingerprint=lambda algorithm: hashlib.new(algorithm.name, data, usedforsecurity=False).digest())
+
+    x509 = types.SimpleNamespace(
+        load_pem_x509_certificate=load_pem_x509_certificate, SubjectAlternativeName='SubjectAlternativeName',
+        DNSName='DNSName', IPAddress='IPAddress', ExtensionNotFound=ExtensionNotFound,
+        DuplicateExtension=DuplicateExtension,
+        oid=types.SimpleNamespace(NameOID=types.SimpleNamespace(COMMON_NAME='CN', ORGANIZATION_NAME='O')))
+    hashes = types.SimpleNamespace(SHA1=lambda: types.SimpleNamespace(name='sha1'),
+                                   SHA256=lambda: types.SimpleNamespace(name='sha256'))
+    primitives = types.SimpleNamespace(hashes=hashes)
+    hazmat = types.SimpleNamespace(primitives=primitives)
+    parts = {'cryptography': types.SimpleNamespace(x509=x509, hazmat=hazmat), 'cryptography.x509': x509,
+             'cryptography.x509.oid': x509.oid, 'cryptography.hazmat': hazmat,
+             'cryptography.hazmat.primitives': primitives, 'cryptography.hazmat.primitives.hashes': hashes}
     stack = contextlib.ExitStack()
-    stack.enter_context(_module('OpenSSL', openssl))
+    for name, module in parts.items():
+        stack.enter_context(_module(name, module))
     stack.enter_context(_patched(ssl, get_server_certificate=lambda address, *args, **kwargs: json.dumps(wire.payload)))
     return stack
 

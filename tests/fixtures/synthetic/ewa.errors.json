@@ -1,0 +1,108 @@
+{
+ "note": "Not recorded from the API: built from the fields the module reads. `ewa create` when Wiki.js answers with GraphQL errors (a query its schema rejects, or a token without the right): the first error's message is said in one line.",
+ "query": "create",
+ "params": [
+  "create",
+  "CVE-2024-3094"
+ ],
+ "routes": true,
+ "fakes": [
+  "pypandoc",
+  "weasyprint"
+ ],
+ "settings": {
+  "APIURL": {
+   "ewa": {
+    "url": "https://wiki.example.org",
+    "token": "test-token"
+   },
+   "nvd": {
+    "url": "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId="
+   }
+  }
+ },
+ "answer": {
+  "nvd.nist.gov": {
+   "resultsPerPage": 1,
+   "vulnerabilities": [
+    {
+     "cve": {
+      "id": "CVE-2024-3094",
+      "descriptions": [
+       {
+        "lang": "en",
+        "value": "Malicious code was discovered in the upstream tarballs of xz, starting with version 5.6.0."
+       }
+      ],
+      "metrics": {
+       "cvssMetricV31": [
+        {
+         "cvssData": {
+          "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+          "baseScore": 10.0,
+          "baseSeverity": "CRITICAL"
+         },
+         "exploitabilityScore": 3.9,
+         "impactScore": 6.0,
+         "type": "Primary"
+        }
+       ]
+      },
+      "references": [
+       {
+        "url": "https://www.openwall.com/lists/oss-security/2024/03/29/4"
+       }
+      ],
+      "configurations": [
+       {
+        "nodes": [
+         {
+          "cpeMatch": [
+           {
+            "criteria": "cpe:2.3:a:tukaani:xz:5.6.0:*:*:*:*:*:*:*",
+            "vulnerable": true
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "/graphql": {
+   "errors": [
+    {
+     "message": "Forbidden",
+     "path": [
+      "pages",
+      "create"
+     ],
+     "extensions": {
+      "code": "INTERNAL_SERVER_ERROR"
+     }
+    }
+   ],
+   "data": {
+    "pages": {
+     "create": null
+    }
+   }
+  }
+ },
+ "reply": "Wiki.js refused the request: `Forbidden`.",
+ "unreached": {
+  "nvd.nist.gov.vulnerabilities.0.cve.id": "matched against the CVE asked for; the page is named after the CVE asked for",
+  "nvd.nist.gov.vulnerabilities.0.cve.configurations.0.nodes.0.cpeMatch.0.criteria": "its product written into the Wiki.js page; chat shows how many there are",
+  "nvd.nist.gov.vulnerabilities.0.cve.descriptions.0.lang": "picks the English description, which goes into the Wiki.js page",
+  "nvd.nist.gov.vulnerabilities.0.cve.descriptions.0.value": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.cvssData.vectorString": "written into the Wiki.js page, not into chat",
+  "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.type": "picks NVD's own (Primary) score when a version has several",
+  "nvd.nist.gov.vulnerabilities.0.cve.references.0.url": "written into the Wiki.js page; chat shows how many there are",
+  "nvd.nist.gov.vulnerabilities.0.cve.metrics.cvssMetricV31.0.cvssData.baseSeverity": "written into the Wiki.js page; the page was not made",
+  "/graphql.errors.0.path.0": "not read: the message says why",
+  "/graphql.errors.0.path.1": "not read: the message says why",
+  "/graphql.errors.0.extensions.code": "not read: the message says why"
+ }
+}

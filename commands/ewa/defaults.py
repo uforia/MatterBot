@@ -15,7 +15,8 @@ APIURL = {
 HELP = {
     'DEFAULT': {
         'args': None,
-        'desc': 'This module can be used to create early warnings/advisories and publish them as PDFs',
+        'desc': 'Create early warnings/advisories for CVEs as Wiki.js pages, from NVD\'s records, '
+                'and publish them as PDFs',
     },
     'create': {
         'args': '<CVE ID>',

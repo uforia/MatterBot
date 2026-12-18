@@ -4,6 +4,7 @@ azure-storage-blob
 beautifulsoup4
 chardet
 ConfigArgParse
+cryptography
 dfir-unfurl[all]
 dnstwist
 feedparser
@@ -15,7 +16,6 @@ numpy
 pandas
 pebble
 psutil
-pyOpenSSL
 pypandoc
 pytz
 PyYAML

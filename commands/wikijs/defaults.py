@@ -7,9 +7,12 @@ APIENDPOINT = '<your-Microsoft-Azure-Cloud-Search-url>'
 INDEX = '<Azure Cloud Search Index name>'
 CONTENTTYPE = 'application/json'
 APIKEY = '<your-API-key>'
+# Pages listed in one reply.
+MAX_ROWS = 20
 HELP = {
     'DEFAULT': {
         'args': '<search terms/text>',
-        'desc': 'Query your WikiJS instance for the given search terms/text and list pages where they were found.',
+        'desc': 'Search your Wiki.js instance (its Azure AI Search index) and list the pages that hold every word '
+                'given, with a link to each.',
     },
 }
