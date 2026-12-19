@@ -2,6 +2,7 @@
 
 import ast
 import collections
+import contextlib
 from concurrent.futures import TimeoutError, CancelledError
 import configargparse
 import copy
@@ -15,6 +16,7 @@ import pebble
 import os
 import re
 import sys
+import threading
 import time
 import traceback
 import uuid
@@ -36,6 +38,35 @@ ARTICLE_SECONDS = 120
 ICON_SECONDS = 60
 # How long to wait before asking again when Mattermost takes no custom emoji from the bot.
 ICONS_REFUSED_SECONDS = 86400
+
+
+class DriverQuiet(logging.Filter):
+    """Keeps mattermostdriver's own log line out, in a thread inside quiet_driver().
+
+    mattermostdriver logs every HTTP error it gets at ERROR, on this logger,
+    before it raises it. When a source's emoji is asked for, a 404 is an answer
+    ("not uploaded yet"), and the caller logs what any answer means, with the
+    message the exception carries.
+    """
+    LOGGER = 'mattermostdriver.websocket'
+    local = threading.local()
+
+    def filter(self, record):
+        return not getattr(self.local, 'on', False)
+
+
+logging.getLogger(DriverQuiet.LOGGER).addFilter(DriverQuiet())
+
+
+@contextlib.contextmanager
+def quiet_driver():
+    """mattermostdriver logs nothing in this thread meanwhile (see DriverQuiet)."""
+    before = getattr(DriverQuiet.local, 'on', False)
+    DriverQuiet.local.on = True
+    try:
+        yield
+    finally:
+        DriverQuiet.local.on = before
 
 
 def load_feedutils():
@@ -233,7 +264,8 @@ class MattermostManager(object):
             return own
         name = feedicons.name_for(module_name)
         try:
-            self.mmDriver.emoji.get_custom_emoji_by_name(name)
+            with quiet_driver():
+                self.mmDriver.emoji.get_custom_emoji_by_name(name)
             return name
         except Exception as e:
             # Not there yet (404), or no custom emoji here: fetchIcons() says so in the log.
@@ -863,7 +895,8 @@ class MattermostManager(object):
             return 'held'
         name = feedicons.name_for(module_name)
         try:
-            self.mmDriver.emoji.get_custom_emoji_by_name(name)
+            with quiet_driver():
+                self.mmDriver.emoji.get_custom_emoji_by_name(name)
             feedicons.release(path)
             return 'done'
         except Exception as e:
@@ -879,8 +912,9 @@ class MattermostManager(object):
                           f"{feedicons.SITE_RETRY_DAYS} days ({printable(e)}) ...")
             return 'held'
         try:
-            self.mmDriver.client.post('/emoji', data={'emoji': json.dumps({'name': name, 'creator_id': self.me['id']})},
-                                      files={'image': (f'{name}.{ext}', image)})
+            with quiet_driver():
+                self.mmDriver.client.post('/emoji', data={'emoji': json.dumps({'name': name, 'creator_id': self.me['id']})},
+                                          files={'image': (f'{name}.{ext}', image)})
         except Exception as e:
             if type(e).__name__ in feedicons.REFUSALS:
                 return self.iconsRefusedBy(e)

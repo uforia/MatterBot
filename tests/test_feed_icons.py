@@ -1,12 +1,15 @@
 """Modules.feed_icons: a feed source's icon at the start of its posts, as a custom emoji (#517)."""
 
 import ast
+import importlib.machinery
 import json
+import logging
 import os
 import struct
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import types
 import unittest
@@ -15,7 +18,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_matterfeed_failures import MatterfeedTestCase  # noqa: E402
+from test_matterfeed_failures import MatterfeedTestCase, matterfeed  # noqa: E402
 from test_feedarticles import FakeResponse, FakeSession, resolver  # noqa: E402
 
 if str(ROOT) not in sys.path:
@@ -297,6 +300,12 @@ class InvalidOrMissingParameters(Exception):
     pass
 
 
+def driver_error(error):
+    """What mattermostdriver does with an HTTP error: log it at ERROR, on its own logger, then raise it."""
+    logging.getLogger('mattermostdriver.websocket').error(str(error))
+    raise error
+
+
 class FakeMattermost:
     def __init__(self, known=(), lookup_error=None, upload_error=None):
         self.known, self.lookup_error, self.upload_error = set(known), lookup_error, upload_error
@@ -307,15 +316,15 @@ class FakeMattermost:
     def get_custom_emoji_by_name(self, name):
         self.looked_up.append(name)
         if self.lookup_error:
-            raise self.lookup_error
+            driver_error(self.lookup_error)
         if name not in self.known:
-            raise ResourceNotFound(f'Emoji {name} not found')
+            driver_error(ResourceNotFound('We couldn’t find the emoji.'))
         return {'name': name}
 
     def post(self, endpoint, data=None, files=None):
         self.uploads.append((endpoint, json.loads(data['emoji']), files))
         if self.upload_error:
-            raise self.upload_error
+            driver_error(self.upload_error)
         self.known.add(json.loads(data['emoji'])['name'])
         return {}
 
@@ -326,6 +335,15 @@ FEED = """
 """
 
 
+class Records(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.records = []
+
+    def emit(self, record):
+        self.records.append(record.getMessage())
+
+
 class IconTestCase(MatterfeedTestCase):
     def setUp(self):
         super().setUp()
@@ -333,6 +351,10 @@ class IconTestCase(MatterfeedTestCase):
         self.manager.mmDriver = self.mattermost
         self.manager.me = {'id': 'botuserid'}
         self.configure(feed_icons=True)
+        self.driver = Records()
+        driver_log = logging.getLogger('mattermostdriver.websocket')
+        driver_log.addHandler(self.driver)
+        self.addCleanup(driver_log.removeHandler, self.driver)
 
     def configure(self, debug=False, **modules):
         self._patch('options', types.SimpleNamespace(debug=debug, Modules=modules))
@@ -545,6 +567,52 @@ class FetchIconTests(IconTestCase):
             self.configure(debug, **modules)
             self.manager.fetchIcons()
         self.assertEqual(self.mattermost.looked_up, [])
+
+
+class DriverLogTests(IconTestCase):
+    """mattermostdriver logs every HTTP error at ERROR; asking for an emoji, matterfeed logs what the answer means instead."""
+
+    def test_an_emoji_not_there_yet_is_no_error(self):
+        self.module()
+        self.assertEqual(self.manager.withIcon('blog', 'Blog: a'), ':newspaper: Blog: a')
+        self.assertEqual((self.driver.records, self.logged(40)), ([], []))
+
+    def test_fetching_says_what_happened_once(self):
+        self.module(URL='https://site.example/feed.xml')
+        with mock.patch.object(feedicons, 'find', return_value=(png(), 'png', 'https://site.example/i.png')):
+            self.mattermost.upload_error = InvalidOrMissingParameters('Unable to create emoji. Image exceeds maximum dimensions.')
+            self.manager.fetchIcons()
+        self.assertEqual(self.driver.records, [])
+        self.assertIn('Icon     : blog icon from https://site.example/i.png not taken by Mattermost', self.logged(20)[-1])
+        self.assertIn('Image exceeds maximum dimensions.', self.logged(20)[-1])
+
+    def test_a_refusal_is_one_line(self):
+        self.module(URL='https://site.example/feed.xml')
+        self.mattermost.lookup_error = FeatureDisabled('Custom emoji have been disabled by the system admin.')
+        self.manager.fetchIcons()
+        self.assertEqual(self.driver.records, [])
+        self.assertEqual(len(self.logged(40)), 1)
+
+    def test_the_driver_logs_as_ever_elsewhere(self):
+        log = logging.getLogger('mattermostdriver.websocket')
+        log.error('outside')
+        with matterfeed.quiet_driver():
+            log.error('inside')
+            other = threading.Thread(target=log.error, args=('another thread',))
+            other.start()
+            other.join()
+            with matterfeed.quiet_driver():
+                pass
+            log.error('inside, after a nested one')
+        log.error('after')
+        self.assertEqual(self.driver.records, ['outside', 'another thread', 'after'])
+
+    def test_the_logger_is_the_one_mattermostdriver_logs_on(self):
+        spec = importlib.machinery.PathFinder.find_spec('mattermostdriver')
+        if spec is None or not spec.submodule_search_locations:
+            self.skipTest('mattermostdriver is not installed')
+        client = Path(list(spec.submodule_search_locations)[0]) / 'client.py'
+        self.assertIn(f"getLogger('{matterfeed.DriverQuiet.LOGGER}')", client.read_text())
 
 
 class WiringTests(unittest.TestCase):
