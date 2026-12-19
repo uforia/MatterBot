@@ -1,38 +1,38 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: 'A command, a feed or the bot does something wrong. Title: <module>: <what goes wrong>'
 title: ''
 labels: ''
 assignees: ''
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## What happens
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+<!--
+What was sent and what the bot did: the command in the channel and what it
+posted, or that it posted nothing; the feed post; the line in the bot log.
+Paste the output in a code block, as it is. Several commands: a table.
+-->
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+## Why
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+<!--
+Where it goes wrong, if you know: the file and line on a named commit
+("commands/greynoise/command.py line 45, on 13ce0d2"), and the evidence:
+the API's answer, a traceback, a probe. Leave this out if you do not know.
+-->
 
-**Desktop (please complete the following information):**
- - OS: [e.g. iOS]
- - Browser [e.g. chrome, safari]
- - Version [e.g. 22]
+## Suggested fix
 
-**Smartphone (please complete the following information):**
- - Device: [e.g. iPhone6]
- - OS: [e.g. iOS8.1]
- - Browser [e.g. stock browser, safari]
- - Version [e.g. 22]
+<!-- Optional: what would fix it, and what that would change for others. -->
 
-**Additional context**
-Add any other context about the problem here.
+## Setup
+
+<!--
+- Commit: `git rev-parse --short HEAD`
+- The Mattermost version, if the bug is in posting or rendering
+- The plan of the API key the module used (free, community, paid), never the key itself
+-->
+
+Not verified: <!-- what you did not try or only assume ("from memory", "not tried with a paid key"). It is what gets checked first. -->
