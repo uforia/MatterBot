@@ -359,6 +359,58 @@ user sets with "Remove preview" on their own post. The link itself stays. Only
 1200×630 picture. A `settings.py` replaces `defaults.py` as a whole, so one
 written for such a module has to say `LINK_PREVIEWS = False` again.
 
+## Source icons
+
+Every feed post comes from the same account, so the only way to tell the
+sources apart is the name at the start of each line. With `feed_icons` on, a
+post starts with its source's icon:
+
+```yaml
+Modules:
+  feed_icons: True    # default: False. An emoji name: on, with that emoji as the fallback.
+```
+
+```
+:feed_abb: ABB Advisories: [Advisory - ...](https://...)
+```
+
+The icon is a custom emoji, `feed_<module>`, made from the favicon of the
+source's site:
+
+- **Fetched once.** After a cycle, `matterfeed` fetches the icon of each source
+  that has no emoji yet and uploads it to Mattermost, which keeps it from then
+  on. No source is started on after 60 seconds (`ICON_SECONDS`); the rest wait
+  for the next cycle. The site is the host of the module's `URL`, or of the
+  first of its `URLS`, with a first `feeds.`, `feed.`, `rss.` or `api.` left off.
+- **A source without one** gets `:newspaper:`, or the emoji `feed_icons` names.
+  Mattermost reads PNG, JPEG, GIF and WebP for an emoji. Of a `.ico` file, only
+  a PNG inside it is used, and an SVG is not used at all, so a site that offers
+  only those gets the fallback emoji too. Its `modules/<name>/<name>.icon` file
+  says why, and the site is asked again after 30 days.
+- **Nothing is fetched** for a module that posts from leak sites (`LEAK_SITE`),
+  for one with no site of its own (no `URL`, or `URLS` per account, as
+  `mastodon` has), or for a feed on FeedBurner, whose icon would be
+  FeedBurner's.
+- **Your own icon.** Upload an emoji named `feed_<module>` yourself and it is
+  used, and nothing is fetched. Or name any emoji, picker or custom, in the
+  module's settings:
+
+  ```python
+  ICON = "butterfly"                  # default: the favicon, or the fallback
+  ```
+
+Mattermost has to allow it: custom emoji on (System Console, Emoji, on by
+default) and the bot's account allowed to create them (System Console,
+Permissions). When it is not, the log says so once a day, and every post starts
+with the fallback emoji.
+
+The icon is added when the post is sent. The post history and `@feedsearch`
+keep the text without it, so turning `feed_icons` on or off posts nothing again.
+
+Why not the post's avatar: Mattermost shows another avatar only on a post an
+incoming webhook sent, and since v12 it removes the avatar from every post
+made through its API, which is how `matterfeed` posts.
+
 ## A channel per topic
 
 Every source has one or more topics, and nearly all of them post to one default

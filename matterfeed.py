@@ -6,6 +6,7 @@ from concurrent.futures import TimeoutError, CancelledError
 import configargparse
 import copy
 import fnmatch
+import functools
 import importlib.util
 import json
 import logging
@@ -21,6 +22,7 @@ from mattermostdriver import Driver
 
 import feedarticles
 import feedhistory
+import feedicons
 import feedscorer
 import feedstore
 
@@ -29,6 +31,11 @@ import feedstore
 # on time. What is left waits for the next cycle.
 ARTICLES_PER_CYCLE = 30
 ARTICLE_SECONDS = 120
+# The source icons fetched after each cycle (Modules.feed_icons): none started
+# after this many seconds. What is left waits for the next cycle.
+ICON_SECONDS = 60
+# How long to wait before asking again when Mattermost takes no custom emoji from the bot.
+ICONS_REFUSED_SECONDS = 86400
 
 
 def load_feedutils():
@@ -197,6 +204,43 @@ class MattermostManager(object):
         entry = ((getattr(self, 'feedmap', None) or {}).get('MODULES') or {}).get(module_name) or {}
         return (entry.get('SETTINGS') or {}).get('LINK_PREVIEWS', True) is not False
 
+    def moduleSettings(self, module_name):
+        entry = ((getattr(self, 'feedmap', None) or {}).get('MODULES') or {}).get(module_name) or {}
+        return entry.get('SETTINGS') or {}
+
+    def withIcon(self, module_name, content):
+        """The post's text with its source's emoji in front, with Modules.feed_icons on (see feedicons).
+
+        The emoji is looked up once a run. This never raises: a post goes out,
+        with its icon or without.
+        """
+        try:
+            fallback = feedicons.fallback((getattr(options, 'Modules', None) or {}).get('feed_icons'))
+            if not fallback:
+                return content
+            icons = self.__dict__.setdefault('icons', {})
+            if module_name not in icons:
+                icons[module_name] = self.iconFor(module_name, fallback)
+            return feedicons.with_icon(icons[module_name], content)
+        except Exception as e:
+            self.log.error(f"Error    : {module_name} post sent without its icon: {type(e).__name__}: {e}")
+            return content
+
+    def iconFor(self, module_name, fallback):
+        """The emoji a module's posts start with: its ICON setting, else feed_<module> when Mattermost has it, else `fallback`."""
+        own = feedicons.emoji(self.moduleSettings(module_name).get('ICON'))
+        if own:
+            return own
+        name = feedicons.name_for(module_name)
+        try:
+            self.mmDriver.emoji.get_custom_emoji_by_name(name)
+            return name
+        except Exception as e:
+            # Not there yet (404), or no custom emoji here: fetchIcons() says so in the log.
+            if type(e).__name__ != 'ResourceNotFound' and type(e).__name__ not in feedicons.REFUSALS:
+                self.log.error(f"Error    : {module_name} icon not looked up: {type(e).__name__}: {e}")
+            return fallback
+
     def handleMsg(self, channel, module_name, content, uploads = None):
         """Post to a channel. False when Mattermost did not take the post, so the caller can try it again.
 
@@ -210,7 +254,8 @@ class MattermostManager(object):
             self.log.error(f"Error   : Cannot handle {module_name} message: the bot is not in the '{channel}' channel")
             return True
         try:
-            self.createPost(self.channels[channel], content, uploads or [], previews=self.linkPreviews(module_name))
+            self.createPost(self.channels[channel], self.withIcon(module_name, content), uploads or [],
+                            previews=self.linkPreviews(module_name))
             return True
         except Exception as e:
             # The message can quote what the server answered; keep it on one line.
@@ -268,6 +313,8 @@ class MattermostManager(object):
                     modules[module_name]['cache'] = f"{root}/{module_name}.posts"
                     # The shelve the post history was kept in before; read once (feedhistory).
                     modules[module_name]['legacy_cache'] = f"{root}/{module_name}.cache"
+                    # Why the source has no icon yet, while that holds (feedicons).
+                    modules[module_name]['icon'] = f"{root}/{module_name}.icon"
 
                     # Load the module settings and build the feedmap
                     settings_file = os.path.join(module_path, module_name, "settings.py")
@@ -434,6 +481,7 @@ class MattermostManager(object):
             self.log.info(run_summary(success, failures, options.Modules['timer']))
             self.reportFailures(succeeded, failures)
             self.readArticles()
+            self.fetchIcons()
             time.sleep(options.Modules['timer'])
 
     def reportFailures(self, succeeded, failures):
@@ -771,6 +819,88 @@ class MattermostManager(object):
             counts['retry'] += 1
             self.log.info(f"Articles : {link} not read ({reason}), trying again later ...")
 
+    def fetchIcons(self):
+        """Upload an icon for each source that has none yet, as its feed_<module> emoji (see feedicons).
+
+        After the cycle's posts, like readArticles(): none started after
+        ICON_SECONDS, the rest at the next cycle. A source is looked at once a
+        process, and again when its .icon file stops holding. Nothing here
+        stops the loop.
+        """
+        if options.debug:
+            return
+        fallback = feedicons.fallback((getattr(options, 'Modules', None) or {}).get('feed_icons'))
+        if not fallback or time.time() < self.__dict__.get('iconsRefused', 0):
+            return
+        done = self.__dict__.setdefault('iconsDone', set())
+        deadline = time.monotonic() + ICON_SECONDS
+        for module_name in sorted(self.modules):
+            if module_name in done:
+                continue
+            if time.monotonic() >= deadline:
+                break
+            try:
+                state = self.fetchIcon(module_name, fallback)
+            except Exception as e:
+                self.log.error(f"Error    : {module_name} icon not fetched, trying again next cycle: {one_line(e)} ...")
+                continue
+            if state == 'refused':
+                return
+            if state == 'done':
+                done.add(module_name)
+
+    def fetchIcon(self, module_name, fallback):
+        """Look after one source's icon. 'done': nothing left to do for it; 'held': not now; 'refused': no custom emoji here.
+
+        'none': nothing to fetch for it, now: its own ICON, a leak site, or no
+        site of its own. Settings are read every cycle, so it is asked again.
+        """
+        home = feedicons.site(self.moduleSettings(module_name))
+        if not home:
+            return 'none'
+        path = (self.modules.get(module_name) or {}).get('icon')
+        if feedicons.held(path):
+            return 'held'
+        name = feedicons.name_for(module_name)
+        try:
+            self.mmDriver.emoji.get_custom_emoji_by_name(name)
+            feedicons.release(path)
+            return 'done'
+        except Exception as e:
+            if type(e).__name__ in feedicons.REFUSALS:
+                return self.iconsRefusedBy(e)
+            if type(e).__name__ != 'ResourceNotFound':
+                raise
+        try:
+            image, ext, address = feedicons.find(home, functools.partial(feedarticles.get, timeout=feedicons.TIMEOUT))
+        except feedicons.NoIcon as e:
+            feedicons.hold(path, str(e))
+            self.log.info(f"Icon     : {module_name} has no icon Mattermost reads; :{fallback}: for "
+                          f"{feedicons.SITE_RETRY_DAYS} days ({printable(e)}) ...")
+            return 'held'
+        try:
+            self.mmDriver.client.post('/emoji', data={'emoji': json.dumps({'name': name, 'creator_id': self.me['id']})},
+                                      files={'image': (f'{name}.{ext}', image)})
+        except Exception as e:
+            if type(e).__name__ in feedicons.REFUSALS:
+                return self.iconsRefusedBy(e)
+            if type(e).__name__ not in ('InvalidOrMissingParameters', 'ContentTooLarge'):
+                raise
+            feedicons.hold(path, f'{address}: Mattermost did not take it: {one_line(e)}')
+            self.log.info(f"Icon     : {module_name} icon from {address} not taken by Mattermost; :{fallback}: for "
+                          f"{feedicons.SITE_RETRY_DAYS} days ({one_line(e)}) ...")
+            return 'held'
+        feedicons.release(path)
+        self.log.info(f"Icon     : {module_name} is :{name}:, from {address} ...")
+        return 'done'
+
+    def iconsRefusedBy(self, e):
+        """Mattermost takes no custom emoji from this account: switched off, or not allowed. Ask again in a day."""
+        self.iconsRefused = time.time() + ICONS_REFUSED_SECONDS
+        self.log.error(f"Error    : Mattermost takes no custom emoji from this account ({one_line(e)}); "
+                       f"feed posts start with the fallback emoji; asking again in a day ...")
+        return 'refused'
+
     def sendWaiting(self, module_name, waiting, batch_from, history, cache, sent=None):
         """Send the new posts runModule() held back, per channel. Returns (recorded, not sent, aborted).
 
@@ -884,6 +1014,16 @@ class MattermostManager(object):
                 del sys.modules[spec.name]
                 if options.debug:
                     self.log.info(f"Unloaded : {module_name} ({spec.name}) module ...")
+
+
+def printable(text):
+    """`text` as one printable line for the log: it can quote what a server answered."""
+    return ''.join(c if c.isprintable() else ' ' for c in str(text))
+
+
+def one_line(e):
+    """An exception as one printable line for the log."""
+    return printable(f"{type(e).__name__}: {e}")
 
 
 def settings_changes(stored, current):
