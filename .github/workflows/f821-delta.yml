@@ -69,6 +69,11 @@ jobs:
             exit 0
           fi
 
+          # The checkout belongs to the runner's user, the container runs as root:
+          # git refuses such a repository ("dubious ownership") unless it is named here.
+          # actions/checkout names it only in a HOME of its own, for its own steps.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
           # Fetch the base branch.
           git fetch --no-tags origin "$BASE_REF"
 
