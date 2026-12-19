@@ -34,6 +34,9 @@ modules/*/*.posts.unreadable-*
 modules/*/*.seen
 modules/*/*.seen-wal
 modules/*/*.seen-shm
+# Why a source has no icon yet (feedicons)
+modules/*/*.icon
+modules/*/*.icon.tmp
 modules/*/*.json
 modules/*/settings.py
 modules/csirt*/*

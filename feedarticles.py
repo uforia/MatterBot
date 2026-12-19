@@ -226,19 +226,36 @@ def _public(url, resolve):
 
 
 def fetch(url, session=None, resolve=socket.getaddrinfo):
-    """The HTML of the article at `url`. Raises FetchError.
+    """The HTML of the article at `url`. Raises FetchError."""
+    body, _url, encoding = get(url, session, resolve)
+    try:
+        return body.decode(encoding or 'utf-8', 'replace')
+    except LookupError:   # a charset Python does not know
+        return body.decode('utf-8', 'replace')
 
-    Redirects are followed by hand, at most MAX_REDIRECTS, so that each one is
-    checked like the link itself.
+
+def get(url, session=None, resolve=socket.getaddrinfo, page=True, max_bytes=None,
+        timeout=None, read_seconds=None):
+    """(body, url, charset): what `url` serves, the address it came from in the end, the charset the server named.
+
+    Raises FetchError. Redirects are followed by hand, at most MAX_REDIRECTS,
+    so that each one is checked like the link itself. `page`: only a web page
+    is read, and one larger than `max_bytes` is read that far. Otherwise any
+    type is read, and a body larger than `max_bytes` is refused: a picture cut
+    off is no picture. Left out, the limits are MAX_BYTES, TIMEOUT and
+    READ_SECONDS.
     """
+    max_bytes = MAX_BYTES if max_bytes is None else max_bytes
+    timeout = TIMEOUT if timeout is None else timeout
+    read_seconds = READ_SECONDS if read_seconds is None else read_seconds
     if session is None:
         import requests  # not at module level: the test runner has no requests
         with requests.Session() as session:
-            return fetch(url, session, resolve)
+            return get(url, session, resolve, page, max_bytes, timeout, read_seconds)
     for _hop in range(MAX_REDIRECTS + 1):
         _public(url, resolve)
         try:
-            response = session.get(url, headers={'User-Agent': AGENT}, timeout=TIMEOUT,
+            response = session.get(url, headers={'User-Agent': AGENT}, timeout=timeout,
                                    stream=True, allow_redirects=False)
         except Exception as e:   # requests' errors, without importing requests here
             raise FetchError(f'{type(e).__name__}')
@@ -251,24 +268,23 @@ def fetch(url, session=None, resolve=socket.getaddrinfo):
             if response.status_code != 200:
                 raise FetchError(f'HTTP {response.status_code}')
             kind = (response.headers.get('Content-Type') or '').lower()
-            if 'html' not in kind:
+            if page and 'html' not in kind:
                 raise FetchError(f'not a web page ({kind.split(";")[0] or "no type"})', retry=False)
-            body, deadline = b'', time.monotonic() + READ_SECONDS
+            body, deadline = b'', time.monotonic() + read_seconds
             try:
                 for chunk in response.iter_content(65536):
                     body += chunk
-                    if len(body) >= MAX_BYTES:
+                    if len(body) >= max_bytes and page:
                         break
+                    if len(body) > max_bytes:
+                        raise FetchError(f'larger than {max_bytes} bytes', retry=False)
                     if time.monotonic() > deadline:
-                        raise FetchError(f'not read within {READ_SECONDS} seconds')
+                        raise FetchError(f'not read within {read_seconds} seconds')
             except FetchError:
                 raise
             except Exception as e:   # the connection broke off mid-page
                 raise FetchError(f'{type(e).__name__}')
-            try:
-                return body[:MAX_BYTES].decode(response.encoding or 'utf-8', 'replace')
-            except LookupError:   # a charset Python does not know
-                return body[:MAX_BYTES].decode('utf-8', 'replace')
+            return body[:max_bytes], url, response.encoding
         finally:
             response.close()
     raise FetchError('too many redirects', retry=False)
