@@ -4,6 +4,7 @@ import ast
 import asyncio
 import copy
 import functools
+import importlib
 import json
 import logging
 import pathlib
@@ -20,6 +21,7 @@ import matterbot_core
 import matterbot_help
 import matterbot_keys
 import matterbot_seen
+import matterbot_setup
 import matterbot_structured
 
 
@@ -52,6 +54,9 @@ class MattermostManager(object):
         # its own lookups in it, and one that does not share it records none.
         self._seen = matterbot_seen.Seen.from_config(options.Modules)
         self._seen_permalink = matterbot_seen.permalink_base(options.Matterbot)
+        # Setting up a channel the bot is added to (matterbot_setup). In the state
+        # file, so that a restart does not lose a setup half answered.
+        self._setup = matterbot_setup.SetupStore(options.Modules.get('statefile', 'matterbot-state.db') or None)
         if self._seen and self._seen.mark(permalink=self._seen_permalink):
             log.info(f"Lookups are recorded in {self._seen.path} for {self._seen.days} days "
                      f"({'with' if self._seen.names else 'without'} who looked)")
@@ -327,6 +332,9 @@ class MattermostManager(object):
                             pass
                         except Exception:
                             log.exception("welcome.on_join hook failed (user_added)")
+                    # The bot itself was added: ask a bot admin how to set the channel up.
+                    if join_user_id == self.my_id and join_channel_id and options.Matterbot.get('setup_on_join', True):
+                        asyncio.create_task(self.setup_joined(join_channel_id, delay=matterbot_setup.JOIN_DELAY))
                 if 'post' in post_data: # We're handling some kind of post, e.g. a channel message
                     await self.handle_post(post_data)
                 else: # We're probably handling something administrative, such as channel adds/removals
@@ -729,6 +737,218 @@ class MattermostManager(object):
             joined=joined, paid=options.MCP.get('paid_modules'))
         return matterbot_admin.status_result(rows, names, failed=self._load_failures)
 
+    # --- Setting up a channel (matterbot_setup) ----------------------------------------
+
+    def _command_words(self):
+        """Every word that starts a command: a direct message that starts with
+        one is that command, not an answer to a setup."""
+        words = set(self.binds) | set(MCP_COMMANDS) | set(matterbot_seen.COMMANDS) | set(matterbot_setup.COMMANDS)
+        for key in ('helpcmds', 'mapcmds', 'feedcmds'):
+            words.update(options.Matterbot.get(key) or [])
+        return {str(word).lower() for word in words}
+
+    def _dm_channel(self, userid):
+        """The id of the direct message channel with a user."""
+        return self.mmDriver.channels.create_direct_message_channel(options=[self.my_id, userid])['id']
+
+    def _welcome(self):
+        """The welcome module's (command, welcome) modules, or None when it is not loaded."""
+        if 'welcome' not in self.commands or 'welcome' in self._load_failures:
+            return None
+        try:
+            prefix = matterbot_core.prepare_import_path(options.Modules['commanddir'])[1]
+            return (importlib.import_module(f'{prefix}.welcome.command'),
+                    importlib.import_module(f'{prefix}.welcome.welcome'))
+        except Exception:
+            log.exception("Setup: the welcome module could not be imported")
+            return None
+
+    def _setup_context(self, chaninfo):
+        """What a setup of this channel needs to know (matterbot_setup.Context)."""
+        listed = {module: entry for module, entry in self.commands.items() if 'binds' in entry}
+        try:
+            feedmap = self.load_feedmap() or {}
+        except Exception:
+            log.exception("Setup: could not read the feedmap; not asking about feeds")
+            feedmap = {}
+        return matterbot_setup.Context(
+            channel=chaninfo.get('display_name') or chaninfo['name'],
+            commands=listed,
+            paid=options.MCP.get('paid_modules'),
+            bound=[module for module, entry in listed.items() if chaninfo['name'] in (entry.get('chans') or [])],
+            topics=feedmap.get('TOPICS') or {},
+            feeds=[name for name, entry in (feedmap.get('MODULES') or {}).items() if 'NAME' in entry],
+            welcome=self._welcome() is not None,
+        )
+
+    async def setup_joined(self, chanid, adder=None, asked_by=None, delay=0):
+        """Start setting up a channel: when the bot was added to it (`adder`, if
+        known), or when a bot admin typed `!setup` there (`asked_by`). The
+        questions go to a bot admin, in a direct message. `delay`: see
+        matterbot_setup.JOIN_DELAY."""
+        try:
+            if delay:
+                await asyncio.sleep(delay)
+            chaninfo = self.chanid_to_chaninfo(chanid)
+            if not chaninfo or chaninfo.get('type') not in ('O', 'P'):
+                return
+            admin = asked_by
+            if not admin:
+                if not adder:
+                    try:
+                        adder = matterbot_setup.adder_of(
+                            self.mmDriver.posts.get_posts_for_channel(chanid, params={'per_page': 30}), self.my_id)
+                    except Exception:
+                        log.exception(f"Setup: could not read who added me to '{chaninfo['name']}'")
+                if adder and self.isadmin(adder):
+                    admin = adder
+                else:
+                    admin = next(iter(matterbot_setup.admin_ids(options.Matterbot.get('botadmins'))), None)
+            ctx = self._setup_context(chaninfo)
+            if not admin:
+                log.warning(f"I was added to '{chaninfo['name']}' ({chanid}) and Matterbot.botadmins names no bot "
+                            "admin by user id to ask how to set it up. A bot admin can type `!setup` there.")
+                if adder:
+                    await self.send_message(self._dm_channel(adder), matterbot_setup.unattended(ctx), '')
+                return
+            session, new = self._setup.start(chanid, chaninfo['name'], admin, matterbot_setup.next_step(None, ctx, {}),
+                                             added_by=adder, answers={'asked': True} if asked_by else None)
+            if not new:
+                if asked_by:
+                    mine = session.admin_id == asked_by and not session.queued
+                    await self.send_message(self._dm_channel(asked_by),
+                                            matterbot_setup.busy(ctx, session.step if mine else None), '')
+                return
+            if session.queued:
+                current = self._setup.active(admin)
+                await self.send_message(self._dm_channel(admin),
+                                        matterbot_setup.waiting(ctx, current.channel_name if current else '?'), '')
+            else:
+                await self._setup_begin(session, ctx)
+        except Exception:
+            log.exception(f"Setup of channel {chanid} could not start")
+
+    async def _setup_begin(self, session, ctx=None):
+        """Ask the first question of a setup that has just become the admin's active one."""
+        if ctx is None:
+            chaninfo = self.chanid_to_chaninfo(session.channel_id)
+            if not chaninfo:
+                following = self._setup.finish(session.channel_id)
+                if following:
+                    await self._setup_begin(following)
+                return
+            ctx = self._setup_context(chaninfo)
+        by = None
+        if session.added_by and session.added_by != session.admin_id:
+            by = self.userid_to_username(session.added_by)
+        text = (matterbot_setup.intro(ctx, by=by, asked=bool((session.answers or {}).get('asked')))
+                + '\n\n' + matterbot_setup.prompt(session.step, ctx))
+        await self.send_message(self._dm_channel(session.admin_id), text, '')
+
+    async def setup_message(self, userid, chaninfo, rootid):
+        """`!setup` in a channel: a bot admin starts its setup, answered in a direct message."""
+        username = self.userid_to_username(userid)
+        if not self.isadmin(userid):
+            text = f"@{username}, only a bot admin can set up a channel."
+        elif chaninfo.get('type') not in ('O', 'P'):
+            text = "`!setup` goes in the channel to set up, not in a direct message."
+        else:
+            await self.setup_joined(chaninfo['id'], asked_by=userid)
+            text = f"@{username}, the questions are in a direct message."
+        await self.send_message(chaninfo['id'], text, rootid)
+
+    async def setup_answer(self, userid, dm, message):
+        """A direct message from a bot admin, as the answer to their setup.
+        Returns False when they have no setup, so the message is handled as usual."""
+        try:
+            session = self._setup.active(userid)
+            if not session:
+                queued = self._setup.promote(userid)
+                if not queued:
+                    return False
+                await self._setup_begin(queued)
+                return True
+            chaninfo = self.chanid_to_chaninfo(session.channel_id)
+            if not chaninfo:
+                await self.send_message(dm, matterbot_setup.removed(session.channel_name), '')
+                following = self._setup.finish(session.channel_id)
+                if following:
+                    await self._setup_begin(following)
+                return True
+            ctx = self._setup_context(chaninfo)
+            outcome = matterbot_setup.answer(session, message, ctx)
+            for name, value in outcome.actions:
+                if not await self._setup_act(name, value, session, chaninfo, dm):
+                    # Not done: the same question again, and nothing recorded.
+                    await self.send_message(dm, matterbot_setup.prompt(session.step, ctx), '')
+                    return True
+            await self.send_message(dm, outcome.text, '')
+            if outcome.step:
+                self._setup.advance(session.channel_id, outcome.step, outcome.answers)
+            else:
+                following = self._setup.finish(session.channel_id)
+                if following:
+                    await self._setup_begin(following)
+            return True
+        except Exception:
+            log.exception("Setup: could not handle an answer")
+            return False
+
+    async def _setup_act(self, name, value, session, chaninfo, dm):
+        """Carry out one action of a setup answer (matterbot_setup.Outcome). Returns whether it worked."""
+        channame = chaninfo['name']
+        display = chaninfo.get('display_name') or channame
+        if name == 'bind':
+            outcome = matterbot_admin.rebind(self.commands, channame, value, True, paid=options.MCP.get('paid_modules'))
+            if outcome['changed']:
+                await self.update_bindmap()
+            await self.send_message(dm, matterbot_admin.rebind_text(outcome, True, display), '')
+            return True
+        if name == 'subscribe':
+            self.feedmap = self.load_feedmap() or {}
+            added = matterbot_setup.subscribe(self.feedmap, channame, value)
+            if added:
+                await self.update_feedmap()
+            await self.send_message(dm, matterbot_setup.subscribed_text(added, display), '')
+            return True
+        if name in ('welcome', 'delivery'):
+            # Through `@welcome` itself, so its own checks and bookkeeping apply.
+            welcome = self._welcome()
+            if not welcome:
+                await self.send_message(dm, "The welcome module is not loaded, so I cannot set a welcome.", '')
+                return False
+            command, store = welcome
+            params = ['set', value] if name == 'welcome' else ['delivery', value]
+            result = await asyncio.get_running_loop().run_in_executor(
+                self._runner.executor, command.process, '@welcome', channame,
+                self.userid_to_username(session.admin_id), params, [], self.mmDriver)
+            texts = [m.get('text') for m in (result or {}).get('messages') or [] if m.get('text')]
+            if texts:
+                await self.send_message(dm, '\n'.join(texts), '')
+            try:
+                config = store.get_config(chaninfo['id'])
+            except Exception:
+                log.exception("Setup: could not read the welcome back")
+                return False
+            return bool(config) and config.get('message' if name == 'welcome' else 'delivery') == value
+        if name == 'status':
+            await self._send_result(dm, self._module_status(value), '')
+            return True
+        log.error(f"Setup: unknown action {name!r}")
+        return False
+
+    async def setup_removed(self, chanid):
+        """The bot was removed from a channel: drop its setup, and start the admin's next."""
+        try:
+            dropped, following = self._setup.forget(chanid)
+            if dropped and not dropped.queued:
+                await self.send_message(self._dm_channel(dropped.admin_id),
+                                        matterbot_setup.removed(dropped.channel_name), '')
+            if following:
+                await self._setup_begin(following)
+        except Exception:
+            log.exception(f"Setup: could not drop the setup of channel {chanid}")
+
     def _mcp_store(self):
         return matterbot_keys.KeyStore(self._runner.quota.path)
 
@@ -951,15 +1171,21 @@ class MattermostManager(object):
         if userid:
             username = self.userid_to_username(userid)
         if not eventtype: # Not a regular type of event, check for the various types
-            if 'remover_id' in event and 'user_id' in event: # Removed from a channel!
-                if 'user_id' == self.my_id:
-                    username = self.userid_to_username(userid)
-                    if channame:
-                        for modulename in self.commands:
-                            if channame in self.commands[modulename]['chans']:
-                                self.commands[modulename]['chans'].remove(channame)
-                                log.info(f"I was just removed from the '{channame}' ({chanid}) channel by '{username}' ({userid}). Existing module bindings for the channel were removed the config file.")
+            # Removed from a channel. The copy of `user_removed` the removed user
+            # gets has the channel and no user_id; the copy the channel gets has
+            # the user_id and no channel. Only the first says which channel.
+            if 'remover_id' in event and chanid and event.get('user_id', self.my_id) == self.my_id:
+                remover = self.userid_to_username(event['remover_id'])
+                if channame:
+                    unbound = [module for module in self.commands
+                               if channame in (self.commands[module].get('chans') or [])]
+                    for module in unbound:
+                        self.commands[module]['chans'].remove(channame)
+                    if unbound:
+                        log.info(f"I was removed from the '{channame}' ({chanid}) channel by '{remover}'. "
+                                 f"Its module bindings were removed: {', '.join(unbound)}")
                         await self.update_bindmap()
+                await self.setup_removed(chanid)
             if (options.Matterbot['welcome'] and len(event) == 2 and 'team_id' in event and 'user_id' in event) or \
                 (options.Matterbot['welcome'] and len(event) == 2 and 'remover_id' in event and 'user_id' in event):
                 old_members = self.welcome_channel_members
@@ -1158,11 +1384,22 @@ class MattermostManager(object):
             except Exception:
                 log.exception("welcome.on_join hook failed (system_join_channel)")
             return
+        # The post that says who added the bot. Also seen via `user_added` in
+        # handle_message; SetupStore.start() makes the second one a no-op.
+        if post.get('type') == 'system_add_to_channel' and options.Matterbot.get('setup_on_join', True):
+            props = post.get('props') or {}
+            if props.get('addedUserId') == self.my_id:
+                await self.setup_joined(post.get('channel_id'), adder=props.get('userId'))
         userid = post['user_id']
         chanid = post['channel_id']
         chaninfo = self.chanid_to_chaninfo(chanid)
         channame = chaninfo['name']
         rootid = post['root_id'] if len(post['root_id']) else post['id']
+        # In a direct message, an answer to a setup that is under way.
+        if (chaninfo.get('type') == 'D' and userid != self.my_id
+                and matterbot_setup.is_answer(post.get('message'), self._command_words())
+                and await self.setup_answer(userid, chanid, post['message'])):
+            return
         messagelines = post['message'].splitlines()
         # We're probably handling a regular message; make sure to check we're allowed to respond our own messages too (see config file)
         # Additionally, check if we're not self-triggering on the display of the bind map
@@ -1197,7 +1434,8 @@ class MattermostManager(object):
                         or ((word in options.Matterbot['mapcmds']) and (message[idx-1] not in options.Matterbot['helpcmds'] )) \
                         or ((word in options.Matterbot['feedcmds']) and (message[idx-1] not in options.Matterbot['helpcmds'] )) \
                         or (idx == 0 and word.lower() in MCP_COMMANDS)
-                        or (idx == 0 and word.lower() in matterbot_seen.COMMANDS)  ):
+                        or (idx == 0 and word.lower() in matterbot_seen.COMMANDS)
+                        or (idx == 0 and word.lower() in matterbot_setup.COMMANDS)  ):
                         messages.append({'command':word.lower(),'parameters':[]})
                         addparams = True
                     elif addparams:
@@ -1221,6 +1459,9 @@ class MattermostManager(object):
                 elif command in matterbot_seen.COMMANDS:
                     await self.log_message(userid, command, params, chaninfo, rootid)
                     await self.seen_message(userid, params, chaninfo, rootid)
+                elif command in matterbot_setup.COMMANDS:
+                    await self.log_message(userid, command, params, chaninfo, rootid)
+                    await self.setup_message(userid, chaninfo, rootid)
                 elif self.ai and command == self.ai.bind:
                     await self.log_message(userid, command, params, chaninfo, rootid)
                     # The AI reads the thread itself; params are not enough (it needs
