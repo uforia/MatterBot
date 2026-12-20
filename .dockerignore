@@ -13,6 +13,8 @@ commands/cyberthreat
 # MISP warninglists for the indicators taken from feed articles (feedarticles.py)
 !warninglists/*.json
 *.log
+# The welcome module's state: a symlink into /data in the image (see the Dockerfile).
+commands/welcome/state.db*
 HANDOFF.md
 tests
 docs
