@@ -335,7 +335,7 @@ class MatterbotWiringTests(unittest.TestCase):
 
     def test_the_bot_being_added_starts_a_setup(self):
         self.assertRegex(self.source, r"join_user_id == self\.my_id and join_channel_id and "
-                                      r"options\.Matterbot\.get\('setup_on_join', True\)")
+                                      r"options\.Matterbot\.get\('setup_on_join', False\)")
         # The event waits, so the post that names who added the bot starts the setup.
         self.assertIn("self.setup_joined(join_channel_id, delay=matterbot_setup.JOIN_DELAY)", self.source)
         self.assertGreater(matterbot_setup.JOIN_DELAY, 0)
@@ -347,11 +347,17 @@ class MatterbotWiringTests(unittest.TestCase):
         self.assertIn("(idx == 0 and word.lower() in matterbot_setup.COMMANDS)", self.source)
         self.assertIn("elif command in matterbot_setup.COMMANDS:", self.source)
 
-    def test_being_removed_is_recognised(self):
-        # It compared the string 'user_id' with the bot's id, which never matched.
-        self.assertNotIn("if 'user_id' == self.my_id", self.source)
-        self.assertIn("event.get('user_id', self.my_id) == self.my_id", self.source)
-        self.assertIn("await self.setup_removed(chanid)", self.source)
+    def test_a_config_yaml_without_the_setting_does_not_ask(self):
+        # An existing deployment's config.yaml has no setup_on_join: it keeps behaving as before.
+        self.assertEqual(self.source.count("options.Matterbot.get('setup_on_join', False)"), 2)
+        self.assertNotIn("options.Matterbot.get('setup_on_join', True)", self.source)
+
+    def test_being_removed_drops_the_setup_and_keeps_the_bindings(self):
+        start = self.source.index("if 'remover_id' in event and chanid and 'user_id' not in event:")
+        block = self.source[start:self.source.index("if (options.Matterbot['welcome']", start)]
+        self.assertIn("await self.setup_removed(chanid)", block)
+        self.assertNotIn("update_bindmap", block)
+        self.assertNotIn(".remove(", block)
 
     def test_every_action_an_answer_can_carry_is_carried_out(self):
         acts = self.source[self.source.index('async def _setup_act'):self.source.index('async def setup_removed')]

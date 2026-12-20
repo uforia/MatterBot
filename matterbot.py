@@ -333,7 +333,7 @@ class MattermostManager(object):
                         except Exception:
                             log.exception("welcome.on_join hook failed (user_added)")
                     # The bot itself was added: ask a bot admin how to set the channel up.
-                    if join_user_id == self.my_id and join_channel_id and options.Matterbot.get('setup_on_join', True):
+                    if join_user_id == self.my_id and join_channel_id and options.Matterbot.get('setup_on_join', False):
                         asyncio.create_task(self.setup_joined(join_channel_id, delay=matterbot_setup.JOIN_DELAY))
                 if 'post' in post_data: # We're handling some kind of post, e.g. a channel message
                     await self.handle_post(post_data)
@@ -1167,21 +1167,23 @@ class MattermostManager(object):
             channame = self.channelmapping['idtoname'][chanid]['name'] if chanid in self.channelmapping['idtoname'] else None
         else:
             channame = None
+        userid = event['user_id'] if 'user_id' in event else None
+        if userid:
+            username = self.userid_to_username(userid)
         if not eventtype: # Not a regular type of event, check for the various types
-            # Removed from a channel. The copy of `user_removed` the removed user
-            # gets has the channel and no user_id; the copy the channel gets has
-            # the user_id and no channel. Only the first says which channel.
-            if 'remover_id' in event and chanid and event.get('user_id', self.my_id) == self.my_id:
-                remover = self.userid_to_username(event['remover_id'])
-                if channame:
-                    unbound = [module for module in self.commands
-                               if channame in (self.commands[module].get('chans') or [])]
-                    for module in unbound:
-                        self.commands[module]['chans'].remove(channame)
-                    if unbound:
-                        log.info(f"I was removed from the '{channame}' ({chanid}) channel by '{remover}'. "
-                                 f"Its module bindings were removed: {', '.join(unbound)}")
+            if 'remover_id' in event and 'user_id' in event: # Removed from a channel!
+                if 'user_id' == self.my_id:
+                    username = self.userid_to_username(userid)
+                    if channame:
+                        for modulename in self.commands:
+                            if channame in self.commands[modulename]['chans']:
+                                self.commands[modulename]['chans'].remove(channame)
+                                log.info(f"I was just removed from the '{channame}' ({chanid}) channel by '{username}' ({userid}). Existing module bindings for the channel were removed the config file.")
                         await self.update_bindmap()
+            # The bot itself removed from a channel: drop a setup still waiting for
+            # its answers. Module bindings are left as they are. The copy of
+            # `user_removed` the removed user gets has the channel and no user_id.
+            if 'remover_id' in event and chanid and 'user_id' not in event:
                 await self.setup_removed(chanid)
             if (options.Matterbot['welcome'] and len(event) == 2 and 'team_id' in event and 'user_id' in event) or \
                 (options.Matterbot['welcome'] and len(event) == 2 and 'remover_id' in event and 'user_id' in event):
@@ -1383,7 +1385,7 @@ class MattermostManager(object):
             return
         # The post that says who added the bot. Also seen via `user_added` in
         # handle_message; SetupStore.start() makes the second one a no-op.
-        if post.get('type') == 'system_add_to_channel' and options.Matterbot.get('setup_on_join', True):
+        if post.get('type') == 'system_add_to_channel' and options.Matterbot.get('setup_on_join', False):
             props = post.get('props') or {}
             if props.get('addedUserId') == self.my_id:
                 await self.setup_joined(post.get('channel_id'), adder=props.get('userId'))
