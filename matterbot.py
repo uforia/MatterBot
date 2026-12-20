@@ -1167,7 +1167,6 @@ class MattermostManager(object):
             channame = self.channelmapping['idtoname'][chanid]['name'] if chanid in self.channelmapping['idtoname'] else None
         else:
             channame = None
-        userid = event['user_id'] if 'user_id' in event else None
         if not eventtype: # Not a regular type of event, check for the various types
             # Removed from a channel. The copy of `user_removed` the removed user
             # gets has the channel and no user_id; the copy the channel gets has
