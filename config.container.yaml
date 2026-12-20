@@ -1,6 +1,6 @@
 Matterbot:
   # Container template: values written as dollar-brace names are filled in from the environment by
-  # docker-entrypoint.sh (see .env.example). Everything else mirrors config.defaults.yaml.
+  # docker-entrypoint.sh (see .env.example). Everything else mirrors config.defaults.yaml, except `welcome`.
   host: "${MATTERMOST_HOST}"
   port: ${MATTERMOST_PORT}
   scheme: "${MATTERMOST_SCHEME}"
@@ -39,7 +39,8 @@ Matterbot:
     - "@unsub"
     - "!feeds"
     - "@feeds"
-  welcome: True # Send welcome messages to new users in a welcome channel?
+  welcome: False # Send welcome messages to new users in a welcome channel? Off here: welcome_channel below
+                 # is a placeholder no environment variable fills in. The `welcome` module is separate.
   welcome_banner: "**Welcome to this Mattermost!**" # Put your single-line welcome banner here. Use the welcome_file for larger messages (e.g. ToS)
   welcome_channel: "abc" # Set this to the channel ID where the bot will welcome users
   welcome_file: "welcome.msg" # Optionally, add this message to the generic welcome
