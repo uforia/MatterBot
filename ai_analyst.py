@@ -514,6 +514,37 @@ def build_tool_definitions(registry, relevant_types):
     return tools
 
 
+# Around a word that may be a module name: "try ripewhois?", "`@crtsh`".
+_REQUEST_STRIP = '.,;:!?()[]{}"\'`*_'
+
+
+def modules_requested(text, registry):
+    """The modules a message asks for by name, each once, in the order it names them.
+
+    A bind (`@ripewhois`) names its module when no other module shares it, so
+    `@ioc` names none. A bare word names a module only when it is an AI-enabled
+    one: `analyze`, `example`, `triage`, `watch` and `welcome` are module names
+    and ordinary words too. A word is the whole of a token between spaces, so
+    the name inside `ripewhois.example.com` is not one.
+    """
+    owners = {}
+    for name, entry in registry.items():
+        for bind in (entry or {}).get('binds') or ():
+            if isinstance(bind, str):
+                owners.setdefault(bind.lower(), set()).add(name)
+    found = []
+    for token in (text or '').lower().split():
+        word = token.strip(_REQUEST_STRIP)
+        if word.startswith('@'):
+            names = owners.get(word, ())
+            name = next(iter(names)) if len(names) == 1 else None
+        else:
+            name = word if (registry.get(word) or {}).get('aitool') else None
+        if name and name not in found:
+            found.append(name)
+    return found
+
+
 def _sort_part(post):
     """A post's ai_part, coerced to int for sorting; 0 if missing or bogus.
 
@@ -1181,6 +1212,13 @@ class LLMClient(object):
 NO_TOOLS_NOTE = ('No lookup tools are available on this turn. Do not write a tool or '
                  'function call of any kind. Answer from the conversation, and if a '
                  'lookup would be needed, say plainly that you cannot run one here.')
+
+# Appended when the analyst names a module the model was not given. The model is
+# told only about the tools it has, so without this it can say no more than "I
+# don't have that module", and sends the analyst off to do the lookup by hand (#544).
+REQUEST_NOTE = ('The analyst asked for these modules by name, and you were not given them on '
+                'this turn. Say so in one line each, with the reason given here. Do not tell '
+                'the analyst to find the data by hand; when the reason names a command, offer it.')
 
 DEFAULT_SYSTEM_PROMPT = """You are a threat-intelligence analyst working alongside a human analyst in a chat thread. The thread is the case.
 
@@ -2524,6 +2562,30 @@ class AIAnalyst(object):
                 lines.append(f'- {value} ({itype})')
         return '\n'.join(lines)
 
+    def _request_note(self, ctx, state, message, offered):
+        """REQUEST_NOTE and a reason per module the message names that is not in `offered` (#544)."""
+        registry = self._get_registry() or {}
+        types = sorted(set(state.authorized.values()))
+        lines = [f'- {name}: {self._why_not_offered(ctx, name, registry[name] or {}, types)}'
+                 for name in modules_requested(message, registry) if name not in offered]
+        return '\n'.join([REQUEST_NOTE] + lines) if lines else ''
+
+    def _why_not_offered(self, ctx, name, entry, types):
+        """The first step that keeps a module from the model: the operator, the ACL, the types."""
+        may_run = name in self._permitted(ctx, [name])
+        if name not in self._registry() or not entry.get('aitool'):
+            binds = [bind for bind in entry.get('binds') or ()
+                     if isinstance(bind, str) and '`' not in bind]
+            if may_run and binds:
+                return f'the AI cannot run it here. The analyst can run `{binds[0]}` themselves.'
+            return 'the AI cannot run it here.'
+        if not may_run:
+            return f'{ctx["username"]} is not permitted to use it in this channel.'
+        if not types:
+            return 'no indicator has been named in this thread for it to look up.'
+        takes = ', '.join(entry.get('accepts') or ())
+        return f'it takes {takes} only, and the indicators here are {", ".join(types)}.'
+
     def _followup_extras(self, ctx):
         """The modules the model cannot call but may suggest, for this user and channel."""
         registry = self._get_registry() or {}
@@ -2800,6 +2862,10 @@ class AIAnalyst(object):
         seen_note = await self._seen_context(ctx, state, posts)
         if seen_note:
             system_prompt = f'{system_prompt}\n\n{seen_note}'
+        request_note = self._request_note(
+            ctx, state, message, {tool['function']['name'] for tool in tools})
+        if request_note:
+            system_prompt = f'{system_prompt}\n\n{request_note}'
         if not tools:
             system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]

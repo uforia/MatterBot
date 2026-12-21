@@ -122,6 +122,15 @@ not already allowed to do:
 Every tool call the AI makes is logged server-side, and so is every call it was
 **denied** — with the user, channel, module, indicator and reason.
 
+**Asking for a module by name.** "Also try crtsh" or "run `@mb` on it" names a
+module. When the model was not given that module on this turn, the bot tells it
+why, so the answer can say so in a line: the AI cannot run it here (with the
+command, when you may run it yourself), you may not use it in this channel, it
+does not take the indicators in the thread, or no indicator has been named yet.
+A bind names its module unless several modules share it (`@ioc`). A bare word
+counts only for a module the AI can use, since some module names are ordinary
+words too.
+
 **Earlier lookups.** With `Modules.seen` on, every lookup the AI runs is recorded
 for `@seen` ([Who looked before](OPERATIONS.md#who-looked-before-seen)), and the AI is
 told when the indicators in its thread were looked up before **in the same channel,

@@ -2464,6 +2464,92 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
                       'domain in this channel (circlpdns, crtsh)', '\n'.join(logs.output))
 
 
+class ModulesRequestedTests(unittest.TestCase):
+    """Which modules a message asks for by name (#544)."""
+
+    def test_a_bind_names_its_module(self):
+        self.assertEqual(ai_analyst.modules_requested('@ai also run @mb on it', _registry()),
+                         ['malwarebazaar'])
+
+    def test_a_bind_several_modules_share_names_none(self):
+        self.assertEqual(ai_analyst.modules_requested('@ai try @ioc', _registry()), [])
+
+    def test_a_bare_name_counts_only_for_an_ai_enabled_module(self):
+        self.assertEqual(ai_analyst.modules_requested('also try crtsh and diceroll', _registry()),
+                         ['crtsh'])
+
+    def test_the_bind_of_a_module_that_is_not_ai_enabled_counts(self):
+        self.assertEqual(ai_analyst.modules_requested('can you @roll for me', _registry()),
+                         ['diceroll'])
+
+    def test_punctuation_around_a_name_is_dropped_and_each_is_named_once(self):
+        self.assertEqual(ai_analyst.modules_requested(
+            'try `crtsh`, then (circlpdns)? and crtsh again!', _registry()), ['crtsh', 'circlpdns'])
+
+    def test_a_name_inside_an_indicator_is_not_a_request(self):
+        self.assertEqual(ai_analyst.modules_requested(
+            'check crtsh.example.com and https://example.com/crtsh', _registry()), [])
+
+
+class ModuleRequestNoteTests(unittest.IsolatedAsyncioTestCase):
+    """A module the analyst names and the model was not given: the model is told why (#544)."""
+
+    THREAD = [{'id': 'p1', **_user('@ai check evil.example.com')},
+              {'id': 'p2', **_reply('Nothing on it.')}]
+
+    async def _system(self, message, thread=THREAD, **kwargs):
+        llm = FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, thread=list(thread), **kwargs), message)
+        return llm.requests[0]['messages'][0]['content']
+
+    async def test_a_module_that_does_not_take_the_type(self):
+        system = await self._system('@ai also try malwarebazaar please')
+        self.assertIn(ai_analyst.REQUEST_NOTE, system)
+        self.assertIn('- malwarebazaar: it takes md5, sha1, sha256 only, and the indicators '
+                      'here are domain.', system)
+
+    async def test_a_module_the_model_was_given_needs_no_note(self):
+        system = await self._system('@ai also try crtsh please')
+        self.assertNotIn(ai_analyst.REQUEST_NOTE, system)
+
+    async def test_no_note_when_no_module_is_named(self):
+        system = await self._system('@ai what else do you see?')
+        self.assertNotIn(ai_analyst.REQUEST_NOTE, system)
+
+    async def test_a_module_the_user_may_not_run_here(self):
+        system = await self._system('@ai also try crtsh please',
+                                    allowed=lambda userid, module, chaninfo: module != 'crtsh')
+        self.assertIn('- crtsh: alice is not permitted to use it in this channel.', system)
+
+    async def test_a_module_the_operator_withholds_offers_its_command(self):
+        system = await self._system('@ai also try crtsh please', config={'blocked_modules': ['crtsh']})
+        self.assertIn('- crtsh: the AI cannot run it here. The analyst can run `@crtsh` themselves.',
+                      system)
+
+    async def test_without_the_permission_no_command_is_offered(self):
+        system = await self._system('@ai also try crtsh please', config={'blocked_modules': ['crtsh']},
+                                    allowed=lambda userid, module, chaninfo: module != 'crtsh')
+        self.assertIn('- crtsh: the AI cannot run it here.', system)
+        self.assertNotIn('`@crtsh`', system)
+
+    async def test_a_module_that_is_not_ai_enabled(self):
+        system = await self._system('@ai can you @roll for me')
+        self.assertIn('- diceroll: the AI cannot run it here. The analyst can run `@roll` themselves.',
+                      system)
+
+    async def test_no_indicator_in_the_thread_yet(self):
+        system = await self._system('@ai try crtsh', thread=[])
+        self.assertIn('- crtsh: no indicator has been named in this thread for it to look up.', system)
+
+    async def test_the_live_case_ripewhois_on_an_as_number(self):
+        registry = dict(_registry(), ripewhois={
+            'binds': ['@ripewhois', '@ioc'], 'accepts': ['ip'], 'aitool': True,
+            'help': {'DEFAULT': {'desc': 'Query RIPE WHOIS.'}}})
+        thread = [{'id': 'p1', **_user('@ai AS64501')}, {'id': 'p2', **_reply('A small stub network.')}]
+        system = await self._system('@ai also try ripewhois please', thread=thread, registry=registry)
+        self.assertIn('- ripewhois: it takes ip only, and the indicators here are asn.', system)
+
+
 class NoToolsOfferedTests(unittest.IsolatedAsyncioTestCase):
     """A turn with nothing to call says so, to the model and in the log."""
 
