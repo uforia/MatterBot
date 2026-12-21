@@ -187,11 +187,15 @@ def _run_as(value='AS64500', answers=None, fail=(), slow=(), settings=None):
 
         wire.request = request
         if slow:
-            command._FANOUT_SECONDS = 0.05
+            command._FIRST_SECONDS, command._DEADLINE_SECONDS = 0.1, 0.2
+        started = time.monotonic()
         result = command.process('@ripewhois', 'soc', 'alice', [value], [], None)
+        took = time.monotonic() - started
+        if slow:
+            time.sleep(0.5)  # a call left running past the deadline ends here, on the fake wire
         message = to_legacy(result)['messages'][0] if result else None
         rendered = '\n'.join([message['text']] + harness._card_lines(message.get('card'))) if message else ''
-        return message, rendered, asked
+        return message, rendered, asked, took
 
 
 def _table(message):
@@ -203,7 +207,7 @@ class AutonomousSystemTests(unittest.TestCase):
     """An AS number: its record, its announced prefixes, and the ones that stand out (#541)."""
 
     def test_the_counts_come_first_then_the_prefixes_that_stand_out(self):
-        message, _, _ = _run_as()
+        message, _, _, _ = _run_as()
         rows = _rows(message)
         for expected in ('| **AS** | `AS64500` |', '| **AS Name** | `EXAMPLE-AS` |', '| **Org ID** | `ORG-EX1-RIPE` |',
                          '| **Maintainer** | `EXAMPLE-MNT` |',
@@ -221,13 +225,13 @@ class AutonomousSystemTests(unittest.TestCase):
         ])
 
     def test_it_asks_ripestat_for_the_record_the_prefixes_and_each_shown_prefix(self):
-        _, _, asked = _run_as()
+        _, _, asked, _ = _run_as()
         self.assertEqual(sorted(asked[:3]), ['announced-prefixes:AS64500', 'as-routing-consistency:AS64500', 'whois:AS64500'])
         self.assertEqual(sorted(asked[3:]), sorted(f'{call}:{prefix}' for call in ('whois', 'rpki-validation')
                                                    for prefix in ('198.51.100.0/24', '203.0.113.0/24', '192.0.2.0/23')))
 
     def test_max_prefixes_bounds_the_lookups_and_the_rest_are_counted(self):
-        message, _, asked = _run_as(settings={'MAX_PREFIXES': 1})
+        message, _, asked, _ = _run_as(settings={'MAX_PREFIXES': 1})
         self.assertIn('| **Holder and ROA shown** | `1 of 3` |', _rows(message))
         self.assertEqual(len(_table(message)), 1)
         self.assertTrue(_table(message)[0].startswith('| `203.0.113.0/24` |'))
@@ -236,7 +240,7 @@ class AutonomousSystemTests(unittest.TestCase):
     def test_the_largest_come_first_when_nothing_stands_out(self):
         answers = dict(AS_ANSWERS, **{'announced-prefixes:AS64500': _ok({**WINDOW, 'prefixes': [STEADY, dict(STEADY, prefix='192.0.2.0/23')]}),
                                       'as-routing-consistency:AS64500': _ok({'prefixes': []})})
-        message, _, _ = _run_as(answers=answers, settings={'MAX_PREFIXES': 1})
+        message, _, _, _ = _run_as(answers=answers, settings={'MAX_PREFIXES': 1})
         self.assertTrue(_table(message)[0].startswith('| `192.0.2.0/23` |'))
 
     def test_the_sourceapp_goes_with_every_request_when_set(self):
@@ -250,26 +254,39 @@ class AutonomousSystemTests(unittest.TestCase):
         self.assertTrue(all('sourceapp=example-soc' in url for url in urls), urls)
 
     def test_a_prefix_whose_lookups_fail_keeps_its_row(self):
-        message, _, _ = _run_as(fail=('whois:203.0.113.0/24', 'rpki-validation:203.0.113.0/24'))
+        message, _, _, _ = _run_as(fail=('whois:203.0.113.0/24', 'rpki-validation:203.0.113.0/24'))
         self.assertIn('| `203.0.113.0/24` | `-` | `-` | `-` | `2026-12-12T08:00:00` | `new in the window` |', _table(message))
 
     def test_a_prefix_that_takes_too_long_is_shown_without_an_answer(self):
-        message, _, _ = _run_as(slow=('rpki-validation:203.0.113.0/24',))
+        message, _, _, _ = _run_as(slow=('rpki-validation:203.0.113.0/24',))
         self.assertIn('| `203.0.113.0/24` | `-` | `-` | `no answer in time` | `2026-12-12T08:00:00` | `new in the window` |',
                       _table(message))
 
+    def test_a_first_call_that_takes_too_long_costs_its_part_only(self):
+        message, _, _, _ = _run_as(slow=('as-routing-consistency:AS64500',))
+        rows = _rows(message)
+        self.assertIn('| **Without a route object** | `no answer` |', rows)
+        self.assertIn('| **New in the window** | `1` |', rows)
+        self.assertEqual(len(_table(message)), 3)
+
+    def test_the_whole_lookup_ends_by_its_deadline(self):
+        _, _, asked, took = _run_as(slow=('rpki-validation:203.0.113.0/24', 'whois:192.0.2.0/23'))
+        self.assertLess(took, 0.3)
+        # The prefix whose whois answered after the deadline does not go on to ask for its ROA.
+        self.assertNotIn('rpki-validation:192.0.2.0/23', asked)
+
     def test_without_the_prefixes_the_record_is_still_shown(self):
-        message, _, _ = _run_as(fail=('announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
+        message, _, _, _ = _run_as(fail=('announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
         self.assertIn('| **AS Name** | `EXAMPLE-AS` |', _rows(message))
         self.assertEqual(_table(message), [])
 
     def test_when_ripestat_answers_nothing_the_lookup_says_it_failed(self):
-        message, rendered, _ = _run_as(fail=('whois:AS64500', 'announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
+        message, rendered, _, _ = _run_as(fail=('whois:AS64500', 'announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
         self.assertEqual(message['text'], 'The RIPE WHOIS lookup failed; see the bot log for details.')
         self.assertNotIn(harness.EXCTEXT, rendered)
 
     def test_an_as_with_no_records_and_no_prefixes(self):
-        message, _, _ = _run_as(answers={'whois:AS64500': _ok({'records': []}),
+        message, _, _, _ = _run_as(answers={'whois:AS64500': _ok({'records': []}),
                                          'announced-prefixes:AS64500': _ok({**WINDOW, 'prefixes': []})})
         self.assertIn('| **Announced** | `0` |', _rows(message))
 
@@ -277,7 +294,7 @@ class AutonomousSystemTests(unittest.TestCase):
         # A lease token in a `descr` runs to 200 characters; the answer reaches the AI in 4,000.
         token = '-----BEGIN TOKEN-----' + 'e5' * 64 + '-----END TOKEN-----'
         answers = dict(AS_ANSWERS, **{'whois:203.0.113.0/24': _ok({'records': [[{'key': 'descr', 'value': token}]]})})
-        message, _, _ = _run_as(answers=answers)
+        message, _, _, _ = _run_as(answers=answers)
         self.assertIn(f'| `203.0.113.0/24` | `{token[:80]}` |', _table(message)[0])
 
     def test_an_as_number_the_registry_writes_without_as_is_shown_with_it(self):
@@ -299,7 +316,7 @@ class AutonomousSystemTests(unittest.TestCase):
                                                                   {'prefix': hostile, 'timelines': []}]})
         answers['whois:203.0.113.0/24'] = _ok({'records': [[{'key': 'org-name', 'value': hostile}, {'key': 'mnt-by', 'value': hostile}]]})
         answers['rpki-validation:203.0.113.0/24'] = _ok({'status': hostile})
-        _, rendered, _ = _run_as(answers=answers)
+        _, rendered, _, _ = _run_as(answers=answers)
         problems, reached = harness._escapes(rendered)
         self.assertTrue(reached)
         self.assertEqual(set(problems), set())

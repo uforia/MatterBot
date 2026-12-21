@@ -16,6 +16,7 @@ import concurrent.futures
 import ipaddress
 import logging
 import re
+import time
 import urllib.parse
 
 import requests
@@ -48,11 +49,13 @@ _GROUPS = (('Network', ('Range', 'CIDR', 'Origin AS')), ('AS', ('AS', 'AS Name')
            ('Owner', ('Network Name', 'Organisation', 'Org ID', 'Maintainer', 'Route Maintainer')))
 _ASN_RE = re.compile(r'(?i)(?:AS)?([0-9]{1,10})')
 _STATS_URL = 'https://stat.ripe.net/data/'
-# Four requests at a time, and the fan-out ends in time for the command's own
-# timeout (Matterbot.command_timeout, 30 s by default) to leave the answer whole.
+# An AS lookup ends within _DEADLINE_SECONDS, well inside Matterbot.command_timeout
+# (30 s by default), past which the bot recycles its worker pool. The first three
+# calls get _FIRST_SECONDS; the per-prefix lookups, four at a time, get the rest.
 _WORKERS = 4
-_FANOUT_SECONDS = 12
-_TIMEOUT = (5, 12)
+_FIRST_SECONDS = 10
+_DEADLINE_SECONDS = 22
+_TIMEOUT = (5, 10)
 # A table cell longer than this is cut: the answer reaches the AI analyst in 4,000 characters.
 _CELL_CHARS = 80
 
@@ -178,28 +181,37 @@ def _cell(values):
     return (', '.join(values) or '-')[:_CELL_CHARS]
 
 
-def _holder_and_roa(asn, prefix):
+def _holder_and_roa(asn, prefix, deadline):
     """(holder, maintainer, ROA status) of one prefix, '-' for what did not come back."""
     found = _collected(_data(_whois_url(prefix)) or {})
     holder = _cell(found.get('Organisation') or found.get('Network Name') or [])
     maintainer = _cell(found.get('Maintainer') or [])
+    if time.monotonic() > deadline:
+        return holder, maintainer, 'no answer in time'
     rpki = _data(_stats_url('rpki-validation', resource=asn, prefix=prefix)) or {}
     return holder, maintainer, str(rpki.get('status') or '-')
 
 
-def _enriched(asn, picked):
-    """Holder and ROA status for the picked prefixes, four at a time, within _FANOUT_SECONDS."""
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=_WORKERS)
+def _within(calls, workers, seconds):
+    """{name: result} of `calls` ({name: (function, *args)}), None for each one not done in `seconds`.
+
+    The ones still running are left to finish in the background, ignored: their
+    requests end at their own timeout.
+    """
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
     try:
-        futures = {prefix: pool.submit(_holder_and_roa, asn, prefix) for prefix, _first, _why in picked}
-        concurrent.futures.wait(futures.values(), timeout=_FANOUT_SECONDS)
-        return {prefix: future.result() if future.done() and not future.exception() else ('-', '-', 'no answer in time')
-                for prefix, future in futures.items()}
+        futures = {name: pool.submit(*call) for name, call in calls.items()}
+        concurrent.futures.wait(futures.values(), timeout=max(0, seconds))
+        late = [name for name, future in futures.items() if not future.done()]
+        if late:
+            log.warning('ripewhois: no answer in time for %d of %d calls', len(late), len(calls))
+        return {name: future.result() if future.done() and not future.exception() else None
+                for name, future in futures.items()}
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def _announced_section(asn, announced, consistency):
+def _announced_section(asn, announced, consistency, deadline):
     """(the count fields, the table section or None) for the prefixes an AS announced."""
     rows = _prefix_rows(announced, consistency)
     limit = max(0, int(getattr(settings, 'MAX_PREFIXES', 20)))
@@ -208,15 +220,17 @@ def _announced_section(asn, announced, consistency):
         {'name': 'Announced', 'value': len(rows), 'group': 'Prefixes'},
         {'name': 'From', 'value': announced.get('query_starttime') or '-', 'group': 'Prefixes'},
         {'name': 'To', 'value': announced.get('query_endtime') or '-', 'group': 'Prefixes'},
-        *({'name': label, 'value': sum(reason in why for _p, _f, why in rows), 'group': 'Prefixes'}
-          for label, reason in (('New in the window', 'new in the window'),
-                                ('Without a route object', 'no route object'),
-                                ('Intermittent', 'intermittent'))),
+        {'name': 'New in the window', 'value': sum('new in the window' in why for _p, _f, why in rows), 'group': 'Prefixes'},
+        {'name': 'Without a route object', 'group': 'Prefixes',
+         'value': sum('no route object' in why for _p, _f, why in rows) if consistency else 'no answer'},
+        {'name': 'Intermittent', 'value': sum('intermittent' in why for _p, _f, why in rows), 'group': 'Prefixes'},
         {'name': 'Holder and ROA shown', 'value': f'{len(picked)} of {len(rows)}', 'group': 'Prefixes'},
     ]
     if not picked:
         return fields, None
-    enriched = _enriched(asn, picked)
+    enriched = _within({prefix: (_holder_and_roa, asn, prefix, deadline) for prefix, _first, _why in picked},
+                       _WORKERS, deadline - time.monotonic())
+    enriched = {prefix: found or ('-', '-', 'no answer in time') for prefix, found in enriched.items()}
     records = [{'fields': [
         {'name': 'Prefix', 'value': prefix},
         {'name': 'Holder', 'value': enriched[prefix][0]},
@@ -229,17 +243,17 @@ def _announced_section(asn, announced, consistency):
 
 def _autonomous_system(asn):
     """The card for an AS number: its registry record, its announced prefixes and the ones that stand out."""
-    calls = {'whois': _whois_url(asn),
-             'announced': _stats_url('announced-prefixes', resource=asn),
-             'consistency': _stats_url('as-routing-consistency', resource=asn)}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(calls)) as pool:
-        answers = dict(zip(calls, pool.map(_data, calls.values())))
+    deadline = time.monotonic() + _DEADLINE_SECONDS
+    answers = _within({'whois': (_data, _whois_url(asn)),
+                       'announced': (_data, _stats_url('announced-prefixes', resource=asn)),
+                       'consistency': (_data, _stats_url('as-routing-consistency', resource=asn))},
+                      3, _FIRST_SECONDS)
     if all(answer is None for answer in answers.values()):
         return {'messages': [{'text': 'The RIPE WHOIS lookup failed; see the bot log for details.'}]}
     fields = _fields(answers['whois']) if answers['whois'] else []
     table = None
     if answers['announced']:
-        counts, table = _announced_section(asn, answers['announced'], answers['consistency'])
+        counts, table = _announced_section(asn, answers['announced'], answers['consistency'], deadline)
         fields += counts
     if not fields:
         return {'messages': [{'text': f'RIPEstat has no records for `{sanitize_inline(asn)}`.'}]}
