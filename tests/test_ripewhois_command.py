@@ -1,4 +1,4 @@
-"""ripewhois shows RIPEstat's registry records for an IPv4 address as one card, whatever the registry."""
+"""ripewhois: RIPEstat's registry records and routing for an IPv4 address or a range, and an AS's announced prefixes."""
 
 import importlib
 import json
@@ -18,17 +18,35 @@ RECORDED = json.loads((REPO_ROOT / 'tests' / 'fixtures' / 'commands' / 'ripewhoi
 ANSWER = RECORDED['answer']
 
 
+NO_HISTORY = {'status': 'ok', 'data': {'query_starttime': '2000-08-01T00:00:00', 'query_endtime': '2026-12-21T16:00:00',
+                                       'by_origin': []}}
+
+
 def _run(value, payload=None, status=200, raise_exc=None, key=None):
-    """process() with the API answering `payload`: (the rendered message or None, the requests made)."""
+    """process() with RIPE WHOIS answering `payload`, and RIPEstat an empty routing history and a valid ROA.
+
+    Returns (the rendered message or None, the requests made).
+    """
     with harness._isolated(REPO_ROOT) as wire:
         command = importlib.import_module('commands.ripewhois.command')
         if key:
             command.settings.APIURL['ripewhois']['key'] = key
-        wire.calls, wire.status, wire.raise_exc = [], status, raise_exc
-        wire.payload = ANSWER if payload is None else payload
+        calls = []
+
+        def request(method, url, headers=None, **kwargs):
+            calls.append({'url': str(url)})
+            if '/routing-history/' in str(url):
+                return harness._Response(200, NO_HISTORY)
+            if '/rpki-validation/' in str(url):
+                return harness._Response(200, {'status': 'ok', 'data': {'status': 'valid'}})
+            if raise_exc:
+                raise raise_exc
+            return harness._Response(status, ANSWER if payload is None else payload)
+
+        wire.request = request
         result = command.process('@ripewhois', 'soc', 'alice', [value], [], None)
         message = to_legacy(result)['messages'][0] if result else None
-        return message, wire.calls
+        return message, calls
 
 
 def _rows(message):
@@ -47,7 +65,10 @@ def _answer(*records, authorities=('ripe',)):
 class RipewhoisTests(unittest.TestCase):
     def test_the_recorded_answer_from_arin(self):
         message, calls = _run('8.8.8.8')
-        self.assertEqual([call['url'] for call in calls], ['https://stat.ripe.net/data/whois/data.json?resource=8.8.8.8'])
+        self.assertEqual(sorted(call['url'] for call in calls), [
+            'https://stat.ripe.net/data/routing-history/data.json?resource=8.8.8.8',
+            'https://stat.ripe.net/data/rpki-validation/data.json?resource=AS15169&prefix=8.8.8.0%2F24',
+            'https://stat.ripe.net/data/whois/data.json?resource=8.8.8.8'])
         self.assertTrue(message['text'].startswith('**RIPE WHOIS**\n\nLookup of `8.8.8.8`:'))
         self.assertEqual(_rows(message), [
             '| ***Network*** |  |',
@@ -61,8 +82,11 @@ class RipewhoisTests(unittest.TestCase):
             '| **Route Maintainer** | `MAINT-AS15169` |',
             '| **Country** | :flag-us: `US` |',
             '| **Registry** | `ARIN` |',
+            '| ***Routing*** |  |',
+            '| **Routing history** | `no announcement seen` |',
+            '| **ROA for the route object** | `valid` |',
         ])
-        self.assertEqual(_headers(message), ['Network', 'Owner'])
+        self.assertEqual(_headers(message), ['Network', 'Owner', 'Routing'])
 
     def test_the_registration_and_the_route_object_keep_their_own_maintainer(self):
         # For leased space they differ: the holder's maintainer, the announcer's (#541).
@@ -78,8 +102,9 @@ class RipewhoisTests(unittest.TestCase):
 
     def test_a_cidr_range_is_looked_up_as_it_is(self):
         message, calls = _run('193.0.0.0/21', _answer([('inetnum', '193.0.0.0 - 193.0.7.255'), ('netname', 'RIPE-NCC')]))
-        self.assertEqual([call['url'] for call in calls],
-                         ['https://stat.ripe.net/data/whois/data.json?resource=193.0.0.0/21'])
+        self.assertEqual(sorted(call['url'] for call in calls), [
+            'https://stat.ripe.net/data/routing-history/data.json?resource=193.0.0.0%2F21',
+            'https://stat.ripe.net/data/whois/data.json?resource=193.0.0.0/21'])
         self.assertTrue(message['text'].startswith('**RIPE WHOIS**\n\nLookup of `193.0.0.0/21`:'))
 
     def test_a_ripe_record_in_lower_case(self):
@@ -94,6 +119,8 @@ class RipewhoisTests(unittest.TestCase):
             '| **Organisation** | `RIPE Network Coordination Centre` |',
             '| **Country** | :flag-nl: `NL` |',
             '| **Registry** | `RIPE` |',
+            '| ***Routing*** |  |',
+            '| **Routing history** | `no announcement seen` |',
         ])
 
     def test_several_countries_are_listed_without_flags(self):
@@ -129,11 +156,13 @@ class RipewhoisTests(unittest.TestCase):
 
 
 def _call_key(url):
-    """`<data call>:<resource>`, `rpki-validation:<prefix>` for a ROA check: what a RIPEstat request asks."""
+    """`<data call>:<resource>`, `rpki-validation:<origin>:<prefix>` for a ROA check: what a RIPEstat request asks."""
     parts = urllib.parse.urlsplit(url)
     call = parts.path.rstrip('/').split('/')[-2]
     query = dict(urllib.parse.parse_qsl(parts.query))
-    return f"{call}:{query.get('prefix') or query.get('resource')}"
+    if call == 'rpki-validation':
+        return f"{call}:{query.get('resource')}:{query.get('prefix')}"
+    return f"{call}:{query.get('resource')}"
 
 
 def _ok(data):
@@ -157,14 +186,14 @@ AS_ANSWERS = {
     'whois:198.51.100.0/24': _ok({'records': [[{'key': 'netname', 'value': 'STEADY-NET'}, {'key': 'mnt-by', 'value': 'EXAMPLE-MNT'}]]}),
     'whois:203.0.113.0/24': _ok({'records': [[{'key': 'org-name', 'value': 'Lessor BV'}, {'key': 'mnt-by', 'value': 'LESSOR-MNT'}]]}),
     'whois:192.0.2.0/23': _ok({'records': [[{'key': 'descr', 'value': 'Other Holder'}, {'key': 'mnt-by', 'value': 'OTHER-MNT'}]]}),
-    'rpki-validation:198.51.100.0/24': _ok({'status': 'valid'}),
-    'rpki-validation:203.0.113.0/24': _ok({'status': 'unknown'}),
-    'rpki-validation:192.0.2.0/23': _ok({'status': 'invalid_asn'}),
+    'rpki-validation:AS64500:198.51.100.0/24': _ok({'status': 'valid'}),
+    'rpki-validation:AS64500:203.0.113.0/24': _ok({'status': 'unknown'}),
+    'rpki-validation:AS64500:192.0.2.0/23': _ok({'status': 'invalid_asn'}),
 }
 
 
-def _run_as(value='AS64500', answers=None, fail=(), slow=(), settings=None):
-    """process() for an AS number, each RIPEstat request answered by its _call_key().
+def _run_stat(value='AS64500', answers=None, fail=(), slow=(), settings=None):
+    """process() for `value`, each RIPEstat request answered by its _call_key() in `answers`.
 
     `fail`: keys whose request raises; `slow`: keys whose request takes longer than the fan-out may wait.
     Returns (the rendered message or None, the text and card lines as one string, the keys asked).
@@ -187,7 +216,7 @@ def _run_as(value='AS64500', answers=None, fail=(), slow=(), settings=None):
 
         wire.request = request
         if slow:
-            command._FIRST_SECONDS, command._DEADLINE_SECONDS = 0.1, 0.2
+            command._FIRST_SECONDS, command._DEADLINE_SECONDS, command._ROA_SECONDS = 0.1, 0.2, 0.05
         started = time.monotonic()
         result = command.process('@ripewhois', 'soc', 'alice', [value], [], None)
         took = time.monotonic() - started
@@ -207,7 +236,7 @@ class AutonomousSystemTests(unittest.TestCase):
     """An AS number: its record, its announced prefixes, and the ones that stand out (#541)."""
 
     def test_the_counts_come_first_then_the_prefixes_that_stand_out(self):
-        message, _, _, _ = _run_as()
+        message, _, _, _ = _run_stat()
         rows = _rows(message)
         for expected in ('| **AS** | `AS64500` |', '| **AS Name** | `EXAMPLE-AS` |', '| **Org ID** | `ORG-EX1-RIPE` |',
                          '| **Maintainer** | `EXAMPLE-MNT` |',
@@ -225,13 +254,14 @@ class AutonomousSystemTests(unittest.TestCase):
         ])
 
     def test_it_asks_ripestat_for_the_record_the_prefixes_and_each_shown_prefix(self):
-        _, _, asked, _ = _run_as()
+        _, _, asked, _ = _run_stat()
         self.assertEqual(sorted(asked[:3]), ['announced-prefixes:AS64500', 'as-routing-consistency:AS64500', 'whois:AS64500'])
-        self.assertEqual(sorted(asked[3:]), sorted(f'{call}:{prefix}' for call in ('whois', 'rpki-validation')
-                                                   for prefix in ('198.51.100.0/24', '203.0.113.0/24', '192.0.2.0/23')))
+        prefixes = ('198.51.100.0/24', '203.0.113.0/24', '192.0.2.0/23')
+        self.assertEqual(sorted(asked[3:]), sorted([f'whois:{prefix}' for prefix in prefixes] +
+                                                   [f'rpki-validation:AS64500:{prefix}' for prefix in prefixes]))
 
     def test_max_prefixes_bounds_the_lookups_and_the_rest_are_counted(self):
-        message, _, asked, _ = _run_as(settings={'MAX_PREFIXES': 1})
+        message, _, asked, _ = _run_stat(settings={'MAX_PREFIXES': 1})
         self.assertIn('| **Holder and ROA shown** | `1 of 3` |', _rows(message))
         self.assertEqual(len(_table(message)), 1)
         self.assertTrue(_table(message)[0].startswith('| `203.0.113.0/24` |'))
@@ -240,7 +270,7 @@ class AutonomousSystemTests(unittest.TestCase):
     def test_the_largest_come_first_when_nothing_stands_out(self):
         answers = dict(AS_ANSWERS, **{'announced-prefixes:AS64500': _ok({**WINDOW, 'prefixes': [STEADY, dict(STEADY, prefix='192.0.2.0/23')]}),
                                       'as-routing-consistency:AS64500': _ok({'prefixes': []})})
-        message, _, _, _ = _run_as(answers=answers, settings={'MAX_PREFIXES': 1})
+        message, _, _, _ = _run_stat(answers=answers, settings={'MAX_PREFIXES': 1})
         self.assertTrue(_table(message)[0].startswith('| `192.0.2.0/23` |'))
 
     def test_the_sourceapp_goes_with_every_request_when_set(self):
@@ -254,39 +284,39 @@ class AutonomousSystemTests(unittest.TestCase):
         self.assertTrue(all('sourceapp=example-soc' in url for url in urls), urls)
 
     def test_a_prefix_whose_lookups_fail_keeps_its_row(self):
-        message, _, _, _ = _run_as(fail=('whois:203.0.113.0/24', 'rpki-validation:203.0.113.0/24'))
-        self.assertIn('| `203.0.113.0/24` | `-` | `-` | `-` | `2026-12-12T08:00:00` | `new in the window` |', _table(message))
+        message, _, _, _ = _run_stat(fail=('whois:203.0.113.0/24', 'rpki-validation:AS64500:203.0.113.0/24'))
+        self.assertIn('| `203.0.113.0/24` | `-` | `-` | `no answer` | `2026-12-12T08:00:00` | `new in the window` |', _table(message))
 
     def test_a_prefix_that_takes_too_long_is_shown_without_an_answer(self):
-        message, _, _, _ = _run_as(slow=('rpki-validation:203.0.113.0/24',))
+        message, _, _, _ = _run_stat(slow=('rpki-validation:AS64500:203.0.113.0/24',))
         self.assertIn('| `203.0.113.0/24` | `-` | `-` | `no answer in time` | `2026-12-12T08:00:00` | `new in the window` |',
                       _table(message))
 
     def test_a_first_call_that_takes_too_long_costs_its_part_only(self):
-        message, _, _, _ = _run_as(slow=('as-routing-consistency:AS64500',))
+        message, _, _, _ = _run_stat(slow=('as-routing-consistency:AS64500',))
         rows = _rows(message)
         self.assertIn('| **Without a route object** | `no answer` |', rows)
         self.assertIn('| **New in the window** | `1` |', rows)
         self.assertEqual(len(_table(message)), 3)
 
     def test_the_whole_lookup_ends_by_its_deadline(self):
-        _, _, asked, took = _run_as(slow=('rpki-validation:203.0.113.0/24', 'whois:192.0.2.0/23'))
+        _, _, asked, took = _run_stat(slow=('rpki-validation:AS64500:203.0.113.0/24', 'whois:192.0.2.0/23'))
         self.assertLess(took, 0.3)
         # The prefix whose whois answered after the deadline does not go on to ask for its ROA.
-        self.assertNotIn('rpki-validation:192.0.2.0/23', asked)
+        self.assertNotIn('rpki-validation:AS64500:192.0.2.0/23', asked)
 
     def test_without_the_prefixes_the_record_is_still_shown(self):
-        message, _, _, _ = _run_as(fail=('announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
+        message, _, _, _ = _run_stat(fail=('announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
         self.assertIn('| **AS Name** | `EXAMPLE-AS` |', _rows(message))
         self.assertEqual(_table(message), [])
 
     def test_when_ripestat_answers_nothing_the_lookup_says_it_failed(self):
-        message, rendered, _, _ = _run_as(fail=('whois:AS64500', 'announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
+        message, rendered, _, _ = _run_stat(fail=('whois:AS64500', 'announced-prefixes:AS64500', 'as-routing-consistency:AS64500'))
         self.assertEqual(message['text'], 'The RIPE WHOIS lookup failed; see the bot log for details.')
         self.assertNotIn(harness.EXCTEXT, rendered)
 
     def test_an_as_with_no_records_and_no_prefixes(self):
-        message, _, _, _ = _run_as(answers={'whois:AS64500': _ok({'records': []}),
+        message, _, _, _ = _run_stat(answers={'whois:AS64500': _ok({'records': []}),
                                          'announced-prefixes:AS64500': _ok({**WINDOW, 'prefixes': []})})
         self.assertIn('| **Announced** | `0` |', _rows(message))
 
@@ -294,17 +324,17 @@ class AutonomousSystemTests(unittest.TestCase):
         # A lease token in a `descr` runs to 200 characters; the answer reaches the AI in 4,000.
         token = '-----BEGIN TOKEN-----' + 'e5' * 64 + '-----END TOKEN-----'
         answers = dict(AS_ANSWERS, **{'whois:203.0.113.0/24': _ok({'records': [[{'key': 'descr', 'value': token}]]})})
-        message, _, _, _ = _run_as(answers=answers)
+        message, _, _, _ = _run_stat(answers=answers)
         self.assertIn(f'| `203.0.113.0/24` | `{token[:80]}` |', _table(message)[0])
 
     def test_an_as_number_the_registry_writes_without_as_is_shown_with_it(self):
         answers = dict(AS_ANSWERS, **{'whois:AS64500': _ok({'records': [[{'key': 'aut-num', 'value': '64500'}]]})})
-        self.assertIn('| **AS** | `AS64500` |', _rows(_run_as(answers=answers)[0]))
+        self.assertIn('| **AS** | `AS64500` |', _rows(_run_stat(answers=answers)[0]))
 
     def test_the_as_number_is_taken_in_any_case(self):
         for value in ('as64500', 'AS64500'):
             with self.subTest(value=value):
-                self.assertIn('whois:AS64500', _run_as(value)[2])
+                self.assertIn('whois:AS64500', _run_stat(value)[2])
 
     # Every string in these answers comes from whoever registered or announced the space.
     def test_hostile_registry_and_routing_text_stays_in_its_code_span(self):
@@ -315,8 +345,135 @@ class AutonomousSystemTests(unittest.TestCase):
                                                      'prefixes': [dict(NEW, timelines=[{'starttime': hostile}]),
                                                                   {'prefix': hostile, 'timelines': []}]})
         answers['whois:203.0.113.0/24'] = _ok({'records': [[{'key': 'org-name', 'value': hostile}, {'key': 'mnt-by', 'value': hostile}]]})
-        answers['rpki-validation:203.0.113.0/24'] = _ok({'status': hostile})
-        _, rendered, _, _ = _run_as(answers=answers)
+        answers['rpki-validation:AS64500:203.0.113.0/24'] = _ok({'status': hostile})
+        _, rendered, _, _ = _run_stat(answers=answers)
+        problems, reached = harness._escapes(rendered)
+        self.assertTrue(reached)
+        self.assertEqual(set(problems), set())
+
+
+HISTORY_END = '2026-12-21T16:00:00'
+
+
+def _announced(prefix, *spans):
+    return {'prefix': prefix, 'timelines': [{'starttime': start, 'endtime': end} for start, end in spans]}
+
+
+def _history(*by_origin):
+    return _ok({'query_starttime': '2000-08-01T00:00:00', 'query_endtime': HISTORY_END,
+                'by_origin': [{'origin': origin, 'prefixes': list(prefixes)} for origin, *prefixes in by_origin]})
+
+
+# Leased space: registered with one origin (the route object), announced now by another,
+# and by others before it. A /0-like leak and a more specific that misses the address too.
+ADDRESS = '198.51.100.7'
+IP_ANSWERS = {
+    f'whois:{ADDRESS}': _ok({'authorities': ['ripe'],
+                             'records': [[{'key': 'inetnum', 'value': '198.51.100.0 - 198.51.100.255'},
+                                          {'key': 'org', 'value': 'ORG-LESSOR1-RIPE'}, {'key': 'mnt-by', 'value': 'LESSOR-MNT'}]],
+                             'irr_records': [[{'key': 'route', 'value': '198.51.100.0/24'}, {'key': 'origin', 'value': 'AS64501'}]]}),
+    f'routing-history:{ADDRESS}': _history(
+        ('64500', _announced('198.51.100.0/24', ('2026-12-09T00:00:00', '2026-12-20T23:59:59'), ('2026-12-21T00:00:00', HISTORY_END))),
+        ('64501', _announced('198.51.100.0/24', ('2025-01-01T00:00:00', '2026-11-30T23:59:59')),
+                  _announced('198.51.100.0/22', ('2024-01-01T00:00:00', HISTORY_END))),
+        ('64502', _announced('0.0.0.0/1', ('2008-05-05T00:00:00', '2008-05-16T23:59:59'))),
+        ('64503', _announced('198.51.100.128/25', ('2026-12-01T00:00:00', HISTORY_END)))),
+    'rpki-validation:AS64500:198.51.100.0/24': _ok({'status': 'invalid_asn'}),
+    'rpki-validation:AS64501:198.51.100.0/24': _ok({'status': 'valid'}),
+}
+
+
+class RoutingTests(unittest.TestCase):
+    """An address or a range: who announces it now, whether a ROA covers that, and who announced it before (#541)."""
+
+    def test_who_announces_it_now_whether_a_roa_covers_that_and_who_did_before(self):
+        message, _, _, _ = _run_stat(ADDRESS, IP_ANSWERS)
+        rows = _rows(message)
+        for expected in ('| **Org ID** | `ORG-LESSOR1-RIPE` |', '| **Origin AS** | `AS64501` |',
+                         '| **Announced now by** | `AS64500` |', '| **Announced as** | `198.51.100.0/24` |',
+                         '| **ROA** | `invalid_asn` |', '| **ROA for the route object** | `valid` |',
+                         '| **Origins seen** | `3` |', '| **Seen since** | `2024-01-01T00:00:00` |',
+                         '| **History shown** | `4 of 4` |'):
+            self.assertIn(expected, rows)
+        # The most recent first; the leak wider than a /8 is left out.
+        self.assertEqual(_table(message), [
+            '| `AS64503` | `198.51.100.128/25` | `2026-12-01T00:00:00` | `now` |',
+            '| `AS64500` | `198.51.100.0/24` | `2026-12-09T00:00:00` | `now` |',
+            '| `AS64501` | `198.51.100.0/22` | `2024-01-01T00:00:00` | `now` |',
+            '| `AS64501` | `198.51.100.0/24` | `2025-01-01T00:00:00` | `2026-11-30T23:59:59` |',
+        ])
+
+    def test_it_asks_for_the_roa_of_the_announcement_and_of_the_route_object(self):
+        _, _, asked, _ = _run_stat(ADDRESS, IP_ANSWERS)
+        self.assertEqual(sorted(asked), [f'routing-history:{ADDRESS}', 'rpki-validation:AS64500:198.51.100.0/24',
+                                         'rpki-validation:AS64501:198.51.100.0/24', f'whois:{ADDRESS}'])
+
+    def test_a_route_object_for_the_announcement_is_checked_once(self):
+        answers = dict(IP_ANSWERS)
+        answers[f'whois:{ADDRESS}'] = _ok({'irr_records': [[{'key': 'route', 'value': '198.51.100.0/24'},
+                                                           {'key': 'origin', 'value': 'AS64500'}]]})
+        message, _, asked, _ = _run_stat(ADDRESS, answers)
+        self.assertEqual([key for key in asked if key.startswith('rpki')], ['rpki-validation:AS64500:198.51.100.0/24'])
+        self.assertNotIn('ROA for the route object', message['text'])
+
+    def test_a_more_specific_announcement_that_misses_the_address_does_not_cover_it(self):
+        answers = dict(IP_ANSWERS)
+        answers[f'routing-history:{ADDRESS}'] = _history(
+            ('64503', _announced('198.51.100.128/25', ('2026-12-01T00:00:00', HISTORY_END))),
+            ('64501', _announced('198.51.100.0/24', ('2025-01-01T00:00:00', '2026-11-30T23:59:59'))))
+        message, _, asked, _ = _run_stat(ADDRESS, answers)
+        rows = _rows(message)
+        self.assertIn('| **Announced now by** | `no route covers it now` |', rows)
+        self.assertNotIn('| **ROA** |', '\n'.join(rows))
+        self.assertIn('| **ROA for the route object** | `valid` |', rows)
+        self.assertEqual([key for key in asked if key.startswith('rpki')], ['rpki-validation:AS64501:198.51.100.0/24'])
+
+    def test_the_most_recent_ten_are_shown_and_the_rest_counted(self):
+        answers = dict(IP_ANSWERS)
+        answers[f'routing-history:{ADDRESS}'] = _history(*[
+            (str(64500 + n), _announced('198.51.100.0/24', (f'2026-{n:02d}-01T00:00:00', f'2026-{n:02d}-10T00:00:00')))
+            for n in range(1, 13)])
+        message, _, _, _ = _run_stat(ADDRESS, answers)
+        self.assertIn('| **History shown** | `10 of 12` |', _rows(message))
+        table = _table(message)
+        self.assertEqual(len(table), 10)
+        self.assertTrue(table[0].startswith('| `AS64512` |'))
+
+    def test_without_a_routing_history_the_registry_record_and_the_route_objects_roa_remain(self):
+        message, rendered, _, _ = _run_stat(ADDRESS, IP_ANSWERS, fail=(f'routing-history:{ADDRESS}',))
+        rows = _rows(message)
+        for expected in ('| **Org ID** | `ORG-LESSOR1-RIPE` |', '| **Routing history** | `no answer` |',
+                         '| **ROA for the route object** | `valid` |'):
+            self.assertIn(expected, rows)
+        self.assertNotIn(harness.EXCTEXT, rendered)
+
+    def test_a_slow_routing_history_costs_its_part_only(self):
+        message, _, _, took = _run_stat(ADDRESS, IP_ANSWERS, slow=(f'routing-history:{ADDRESS}',))
+        self.assertLess(took, 0.3)
+        self.assertIn('| **Routing history** | `no answer` |', _rows(message))
+        self.assertIn('| **Org ID** | `ORG-LESSOR1-RIPE` |', _rows(message))
+
+    def test_an_announcement_of_unregistered_space_is_shown(self):
+        answers = dict(IP_ANSWERS)
+        answers[f'whois:{ADDRESS}'] = _ok({'records': []})
+        message, _, _, _ = _run_stat(ADDRESS, answers)
+        self.assertIn('| **Announced now by** | `AS64500` |', _rows(message))
+
+    def test_a_range_is_covered_by_the_announcements_as_wide_or_wider(self):
+        answers = {key.replace(ADDRESS, '198.51.100.0/24'): value for key, value in IP_ANSWERS.items()}
+        message, _, _, _ = _run_stat('198.51.100.0/24', answers)
+        self.assertIn('| **Announced now by** | `AS64500` |', _rows(message))
+
+    # Every string in these answers comes from whoever announced the space or registered the ROA.
+    def test_hostile_routing_text_stays_in_its_code_span(self):
+        hostile = harness.HOSTILE
+        answers = dict(IP_ANSWERS)
+        answers[f'routing-history:{ADDRESS}'] = _ok({'query_endtime': HISTORY_END, 'by_origin': [
+            {'origin': hostile, 'prefixes': [_announced('198.51.100.0/24', (hostile, HISTORY_END))]},
+            {'origin': '64500', 'prefixes': [_announced(hostile, ('2026-12-01T00:00:00', HISTORY_END)),
+                                             _announced('198.51.100.0/24', ('2026-12-01T00:00:00', hostile))]}]})
+        answers['rpki-validation:AS64501:198.51.100.0/24'] = _ok({'status': hostile})
+        _, rendered, _, _ = _run_stat(ADDRESS, answers)
         problems, reached = harness._escapes(rendered)
         self.assertTrue(reached)
         self.assertEqual(set(problems), set())

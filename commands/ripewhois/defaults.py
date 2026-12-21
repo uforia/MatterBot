@@ -18,8 +18,9 @@ HELP = {
     'DEFAULT': {
         'args': '<IPv4 address, CIDR range or AS number>',
         'desc': 'Query RIPEstat: for an address or a range its registry record (holder, '
-                'maintainers, origin AS); for an AS number its record, the prefixes it '
-                'announced in the last two weeks, and the holder and ROA status of the '
-                'ones that stand out.',
+                'maintainers, origin AS), which AS announces it now and whether a ROA covers '
+                'that, and which ASes announced it before; for an AS number its record, the '
+                'prefixes it announced in the last two weeks, and the holder and ROA status '
+                'of the ones that stand out.',
     },
 }
