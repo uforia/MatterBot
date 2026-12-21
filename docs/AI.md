@@ -324,7 +324,11 @@ AI:
 ```
 
 - The plan runs for the indicators a message names, and for a pivot it approves.
-  It does not run again for indicators from earlier in the thread.
+  It does not run for indicators from earlier in the thread that the message
+  does not name. For one it names again, it runs only the lookups no earlier
+  reply got an answer from: a source that returned data, or "no data", is not
+  asked again, and one that failed or was cut by the budget is. The model is
+  told so. The same holds for the lookup rules.
 - The model reads the results and may add lookups of its own, for detail, with
   what is left of `max_tool_calls_per_turn`. Keep a plan shorter than that limit.
 - A planned lookup is checked like any other: a module that is blocked, or that

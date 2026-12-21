@@ -3126,6 +3126,89 @@ class LookupRuleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ai_analyst.normalise_lookup_rules(empty, {}), {})
 
 
+def _answered(footer, text='Nothing on it.'):
+    """A reply of the analyst's whose source footer reads `_Queried {footer}_`."""
+    return _reply(f'{text}\n\n_Queried {footer}_')
+
+
+class PlanRepeatTests(unittest.IsolatedAsyncioTestCase):
+    """The plan does not repeat a lookup an earlier reply got an answer from (#542)."""
+
+    PLAN = {'lookup_plan': {'domain': ['circlpdns', 'crtsh']}}
+
+    def test_ok_and_no_data_are_answers_and_a_failure_is_not(self):
+        text = ('Clean.\n\n_Queried `evil.example.com`: circlpdns → ok, crtsh → no data, '
+                'urlscan → failed; `  other.example.com`: circlpdns → ok_')
+        self.assertEqual(ai_analyst.answered_lookups(text),
+                         {('circlpdns', 'evil.example.com'), ('crtsh', 'evil.example.com'),
+                          ('circlpdns', 'other.example.com')})
+
+    def test_the_whole_thread_is_read_not_just_the_history_the_model_sees(self):
+        posts = [_user('@ai check evil.example.com'),
+                 _answered('`evil.example.com`: circlpdns → ok', 'First.'),
+                 _user('@ai and then?'), _reply('Second.', msg_id='m2'),
+                 _user('@ai and now?'), _reply('Third.', msg_id='m3')]
+        state = ai_analyst.reconstruct(posts, BOT, 'compact', 2, '@ai')
+        self.assertEqual(len(state.history), 2)
+        self.assertEqual(state.answered, {('circlpdns', 'evil.example.com')})
+
+    async def test_an_answer_posted_as_a_card_keeps_its_footer_for_later_turns(self):
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('Verdict for `evil.example.com`: NO KNOWN BAD -- nothing.\n\n'
+                                                '- circlpdns: two old records.')]),
+                               poster=poster, config=dict(self.PLAN, cards=True)),
+                      '@ai check evil.example.com')
+        posted = _reply_post(poster)
+        self.assertTrue(posted['props'].get('attachments'))
+        thread = [_user('@ai check evil.example.com'),
+                  {'user_id': BOT, 'message': posted['message'], 'props': posted['props']}]
+        state = ai_analyst.reconstruct(thread, BOT, 'compact', 20, '@ai')
+        self.assertEqual(state.answered, {('circlpdns', 'evil.example.com'), ('crtsh', 'evil.example.com')})
+
+    async def _again(self, footer, message='@ai check evil.example.com again', config=None):
+        thread = [{'id': 'p1', **_user('@ai check evil.example.com')}, {'id': 'p2', **_answered(footer)}]
+        executor, llm = StubExecutor(), FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, thread=thread, executor=executor, config=config or self.PLAN),
+                      message, post_id='p3')
+        return executor, llm.requests[0]['messages'][0]['content']
+
+    async def test_a_lookup_that_returned_earlier_is_not_run_again(self):
+        executor, system = await self._again('`evil.example.com`: circlpdns → ok')
+        self.assertEqual([c['module'] for c in executor.calls], ['crtsh'])
+        self.assertIn(ai_analyst.PLAN_NOTE, system)
+        self.assertIn(ai_analyst.PLAN_SKIPPED_NOTE, system)
+
+    async def test_no_data_counts_and_a_failure_is_run_again(self):
+        executor, _system = await self._again('`evil.example.com`: circlpdns → no data, crtsh → failed')
+        self.assertEqual([c['module'] for c in executor.calls], ['crtsh'])
+
+    async def test_with_everything_answered_nothing_runs_and_the_model_is_told(self):
+        executor, system = await self._again('`evil.example.com`: circlpdns → ok, crtsh → ok')
+        self.assertEqual(executor.calls, [])
+        self.assertNotIn(ai_analyst.PLAN_NOTE, system)
+        self.assertIn(ai_analyst.PLAN_SKIPPED_NOTE, system)
+
+    async def test_another_indicator_still_gets_the_whole_plan(self):
+        executor, _system = await self._again('`evil.example.com`: circlpdns → ok, crtsh → ok',
+                                              message='@ai and other.example.com?')
+        self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls],
+                         [('circlpdns', 'other.example.com'), ('crtsh', 'other.example.com')])
+
+    async def test_nothing_skipped_no_note(self):
+        _executor, system = await self._again('`other.example.com`: circlpdns → ok')
+        self.assertNotIn(ai_analyst.PLAN_SKIPPED_NOTE, system)
+
+    async def test_a_rule_does_not_repeat_a_lookup_that_returned_earlier(self):
+        thread = [{'id': 'p1', **_user('@ai check 45.56.127.98')},
+                  {'id': 'p2', **_answered('`45.56.127.98`: greynoise → ok')}]
+        executor = ByModuleExecutor({'abuseipdb': LookupRuleTests.ABUSE, 'ipinfo': LookupRuleTests.TABLE})
+        await _handle(_analyst(FakeLLM([_answer('ok')]), thread=thread, executor=executor,
+                               config=LookupRuleTests.CONFIG, registry=_ip_registry()),
+                      '@ai check 45.56.127.98 again', post_id='p3')
+        self.assertEqual([c['module'] for c in executor.calls],
+                         ['abuseipdb', 'ipinfo', 'proxycheck', 'vpndetection'])
+
+
 class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
     async def _system(self, config=None):
         llm = FakeLLM([_answer('ok')])

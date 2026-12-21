@@ -646,6 +646,7 @@ class ThreadState(object):
         self.pending = {}           # indicator -> type; proposed, awaiting a yes
         self.mode = mode            # 'compact' | 'full'
         self.tool_calls_used = 0    # tools already spent in this thread
+        self.answered = set()       # (module, indicator) an earlier reply got an answer from
 
 
 def apply_user_message(state, text, bind):
@@ -718,6 +719,11 @@ def reconstruct(posts, bot_id, default_mode, max_history_turns, bind):
             open_reply_id = None
             apply_user_message(state, message, bind)
             state.history.append({'role': 'user', 'content': message})
+    # What the earlier replies got answers from, read off their source footers
+    # before the cap below: a lookup 30 turns ago is still not worth repeating.
+    for turn in state.history:
+        if turn['role'] == 'assistant':
+            state.answered |= answered_lookups(turn['content'])
     # Bound the model's context, NOT its authorization: the cap trims history only.
     # authorized/pending/mode/budget were folded from every post above, so an
     # indicator named 30 turns ago stays approved after it scrolls out of context.
@@ -1704,16 +1710,30 @@ _QUERIED_FOOTER_RE = re.compile(r'(?m)^_Queried (.+)_$')
 _QUERIED_PART_RE = re.compile(r'`([^`]+)`: ([^;]+)')
 
 
-def queried_ok(text):
-    """{(module, indicator)} for the lookups a reply's source footer reports as ok."""
+def _footer_lookups(text, statuses):
+    """{(module, query as written)} for the lookups a reply's source footer reports with one of `statuses`."""
     done = set()
     for footer in _QUERIED_FOOTER_RE.findall(text or ''):
         for query, results in _QUERIED_PART_RE.findall(footer):
             for result in results.split(','):
                 name, _arrow, status = result.strip().partition(' → ')
-                if status.strip() == 'ok':
+                if status.strip() in statuses:
                     done.add((name.strip(), query))
     return done
+
+
+def queried_ok(text):
+    """{(module, indicator)} for the lookups a reply's source footer reports as ok."""
+    return _footer_lookups(text, ('ok',))
+
+
+def answered_lookups(text):
+    """{(module, indicator)} for the lookups a reply got an answer from: ok, or no data.
+
+    "No data" is an answer too. A lookup that failed, timed out or was cut is
+    not, and is worth running again. The indicator is classified, as the plan's are.
+    """
+    return {(name, cmdutils.classify(query)[0]) for name, query in _footer_lookups(text, ('ok', 'no data'))}
 
 
 def normalise_followup_verdicts(value):
@@ -1803,9 +1823,19 @@ def hunt_request(text, bind, languages):
 
 # Added to the system prompt on a turn where the lookup plan ran. Without it the
 # model repeats the lookups it finds already answered, and spends the turn's
-# budget on them.
-PLAN_NOTE = ('The standard lookups for the indicators in this message have already been '
-             'run; their results follow it. Do not repeat them.')
+# budget on them. The plan's calls reach the model as an assistant turn, so it
+# reads them as its own; the note says whose they are, or it apologises for
+# lookups the bot ran on an indicator the analyst asked it to leave alone (#542).
+PLAN_NOTE = ('The bot ran its standard lookups on every indicator in this message before you '
+             'read it; you did not choose them. Their results follow. Do not repeat them. If '
+             'the analyst asked for one of these not to be looked up, say the bot looked it '
+             'up anyway; do not present it as your own choice.')
+
+# Added when the plan left out lookups an earlier reply in the thread already got
+# an answer from. Without it the model, seeing no result for them this turn, asks
+# for them again and spends the budget on what the thread already says (#542).
+PLAN_SKIPPED_NOTE = ('Standard lookups that already returned earlier in this thread were not run '
+                     'again; use what the thread says about them.')
 
 # A planned lookup that ended in one of these left the answer short of a source
 # it normally rests on. 'no data' is not among them: that is a result.
@@ -2431,8 +2461,7 @@ class AIAnalyst(object):
         # at a time: when the budget ends the plan early, every indicator has had
         # the modules its list starts with, instead of the first indicator having
         # had all of its list and the last one none. The rules are dealt alike.
-        plans = [(value, self.lookup_plan.get(state.authorized.get(value), ()))
-                 for value in sorted(named)]
+        plans = [(value, self._planned_for(value, state, ctx)) for value in sorted(named)]
         planned = [(modules[rank], value)
                    for rank in range(max((len(modules) for _value, modules in plans), default=0))
                    for value, modules in plans if rank < len(modules)]
@@ -2455,9 +2484,19 @@ class AIAnalyst(object):
         return ([{'role': 'assistant', 'content': '', 'tool_calls': done.calls}] + done.results,
                 len(done.calls))
 
+    def _planned_for(self, value, state, ctx):
+        """The plan's modules for one indicator, less those an earlier reply got an answer from (#542)."""
+        modules = self.lookup_plan.get(state.authorized.get(value), ())
+        again = [module for module in modules if (module, value) in state.answered]
+        if again:
+            log.info('ai: plan skips %s for %s: answered earlier in the thread', ', '.join(again), value)
+            ctx.setdefault('plan_skipped', []).extend((module, value) for module in again)
+        return [module for module in modules if module not in again]
+
     async def _run_rule(self, rule, value, state, ctx, sources, evidence, done):
         """One lookup rule for one indicator: its lookups, when what it waits for came back."""
-        wanted = [module for module in rule['run'] if (module, value) not in done.tried]
+        wanted = [module for module in rule['run']
+                  if (module, value) not in done.tried and (module, value) not in state.answered]
         if not wanted or not rule_fires(rule, done.answered.get((rule['when'], value))):
             return
         log.info('ai: lookup rule on %s fired for %s: %s', rule['when'], value, ', '.join(wanted))
@@ -2794,6 +2833,8 @@ class AIAnalyst(object):
         system_prompt = f'{system_prompt}\n\n{today_note()}'
         if plan_messages:
             system_prompt = f'{system_prompt}\n\n{PLAN_NOTE}'
+        if ctx.get('plan_skipped'):
+            system_prompt = f'{system_prompt}\n\n{PLAN_SKIPPED_NOTE}'
         followup_note = self._followup_note(ctx)
         if followup_note:
             system_prompt = f'{system_prompt}\n\n{followup_note}'
