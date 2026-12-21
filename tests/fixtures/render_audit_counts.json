@@ -295,8 +295,7 @@
    "echo-exposed": 1
   },
   "ripewhois": {
-   "exposed": 1,
-   "echo-breakout": 3
+   "exposed": 1
   },
   "shodan": {
    "exposed": 16,
