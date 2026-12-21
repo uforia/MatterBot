@@ -1217,12 +1217,21 @@ class ModelTextTests(unittest.IsolatedAsyncioTestCase):
         self.assertDefused(' '.join(p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)))
 
     async def test_a_query_named_in_the_progress_line_stays_in_its_code_span(self):
-        # Named before it is checked: a backtick in it must not end the span.
+        # classify() strips the query, so this one runs and is named as written:
+        # a line break in it must not end the span.
         poster = StubPoster()
-        await _handle(_analyst(FakeLLM([_tool_call('crtsh', 'x` @all `y'), _answer('Done.')]),
+        await _handle(_analyst(FakeLLM([_tool_call('crtsh', '\n\nevil.example.com'), _answer('Done.')]),
                                poster=poster), '@ai check evil.example.com')
         progress = [p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)]
-        self.assertEqual(['Checking `x @all y` with crtsh…'], progress)
+        self.assertEqual(['Checking `  evil.example.com` with crtsh…'], progress)
+
+    async def test_a_query_that_breaks_out_of_the_span_is_not_named_at_all(self):
+        # Not an indicator, so it is refused, and a refused lookup is not named (#543).
+        poster = StubPoster()
+        with self.assertLogs('MatterBot', level='WARNING'):
+            await _handle(_analyst(FakeLLM([_tool_call('crtsh', 'x` @all `y'), _answer('Done.')]),
+                                   poster=poster), '@ai check evil.example.com')
+        self.assertEqual(_posts(poster, ai_analyst.PROP_PROGRESS), [])
 
     async def test_a_query_with_a_line_break_stays_in_its_code_span_in_the_footer(self):
         # classify() strips the query, so this one runs; the footers show it as written.
@@ -2583,10 +2592,11 @@ class FooterStatusTests(unittest.TestCase):
 
 
 class ProgressLineTests(unittest.IsolatedAsyncioTestCase):
-    async def _progress(self, calls):
-        poster = StubPoster()
+    async def _progress(self, calls, config=None, poster=None, executor=None):
+        poster = poster or StubPoster()
         reply = {'content': '', 'tool_calls': calls, 'raw_message': {'role': 'assistant'}}
-        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster),
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster,
+                               executor=executor, config=config),
                       '@ai check evil.example.com and other.example.com')
         return [p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)]
 
@@ -2607,9 +2617,105 @@ class ProgressLineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(lines, ['Checking `evil.example.com` with crtsh; `other.example.com` with crtsh…'])
 
     async def test_a_module_name_the_bot_does_not_have_is_not_posted(self):
+        # Nor is the indicator: the call is refused, so nothing is being checked (#543).
         with self.assertLogs('MatterBot', level='WARNING'):
             lines = await self._progress([self._call('<b>made-up</b>', 'evil.example.com', 1)])
-        self.assertEqual(lines, ['Checking `evil.example.com`…'])
+        self.assertEqual(lines, [])
+
+
+class AnnouncedOnlyIfRunTests(unittest.IsolatedAsyncioTestCase):
+    """The progress line names a lookup only when it will run (#543)."""
+
+    _progress = ProgressLineTests._progress
+    _call = staticmethod(ProgressLineTests._call)
+
+    async def test_a_module_that_does_not_take_the_type_is_not_named(self):
+        executor = StubExecutor()
+        lines = await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                                      self._call('malwarebazaar', 'evil.example.com', 2)],
+                                     executor=executor)
+        self.assertEqual(lines, ['Checking `evil.example.com` with crtsh…'])
+        self.assertEqual([c['module'] for c in executor.calls], ['crtsh'])
+
+    async def test_an_indicator_nobody_approved_is_not_named(self):
+        with self.assertLogs('MatterBot', level='WARNING'):
+            lines = await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                                          self._call('crtsh', 'never-mentioned.example.org', 2)])
+        self.assertEqual(lines, ['Checking `evil.example.com` with crtsh…'])
+
+    async def test_a_query_that_is_not_an_indicator_is_not_named(self):
+        with self.assertLogs('MatterBot', level='WARNING'):
+            lines = await self._progress([self._call('crtsh', 'certificates for both hosts', 1)])
+        self.assertEqual(lines, [])
+
+    async def test_lookups_past_the_turn_budget_are_not_named(self):
+        executor = StubExecutor()
+        lines = await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                                      self._call('crtsh', 'other.example.com', 2)],
+                                     config={'max_tool_calls_per_turn': 1}, executor=executor)
+        self.assertEqual(lines, ['Checking `evil.example.com` with crtsh…'])
+        self.assertEqual([c['params'] for c in executor.calls], [['evil.example.com']])
+
+    async def test_lookups_past_the_thread_budget_are_not_named(self):
+        thread = [{'id': 'p1', **_user('@ai check evil.example.com')},
+                  {'id': 'p2', **_reply('Looked.', tool_calls=39)}]
+        poster = StubPoster()
+        reply = {'content': '', 'raw_message': {'role': 'assistant'}, 'tool_calls': [
+            self._call('crtsh', 'evil.example.com', 1), self._call('circlpdns', 'evil.example.com', 2)]}
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), thread=thread, poster=poster),
+                      '@ai and now?')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `evil.example.com` with crtsh…'])
+
+    async def test_a_lookup_of_the_model_the_budget_cut_is_named_under_the_answer(self):
+        poster = StubPoster()
+        await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                              self._call('crtsh', 'other.example.com', 2)],
+                             config={'max_tool_calls_per_turn': 1}, poster=poster)
+        self.assertIn('_Incomplete: `other.example.com`: crtsh (not run: lookup budget spent).',
+                      _reply_post(poster)['text'])
+
+    async def test_a_call_refused_for_another_reason_is_not_named_under_the_answer(self):
+        poster = StubPoster()
+        await self._progress([self._call('malwarebazaar', 'evil.example.com', 1)],
+                             config={'max_tool_calls_per_turn': 1}, poster=poster)
+        self.assertNotIn('Incomplete', _reply_post(poster)['text'])
+
+    async def test_after_the_plan_spent_the_budget_the_models_lookups_are_cut_and_said_so(self):
+        # The live case of #542/#543: the plan takes the whole turn, then the
+        # model asks for more. Nothing of the model's is announced; the one that
+        # would have run is named under the answer, the repeat of a planned one is not.
+        poster, executor = StubPoster(), StubExecutor()
+        reply = {'content': '', 'raw_message': {'role': 'assistant'}, 'tool_calls': [
+            self._call('crtsh', 'evil.example.com', 1), self._call('circlpdns', 'evil.example.com', 2)]}
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster, executor=executor,
+                               config={'lookup_plan': {'domain': ['circlpdns']},
+                                       'max_tool_calls_per_turn': 1}),
+                      '@ai check evil.example.com')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `evil.example.com` with circlpdns…'])
+        self.assertEqual([c['module'] for c in executor.calls], ['circlpdns'])
+        text = _reply_post(poster)['text']
+        self.assertIn('_Incomplete: `evil.example.com`: crtsh (not run: lookup budget spent).', text)
+        self.assertNotIn('circlpdns (not run', text)
+
+    async def test_the_plan_names_only_the_lookups_that_fit_the_budget(self):
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster,
+                               config={'lookup_plan': {'domain': ['circlpdns', 'crtsh']},
+                                       'max_tool_calls_per_turn': 3}),
+                      '@ai check a.example.com and b.example.com')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `a.example.com` with circlpdns, crtsh; `b.example.com` with circlpdns…'])
+
+    async def test_a_plan_with_no_budget_left_posts_no_progress_line(self):
+        thread = [{'id': 'p1', **_user('@ai check evil.example.com')},
+                  {'id': 'p2', **_reply('Looked.', tool_calls=40)}]
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), thread=thread, poster=poster,
+                               config={'lookup_plan': {'domain': ['circlpdns']}}),
+                      '@ai check other.example.com')
+        self.assertEqual(_posts(poster, ai_analyst.PROP_PROGRESS), [])
 
 
 class HackertargetNoticeTests(unittest.TestCase):
@@ -3092,6 +3198,17 @@ class LookupRuleTests(unittest.IsolatedAsyncioTestCase):
         await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE}, poster=poster)
         progress = [post['text'] for post in _posts(poster, 'progress')]
         self.assertIn('with greynoise…', progress[1])
+
+    async def test_a_rule_names_only_the_lookups_that_fit_the_budget(self):
+        # Four lookups: the plan's two, greynoise, proxycheck. vpndetection is
+        # cut, so the second rule's line does not name it (#543).
+        poster = StubPoster()
+        await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE},
+                        dict(self.CONFIG, max_tool_calls_per_turn=4), poster=poster)
+        self.assertEqual([post['text'] for post in _posts(poster, 'progress')],
+                         ['Checking `45.56.127.98` with abuseipdb, ipinfo…',
+                          'Checking `45.56.127.98` with greynoise…',
+                          'Checking `45.56.127.98` with proxycheck…'])
 
     def test_a_malformed_rule_is_rejected_at_startup(self):
         plan = {'ip': ['abuseipdb']}

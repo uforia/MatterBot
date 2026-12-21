@@ -339,7 +339,12 @@ AI:
   "authentication failed") or is cut by the budget, the bot adds an
   `Incomplete: …` line under the answer,
   naming the indicator and the source. A read that rests on fewer sources than
-  usual then says so, in the same words every time.
+  usual then says so, in the same words every time. A lookup the model asks for
+  and the budget cuts is named there too, unless the same lookup already ran
+  this turn.
+- The progress line ("Checking … with …") names only the lookups that will
+  run. One that a module, an ACL, the analyst's approval or the budget is about
+  to refuse is not named, from the plan, a rule or the model alike.
 
 **Lookup rules** add sources when the plan's results call for them. A rule
 names a lookup to wait for, the words to look for in what it returned, and the
