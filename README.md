@@ -141,6 +141,20 @@ When doing threat intelligence investigations, it is crucial to observe Operatio
 
 4. ... use a group to enable/disable many modules at once: `@bind all` (or `@bind *`), `@bind free`, `@unbind paid`. `paid` is the modules listed in `MCP.paid_modules` in the configuration, `free` every other module: the groups an MCP key can be issued for. Groups and module names can be combined: `@bind free shodan`.
 
+### Setting up a channel when MatterBot is added to it
+
+When MatterBot is added to a public or private channel, it asks a bot admin in a direct message how to set that channel up, one question at a time:
+
+1. which command modules the channel gets: module names, or a group (`free`, `paid`, `all`);
+2. which feeds post there, by topic or by name (asked only when there are feeds in `feedmap.json`);
+3. a welcome for people who join, and whether it goes out in a direct message, in the channel or both (asked only when the `welcome` module is loaded). The welcome is written as one message, so unlike `@welcome set` it keeps its line breaks.
+
+It ends with `@map status` for the modules that were added, so a missing API key shows up at once. Nothing is enabled before the admin answers, and an answer only adds: what the channel had stays. `skip` passes a question and `cancel` stops; a direct message that starts with a command, such as `!map`, still runs that command.
+
+The admin who is asked is whoever added MatterBot, if they are a bot admin; otherwise the first bot admin listed by user id in `botadmins`. A role name cannot be sent a message, so with no user id there and a non-admin adding the bot, it only tells that person that a bot admin has to set the channel up. A bot admin can start the same questions for any channel with `!setup` there. An admin answers one setup at a time: a second channel waits until the first is done, and a setup nobody answered for a day is dropped. Setups in progress are kept in `matterbot-state.db`, so a restart does not lose one (with `statefile: ""` they are kept in memory only). When MatterBot is removed from a channel, a setup still waiting for answers is dropped; the channel's module bindings stay as they are.
+
+The questions on being added are asked only with `setup_on_join: True` in `config.yaml`. `config.defaults.yaml` and the container's configuration have it; a `config.yaml` without the setting does not ask, so an existing deployment behaves as before until it adds the setting. `!setup` works either way.
+
 ### Checking which modules are ready to use
 
 A bot admin can send `@map status` in a direct message to MatterBot. It lists the modules that have a setting still at the placeholder from `defaults.py` (an API key that was never filled in, for example) and the modules bound to a channel MatterBot is not in, or to no channel at all. It names settings, never their values. `@map status all` lists every module, `@map status shodan free` the modules and groups you name.

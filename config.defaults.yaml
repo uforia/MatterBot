@@ -41,6 +41,8 @@ Matterbot:
   welcome_banner: "**Welcome to this Mattermost!**" # Put your single-line welcome banner here. Use the welcome_file for larger messages (e.g. ToS)
   welcome_channel: "abc" # Set this to the channel ID where the bot will welcome users
   welcome_file: "welcome.msg" # Optionally, add this message to the generic welcome
+  setup_on_join: True # When added to a channel, ask a bot admin in a direct message which modules, feeds and
+                      # welcome it should get. False, or left out: only `!setup` in the channel starts that.
   recursion: False # Is the bot allowed to respond to its own messages? Default False to prevent feedback loops.
   msglength: 16383 # Change to '4000' if you are using Mattermost <=5.x (seriously, you should upgrade!)
   # The emoji the bot puts on a message when it starts on a command or a
