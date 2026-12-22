@@ -628,6 +628,40 @@ _NEGATIONS = {
 
 _MODES = ('full', 'brief')
 
+# "Do not resolve the hostnames", "skip 203.0.113.7": a phrase that asks for no
+# lookup, then, up to the next comma, "but", "instead", "then" or the end of the sentence, the indicators
+# it covers, by value or by a noun for their type (#542). It keeps them out of
+# the lookup plan only: they stay approved, so a phrase read wrongly ("don't trust
+# VirusTotal on 203.0.113.7, check it with abuseipdb") costs the plan's lookups,
+# and the model, which reads the sentence, can still run the one asked for.
+_EXCLUSION_RE = re.compile(
+    r"(?i)\b(?:do\s+not|don'?t|dont|no\s+need\s+to|skip|avoid|ignore|leave\s+out)\b"
+    r"(?P<scope>[^,;!?\n]*?)(?=[,;!?\n]|\.(?:\s|$)|\b(?:but|instead|then|however)\b|$)")
+_TYPE_NOUNS = {
+    cmdutils.DOMAIN: ('hostname', 'hostnames', 'host', 'hosts', 'domain', 'domains', 'fqdn', 'fqdns'),
+    cmdutils.IP: ('ip', 'ips', 'address', 'addresses', 'ipv4'),
+    cmdutils.IPV6: ('ipv6', 'ipv6s', 'address', 'addresses', 'ip', 'ips'),
+    cmdutils.CIDR: ('netblock', 'netblocks', 'range', 'ranges', 'prefix', 'prefixes', 'cidr', 'cidrs',
+                    'subnet', 'subnets'),
+    cmdutils.URL: ('url', 'urls', 'link', 'links'),
+    cmdutils.MD5: ('hash', 'hashes', 'md5', 'md5s'),
+    cmdutils.SHA1: ('hash', 'hashes', 'sha1', 'sha1s'),
+    cmdutils.SHA256: ('hash', 'hashes', 'sha256', 'sha256s'),
+    cmdutils.ASN: ('as', 'asn', 'asns', 'ases'),
+    cmdutils.CVE: ('cve', 'cves', 'vulnerability', 'vulnerabilities'),
+}
+
+
+def excluded_indicators(text, named):
+    """The indicators of `named` ({value: type}) the message asks not to look up (#542)."""
+    excluded = set()
+    for match in _EXCLUSION_RE.finditer(text or ''):
+        scope = match.group('scope')
+        excluded.update(value for value in extract_indicators(scope) if value in named)
+        words = {word.strip(_STRIP).lower() for word in scope.split()}
+        excluded.update(value for value, kind in named.items() if words & set(_TYPE_NOUNS.get(kind, ())))
+    return excluded
+
 
 def _strip_bind(text, bind):
     """Lowercase the message and drop a leading bind mention, if present."""
@@ -681,6 +715,7 @@ class ThreadState(object):
         self.pending = {}           # indicator -> type; proposed, awaiting a yes
         self.mode = mode            # 'compact' | 'full'
         self.tool_calls_used = 0    # tools already spent in this thread
+        self.answered = set()       # (module, indicator) an earlier reply got an answer from
 
 
 def apply_user_message(state, text, bind):
@@ -753,6 +788,11 @@ def reconstruct(posts, bot_id, default_mode, max_history_turns, bind):
             open_reply_id = None
             apply_user_message(state, message, bind)
             state.history.append({'role': 'user', 'content': message})
+    # What the earlier replies got answers from, read off their source footers
+    # before the cap below: a lookup 30 turns ago is still not worth repeating.
+    for turn in state.history:
+        if turn['role'] == 'assistant':
+            state.answered |= answered_lookups(turn['content'])
     # Bound the model's context, NOT its authorization: the cap trims history only.
     # authorized/pending/mode/budget were folded from every post above, so an
     # indicator named 30 turns ago stays approved after it scrolls out of context.
@@ -1746,16 +1786,30 @@ _QUERIED_FOOTER_RE = re.compile(r'(?m)^_Queried (.+)_$')
 _QUERIED_PART_RE = re.compile(r'`([^`]+)`: ([^;]+)')
 
 
-def queried_ok(text):
-    """{(module, indicator)} for the lookups a reply's source footer reports as ok."""
+def _footer_lookups(text, statuses):
+    """{(module, query as written)} for the lookups a reply's source footer reports with one of `statuses`."""
     done = set()
     for footer in _QUERIED_FOOTER_RE.findall(text or ''):
         for query, results in _QUERIED_PART_RE.findall(footer):
             for result in results.split(','):
                 name, _arrow, status = result.strip().partition(' → ')
-                if status.strip() == 'ok':
+                if status.strip() in statuses:
                     done.add((name.strip(), query))
     return done
+
+
+def queried_ok(text):
+    """{(module, indicator)} for the lookups a reply's source footer reports as ok."""
+    return _footer_lookups(text, ('ok',))
+
+
+def answered_lookups(text):
+    """{(module, indicator)} for the lookups a reply got an answer from: ok, or no data.
+
+    "No data" is an answer too. A lookup that failed, timed out or was cut is
+    not, and is worth running again. The indicator is classified, as the plan's are.
+    """
+    return {(name, cmdutils.classify(query)[0]) for name, query in _footer_lookups(text, ('ok', 'no data'))}
 
 
 def normalise_followup_verdicts(value):
@@ -1845,9 +1899,25 @@ def hunt_request(text, bind, languages):
 
 # Added to the system prompt on a turn where the lookup plan ran. Without it the
 # model repeats the lookups it finds already answered, and spends the turn's
-# budget on them.
-PLAN_NOTE = ('The standard lookups for the indicators in this message have already been '
-             'run; their results follow it. Do not repeat them.')
+# budget on them. The plan's calls reach the model as an assistant turn, so it
+# reads them as its own; the note says whose they are, or it apologises for
+# lookups the bot ran on an indicator the analyst asked it to leave alone (#542).
+PLAN_NOTE = ('The bot ran its standard lookups on every indicator in this message before you '
+             'read it; you did not choose them. Their results follow. Do not repeat them. If '
+             'the analyst asked for one of these not to be looked up, say the bot looked it '
+             'up anyway; do not present it as your own choice.')
+
+# Added when the plan left out lookups an earlier reply in the thread already got
+# an answer from. Without it the model, seeing no result for them this turn, asks
+# for them again and spends the budget on what the thread already says (#542).
+PLAN_SKIPPED_NOTE = ('Standard lookups that already returned earlier in this thread were not run '
+                     'again; use what the thread says about them.')
+
+# Added when the message seemed to ask for indicators not to be looked up, and the
+# plan left them out. They stay approved: the bot's reading may be wrong (#542).
+PLAN_EXCLUDED_NOTE = ('The analyst\'s message seems to ask for these not to be looked up, so the '
+                      'bot\'s standard lookups skipped them: {values}. Look one up only if the '
+                      'message asks for that lookup.')
 
 # A planned lookup that ended in one of these left the answer short of a source
 # it normally rests on. 'no data' is not among them: that is a result.
@@ -2157,6 +2227,11 @@ class AIAnalyst(object):
         # greynoise". Run by the bot too, after the plan, from the same budget.
         self.lookup_rules = normalise_lookup_rules(self.config.get('lookup_rules'),
                                                    self.lookup_plan)
+        # Lookups of the turn the plan and the rules leave for the model (#542):
+        # without them, a plan as long as the budget leaves the model none for
+        # what the analyst asked. At least one lookup is left to the plan.
+        self.lookup_plan_reserve = max(0, min(int(self.config.get('lookup_plan_reserve', 2)),
+                                              self.max_tool_calls_per_turn - 1))
         # Operator-level control, on top of the developer-level @cmdutils.aitool
         # decorator. The decorator says "this module is SAFE to expose"; these say
         # "this deployment WANTS it exposed", and are the only runtime lever --
@@ -2451,6 +2526,11 @@ class AIAnalyst(object):
         return (calls_this_turn >= self.max_tool_calls_per_turn
                 or state.tool_calls_used + calls_this_turn >= self.max_tool_calls_per_thread)
 
+    def _plan_budget_spent(self, state, calls_this_turn):
+        """Whether the next lookup of the plan or a rule would eat into what is left for the model."""
+        return (calls_this_turn >= self.max_tool_calls_per_turn - self.lookup_plan_reserve
+                or self._budget_spent(state, calls_this_turn))
+
     def _runnable(self, module, query, state, ctx):
         """The indicator a lookup would run on if the budget allowed it, else None.
 
@@ -2468,15 +2548,16 @@ class AIAnalyst(object):
             return None
         return value if cmdutils.accepts(entry, indicator_type) else None
 
-    def _announced(self, lookups, state, ctx, spent):
+    def _announced(self, lookups, state, ctx, spent, reserve=0):
         """Of (module, query) lookups, in the order they are about to be run, those that will run.
 
         `spent` is the lookups this turn has run so far. A lookup a gate refuses
         costs no budget, so the room left goes to the ones that pass, in order.
         The progress line names only these: a lookup that is about to be refused
-        is not being checked (#543).
+        is not being checked (#543). The plan and the rules pass `reserve`, the
+        lookups they leave for the model (#542).
         """
-        room = min(self.max_tool_calls_per_turn - spent,
+        room = min(self.max_tool_calls_per_turn - reserve - spent,
                    self.max_tool_calls_per_thread - state.tool_calls_used - spent)
         will_run = []
         for module, query in lookups:
@@ -2533,14 +2614,13 @@ class AIAnalyst(object):
         # at a time: when the budget ends the plan early, every indicator has had
         # the modules its list starts with, instead of the first indicator having
         # had all of its list and the last one none. The rules are dealt alike.
-        plans = [(value, self.lookup_plan.get(state.authorized.get(value), ()))
-                 for value in sorted(named)]
+        plans = [(value, self._planned_for(value, state, ctx)) for value in sorted(named)]
         planned = [(modules[rank], value)
                    for rank in range(max((len(modules) for _value, modules in plans), default=0))
                    for value, modules in plans if rank < len(modules)]
         if not planned:
             return [], 0
-        await self._post_progress(ctx, self._announced(planned, state, ctx, 0))
+        await self._post_progress(ctx, self._announced(planned, state, ctx, 0, self.lookup_plan_reserve))
         done = _PlanLookups()
         for module, value in planned:
             await self._plan_lookup(module, value, state, ctx, sources, evidence, done)
@@ -2556,20 +2636,33 @@ class AIAnalyst(object):
         return ([{'role': 'assistant', 'content': '', 'tool_calls': done.calls}] + done.results,
                 len(done.calls))
 
+    def _planned_for(self, value, state, ctx):
+        """The plan's modules for one indicator, less those an earlier reply got an answer from (#542)."""
+        modules = self.lookup_plan.get(state.authorized.get(value), ())
+        again = [module for module in modules if (module, value) in state.answered]
+        if again:
+            log.info('ai: plan skips %s for %s: answered earlier in the thread', ', '.join(again), value)
+            ctx.setdefault('plan_skipped', []).extend((module, value) for module in again)
+        return [module for module in modules if module not in again]
+
     async def _run_rule(self, rule, value, state, ctx, sources, evidence, done):
         """One lookup rule for one indicator: its lookups, when what it waits for came back."""
-        wanted = [module for module in rule['run'] if (module, value) not in done.tried]
+        wanted = [module for module in rule['run']
+                  if (module, value) not in done.tried and (module, value) not in state.answered]
         if not wanted or not rule_fires(rule, done.answered.get((rule['when'], value))):
             return
         log.info('ai: lookup rule on %s fired for %s: %s', rule['when'], value, ', '.join(wanted))
         await self._post_progress(ctx, self._announced(
-            [(module, value) for module in wanted], state, ctx, len(done.calls)))
+            [(module, value) for module in wanted], state, ctx, len(done.calls), self.lookup_plan_reserve))
         for module in wanted:
             await self._plan_lookup(module, value, state, ctx, sources, evidence, done)
 
     async def _plan_lookup(self, module, value, state, ctx, sources, evidence, done):
         """One lookup of the plan or of a rule, run through _run_tool_call() and kept in `done`."""
         done.tried.add((module, value))
+        if self._plan_budget_spent(state, len(done.calls)):
+            self._budget_cut(ctx, module, value, state, sources)
+            return
         result, did_run = await self._run_tool_call(
             module, {'query': value}, state, ctx, len(done.calls))
         if not did_run:
@@ -2896,8 +2989,13 @@ class AIAnalyst(object):
 
         sources = []      # [(module, indicator, status)] -> the compact footer
         evidence = []     # [(module, indicator, text)]   -> the `full` follow-ups
-        named = set(extract_indicators(message))
-        named.update(value for value in pending_before if value in state.authorized)
+        in_message = extract_indicators(message)
+        excluded = excluded_indicators(message, in_message)
+        if excluded:
+            log.info('ai: thread %s: plan leaves out %s: the message asks not to look them up',
+                     rootid, ', '.join(sorted(excluded)))
+        named = set(in_message) - excluded
+        named.update(value for value in pending_before if value in state.authorized and value not in excluded)
         plan_messages, calls_this_turn = await self._run_plan(
             named, state, ctx, sources, evidence)
 
@@ -2915,6 +3013,10 @@ class AIAnalyst(object):
         system_prompt = f'{system_prompt}\n\n{today_note()}'
         if plan_messages:
             system_prompt = f'{system_prompt}\n\n{PLAN_NOTE}'
+        if ctx.get('plan_skipped'):
+            system_prompt = f'{system_prompt}\n\n{PLAN_SKIPPED_NOTE}'
+        if excluded:
+            system_prompt = f"{system_prompt}\n\n{PLAN_EXCLUDED_NOTE.format(values=', '.join(sorted(excluded)))}"
         followup_note = self._followup_note(ctx)
         if followup_note:
             system_prompt = f'{system_prompt}\n\n{followup_note}'
