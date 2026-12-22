@@ -2621,7 +2621,7 @@ class RegistryRefreshTests(unittest.TestCase):
         saved = {'binds': ['@crtsh'], 'chans': ['soc']}   # a bindmap.json entry from an older version
         saved.update(ai_analyst.cmdutils.declared(process))
         self.assertEqual(saved, {'binds': ['@crtsh'], 'chans': ['soc'],
-                                 'accepts': ['domain'], 'aitool': True, 'ai_accepts': None})
+                                 'accepts': ['domain'], 'aitool': True, 'ai_accepts': None, 'window': False})
         tools = ai_analyst.build_tool_definitions(
             {'crtsh': dict(saved, help={})}, {'domain'})
         self.assertEqual([t['function']['name'] for t in tools], ['crtsh'])
@@ -3327,6 +3327,51 @@ class LookupRuleTests(unittest.IsolatedAsyncioTestCase):
     def test_an_absent_or_empty_rule_set_is_none(self):
         for empty in (None, {}, ''):
             self.assertEqual(ai_analyst.normalise_lookup_rules(empty, {}), {})
+
+
+
+def _window_registry():
+    return dict(_registry(), ripewhois={'binds': ['@ripewhois'], 'accepts': ['asn'], 'aitool': True, 'window': True,
+                                        'help': {'DEFAULT': {'desc': 'RIPEstat.'}}})
+
+
+class WindowArgumentTests(unittest.IsolatedAsyncioTestCase):
+    """A module that reads a window is offered one; it is checked and passed after the indicator (#541)."""
+
+    def test_only_a_module_that_reads_one_is_offered_a_window(self):
+        tools = {t['function']['name']: t['function']['parameters']
+                 for t in ai_analyst.build_tool_definitions(_window_registry(), {'asn', 'domain'})}
+        self.assertEqual(tools['ripewhois']['properties']['window']['description'], ai_analyst.cmdutils.WINDOW_DESCRIPTION)
+        self.assertEqual(tools['ripewhois']['required'], ['query'])
+        self.assertNotIn('window', tools['crtsh']['properties'])
+
+    async def _ask(self, *calls):
+        executor = StubExecutor()
+        llm = FakeLLM([*calls, _answer('ok')])
+        await _handle(_analyst(llm, executor=executor, registry=_window_registry()), '@ai what does AS64500 announce?')
+        return executor, llm
+
+    async def test_the_window_goes_to_the_module_after_the_indicator(self):
+        call = _tool_call('ripewhois', 'AS64500')
+        call['tool_calls'][0]['arguments']['window'] = ' 90d '
+        executor, _llm = await self._ask(call)
+        self.assertEqual([c['params'] for c in executor.calls], [['AS64500', '90d']])
+
+    async def test_a_window_that_is_not_one_is_refused_and_nothing_runs(self):
+        call = _tool_call('ripewhois', 'AS64500')
+        call['tool_calls'][0]['arguments']['window'] = 'since forever'
+        with self.assertLogs('MatterBot', level='WARNING'):
+            executor, llm = await self._ask(call)
+        self.assertEqual(executor.calls, [])
+        self.assertIn('is not a window', json.dumps(llm.requests[-1]['messages']))
+
+    async def test_a_window_for_a_module_that_reads_none_is_refused(self):
+        call = _tool_call('circlpdns', '203.0.113.7')
+        call['tool_calls'][0]['arguments']['window'] = '90d'
+        executor = StubExecutor()
+        with self.assertLogs('MatterBot', level='WARNING'):
+            await _handle(_analyst(FakeLLM([call, _answer('ok')]), executor=executor), '@ai check 203.0.113.7')
+        self.assertEqual(executor.calls, [])
 
 
 class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):

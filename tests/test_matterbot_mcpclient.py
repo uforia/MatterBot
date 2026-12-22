@@ -179,6 +179,12 @@ class McpToolsTests(unittest.TestCase):
         with self.assertLogs('MatterBot', level='WARNING'):
             self.assertEqual(self.call(), 'The crtsh lookup failed with an internal error.')
 
+    def test_a_window_goes_to_the_server_only_when_there_is_one(self):
+        asyncio.run(self.tools.call_outcome('ripewhois', 'AS64500', '90d'))
+        asyncio.run(self.tools.call_outcome('crtsh', 'example.com'))
+        self.assertEqual(self.server.calls, [('ripewhois', {'query': 'AS64500', 'window': '90d'}),
+                                             ('crtsh', {'query': 'example.com'})])
+
     def test_the_outcome_of_a_call_for_the_lookup_records(self):
         outcome = lambda: asyncio.run(self.tools.call_outcome('crtsh', 'example.com'))   # noqa: E731
         self.assertEqual(outcome(), ('| a | b |', 'ok'))
@@ -253,7 +259,7 @@ class BotWiringTests(unittest.TestCase):
         registry = _method('_ai_registry')
         self.assertIn('return self._ai_mcp.filter(registry)', registry)
         run = _method('_ai_run_tool')
-        self.assertLess(run.index('return await self._ai_mcp.call_outcome(module, params[0])'),
+        self.assertLess(run.index('return await self._ai_mcp.call_outcome(module, *params[:2])'),
                         run.index('self._runner.run_outcome('))
 
     def test_the_analyst_itself_is_not_touched(self):

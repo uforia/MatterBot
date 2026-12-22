@@ -180,7 +180,7 @@ class RequestTests(unittest.TestCase):
             command = importlib.import_module('commands.snusbase.command')
             self.assertNotIn('@ioc', command.settings.BINDS)
             self.assertEqual(cmdutils.declared(command.process),
-                             {'accepts': None, 'aitool': False, 'ai_accepts': None})
+                             {'accepts': None, 'aitool': False, 'ai_accepts': None, 'window': False})
             self.assertIs(command.settings.SHOW_SECRETS, False)
 
 

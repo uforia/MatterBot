@@ -63,7 +63,7 @@ class ApivoidTests(unittest.TestCase):
     def test_offered_to_the_ai_without_narrowing_the_chat_command(self):
         _, _, declared = _run('apivoid', ['8.8.8.8'])
         self.assertEqual(declared, {'accepts': None, 'aitool': True,
-                                    'ai_accepts': ['ip', 'ipv6', 'domain', 'url']})
+                                    'ai_accepts': ['ip', 'ipv6', 'domain', 'url'], 'window': False})
 
 
 class QualysTests(unittest.TestCase):
@@ -87,7 +87,7 @@ class QualysTests(unittest.TestCase):
 
     def test_offered_to_the_ai_without_narrowing_the_chat_command(self):
         _, _, declared = _run('qualys', ['8.8.8.8'])
-        self.assertEqual(declared, {'accepts': None, 'aitool': True, 'ai_accepts': ['ip', 'domain']})
+        self.assertEqual(declared, {'accepts': None, 'aitool': True, 'ai_accepts': ['ip', 'domain'], 'window': False})
 
 
 class CveAndAsnTests(unittest.TestCase):

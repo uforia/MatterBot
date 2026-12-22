@@ -511,6 +511,10 @@ def build_tool_definitions(registry, relevant_types):
                 },
             },
         })
+        if entry.get('window'):
+            # Only the modules that read one (@cmdutils.takes_window, #541).
+            tools[-1]['function']['parameters']['properties']['window'] = {
+                'type': 'string', 'description': cmdutils.WINDOW_DESCRIPTION}
     return tools
 
 
@@ -2387,13 +2391,24 @@ class AIAnalyst(object):
         if not cmdutils.accepts(entry, indicator_type):
             return deny('type',
                         f'The `{name}` module does not accept {indicator_type} indicators.')
+        # A window is not an indicator: it needs no approval, but it is checked
+        # like one before the module sees it (#541).
+        window = arguments.get('window')
+        params = [value]
+        if window not in (None, ''):
+            if not entry.get('window'):
+                return deny('window', f'The `{name}` module takes no window; ask without one.')
+            if cmdutils.window_days(window) is None:
+                return deny('window', f'`{window}` is not a window: give a number of days or weeks '
+                                      f'("90d", "12w") or a start date ("2026-10-01").')
+            params.append(window.strip())
 
         command = (entry.get('binds') or [name])[0]
         # Audit: every executed call and its argument, regardless of evidence mode.
         log.info('ai: tool call module=%s command=%s arg=%s user=%s channel=%s',
-                 name, command, value, ctx['username'], ctx['channame'])
+                 name, command, ' '.join(params), ctx['username'], ctx['channame'])
         try:
-            text = await self.run_tool(name, command, ctx['channame'], ctx['username'], [value])
+            text = await self.run_tool(name, command, ctx['channame'], ctx['username'], params)
         except Exception:
             # The injected runner is supposed to swallow these; belt and braces. An
             # exception string can carry a key-bearing URL, so it goes to the log and

@@ -98,7 +98,7 @@ class DeclarationTests(unittest.TestCase):
     def test_offered_to_the_ai_for_domains_and_ips_only(self):
         _, _, command = _run(['example.com'])
         self.assertEqual(cmdutils.declared(command.process),
-                         {'accepts': None, 'aitool': True, 'ai_accepts': ['domain', 'ip']})
+                         {'accepts': None, 'aitool': True, 'ai_accepts': ['domain', 'ip'], 'window': False})
 
     def test_dispatch_is_not_narrowed(self):
         # `@hackertarget dns example.com`: dispatch classifies the first word,
