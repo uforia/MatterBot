@@ -13,9 +13,15 @@ An AS number (#541): its registry record; how many prefixes it announced in
 RIPEstat's window (the last two weeks) and how many of those stand out; and the
 holder and ROA status of up to MAX_PREFIXES of them, the ones that stand out
 first. The counts come before the table, so a cut at the end loses rows, not them.
+
+A window after the indicator (`@ripewhois AS3333 90d`, or a start date) sets
+how far back the announced prefixes and the routing history reach, up to
+MAX_WINDOW_DAYS; without one, RIPEstat's defaults hold (two weeks for an AS's
+prefixes, everything it has for an address's history).
 """
 
 import concurrent.futures
+import datetime
 import ipaddress
 import logging
 import re
@@ -232,12 +238,12 @@ def _routing(query, whois, history, deadline):
     return fields, {'paragraph': 'Who announced it, the most recent first', 'render': 'table', 'records': records}
 
 
-def _network(value):
+def _network(value, start=None):
     """The card for an IPv4 address or a CIDR range: its registry records, then its routing."""
     deadline = time.monotonic() + _DEADLINE_SECONDS
     first = _DEADLINE_SECONDS - _ROA_SECONDS
     answers = _within({'whois': (_answer, _whois_url(value), (_TIMEOUT[0], first)),
-                       'history': (_data, _stats_url('routing-history', resource=value))},
+                       'history': (_data, _stats_url('routing-history', resource=value, **_since(start)))},
                       2, first)
     shown = sanitize_inline(value)
     if answers['whois'] is None:
@@ -359,11 +365,16 @@ def _announced_section(asn, announced, consistency, deadline):
     return fields, {'paragraph': 'Announced prefixes, the ones that stand out first', 'render': 'table', 'records': records}
 
 
-def _autonomous_system(asn):
+def _since(start):
+    """The `starttime` parameter for a window, or none."""
+    return {'starttime': start} if start else {}
+
+
+def _autonomous_system(asn, start=None):
     """The card for an AS number: its registry record, its announced prefixes and the ones that stand out."""
     deadline = time.monotonic() + _DEADLINE_SECONDS
     answers = _within({'whois': (_data, _whois_url(asn)),
-                       'announced': (_data, _stats_url('announced-prefixes', resource=asn)),
+                       'announced': (_data, _stats_url('announced-prefixes', resource=asn, **_since(start))),
                        'consistency': (_data, _stats_url('as-routing-consistency', resource=asn))},
                       3, _FIRST_SECONDS)
     if all(answer is None for answer in answers.values()):
@@ -381,7 +392,22 @@ def _autonomous_system(asn):
     return {'source': 'RIPE WHOIS', 'responses': responses}
 
 
+def _window_start(window):
+    """(the RIPEstat start time for a window, or None; or the message to answer instead)."""
+    days = cmdutils.window_days(window)
+    if days is None:
+        return None, 'A window is a number of days or weeks ("90d", "12w") or a start date ("2026-10-01").'
+    limit = max(1, int(getattr(settings, 'MAX_WINDOW_DAYS', 90)))
+    if days > limit:
+        return None, f'A window reaches back {int(limit)} days at most.'
+    # At midnight UTC: RIPEstat counts in blocks from there, and a start inside
+    # one would make every prefix seen since that block "new in the window".
+    start = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
+    return start.strftime('%Y-%m-%dT00:00'), None
+
+
 @cmdutils.handles(cmdutils.IP, cmdutils.CIDR, cmdutils.ASN)
+@cmdutils.takes_window
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if not params:
@@ -393,8 +419,13 @@ def process(command, channel, username, params, files, conn):
         value, kind = cmdutils.classify(query)
         if kind not in (cmdutils.CIDR, cmdutils.ASN):
             return None
+    start = None
+    if len(params) > 1:
+        start, refusal = _window_start(params[1])
+        if refusal:
+            return {'messages': [{'text': refusal}]}
     try:
-        return _autonomous_system(value) if kind == cmdutils.ASN else _network(value)
+        return _autonomous_system(value, start) if kind == cmdutils.ASN else _network(value, start)
     except Exception:
         log.exception("ripewhois module error")
         return {'messages': [{'text': 'The RIPE WHOIS lookup failed; see the bot log for details.'}]}

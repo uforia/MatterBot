@@ -147,6 +147,14 @@ Two independent switches, and a module needs **both**:
    `defaults.py`/`settings.py`: a config file that could set it would be able to
    widen exposure past what a developer marked safe.
 
+   A module that reads a window after the indicator (`@ripewhois AS3333 90d`)
+   also carries `@cmdutils.takes_window`. Its tool then has an optional
+   `window` argument besides `query`: a number of days or weeks (`90d`, `12w`)
+   or a start date (`2026-10-01`). A window is not an indicator and needs no
+   approval; one that is not a window, or one for a module without the
+   declaration, is refused before the module runs. How long a window may be is
+   the module's to say (`ripewhois`: `MAX_WINDOW_DAYS`, 90).
+
 2. **Operator opt-in**, in the `AI:` config block:
 
    ```yaml

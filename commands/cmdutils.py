@@ -28,6 +28,7 @@ runner, like feedutils on the feeds side.
 """
 
 import copy
+import datetime
 import importlib
 import ipaddress
 import re
@@ -246,7 +247,47 @@ def declared(process):
         'accepts': normalise_accepts(getattr(process, 'accepts', None)),
         'aitool': bool(getattr(process, 'aitool', False)),
         'ai_accepts': normalise_accepts(getattr(process, 'ai_accepts', None)),
+        'window': bool(getattr(process, 'window', False)),
     }
+
+
+def takes_window(func):
+    """Declare that a command's process() reads an optional window after the indicator (#541).
+
+        @ripewhois AS3333 90d
+        @ripewhois AS3333 2026-10-01
+
+    The AI analyst and the MCP server then offer an optional `window` argument
+    for this command, checked with window_days() before process() sees it as
+    params[1]. How long a window the module allows is the module's to say.
+    """
+    func.window = True
+    return func
+
+
+_WINDOW_RE = re.compile(r'(?i)([0-9]{1,4})([dw])')
+# The `window` argument, as the AI analyst and the MCP server describe it.
+WINDOW_DESCRIPTION = ('how far back to look, optional: a number of days or weeks ("90d", "12w") '
+                      'or a start date ("2026-10-01"). Leave it out for the source\'s default.')
+
+
+def window_days(text, today=None):
+    """How many days back a window reaches, or None if `text` names no window.
+
+    A number of days or weeks ('90d', '12w'), or a start date in the past
+    ('2026-10-01'). A date today or later, or zero days, names none.
+    """
+    text = text.strip() if isinstance(text, str) else ''
+    match = _WINDOW_RE.fullmatch(text)
+    if match:
+        days = int(match.group(1)) * (7 if match.group(2).lower() == 'w' else 1)
+    else:
+        try:
+            start = datetime.date.fromisoformat(text)
+        except ValueError:
+            return None
+        days = ((today or datetime.date.today()) - start).days
+    return days if days > 0 else None
 
 
 def ai_accepts(*types):

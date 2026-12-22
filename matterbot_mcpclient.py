@@ -110,7 +110,7 @@ class McpTools(object):
         text, _status = await self.call_outcome(name, query)
         return text
 
-    async def call_outcome(self, name, query):
+    async def call_outcome(self, name, query, window=None):
         """call(), with how it went: (text, status), as CommandRunner.run_outcome() says it.
 
         The server does not say why it refused, so a refusal is 'limited'
@@ -119,7 +119,8 @@ class McpTools(object):
         try:
             async with asyncio.timeout(self.timeout):
                 async with self._connect(self.url, self._key, self.timeout) as session:
-                    result = await session.call_tool(name, {'query': query})
+                    arguments = {'query': query, **({'window': window} if window else {})}
+                    result = await session.call_tool(name, arguments)
         except asyncio.TimeoutError:
             log.warning(f"ai: MCP call {name} timed out after {self.timeout}s")
             return f"The {name} lookup timed out.", 'timeout'

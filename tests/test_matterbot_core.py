@@ -312,7 +312,7 @@ class ToolRegistryTests(unittest.TestCase):
 
     def test_the_handler_is_not_handed_to_the_analyst(self):
         registry = matterbot_core.tool_registry(self.commands)
-        self.assertEqual(set(registry['tool']), {'binds', 'accepts', 'help', 'aitool'})
+        self.assertEqual(set(registry['tool']), {'binds', 'accepts', 'help', 'aitool', 'window'})
 
     def test_it_feeds_build_tool_definitions(self):
         registry = matterbot_core.tool_registry(self.commands)

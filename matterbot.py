@@ -1048,7 +1048,7 @@ class MattermostManager(object):
         matterbot_mcpclient.McpTools.call() keeps the same promises.
         """
         if self._ai_mcp:
-            return await self._ai_mcp.call_outcome(module, params[0])
+            return await self._ai_mcp.call_outcome(module, *params[:2])
         # (text, status): the status is for the lookup record (_ai_note).
         return await self._runner.run_outcome(
             module, self.commands[module]['process'],

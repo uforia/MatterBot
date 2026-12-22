@@ -352,6 +352,52 @@ class AutonomousSystemTests(unittest.TestCase):
         self.assertEqual(set(problems), set())
 
 
+
+class WindowTests(unittest.TestCase):
+    """A window after the indicator sets how far back RIPEstat looks, up to MAX_WINDOW_DAYS (#541)."""
+
+    def _urls(self, params, settings=None):
+        with harness._isolated(REPO_ROOT) as wire:
+            command = importlib.import_module('commands.ripewhois.command')
+            for name, value in (settings or {}).items():
+                setattr(command.settings, name, value)
+            urls = []
+            wire.request = lambda method, url, headers=None, **kw: (urls.append(str(url)), harness._Response(
+                200, {**AS_ANSWERS, **IP_ANSWERS}.get(_call_key(str(url)), _ok({}))))[1]
+            result = command.process('@ripewhois', 'soc', 'alice', params, [], None)
+            return (to_legacy(result)['messages'][0] if result else None), urls
+
+    @staticmethod
+    def _start(urls, call):
+        return [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)).get('starttime')
+                for url in urls if f'/{call}/' in url]
+
+    def test_it_sets_the_start_of_the_announced_prefixes_and_the_routing_history(self):
+        _, urls = self._urls(['AS64500', '30d'])
+        [start] = self._start(urls, 'announced-prefixes')
+        # At midnight UTC, where RIPEstat's blocks start: else every prefix is "new".
+        self.assertRegex(start, r'^\d{4}-\d{2}-\d{2}T00:00$')
+        _, urls = self._urls([ADDRESS, '2w'])
+        self.assertEqual(len(self._start(urls, 'routing-history')[0]), 16)
+
+    def test_without_one_ripestat_keeps_its_default(self):
+        _, urls = self._urls(['AS64500'])
+        self.assertEqual(self._start(urls, 'announced-prefixes'), [None])
+
+    def test_one_too_long_or_not_one_is_refused_and_nothing_is_asked(self):
+        for params, text in ((['AS64500', '91d'], 'A window reaches back 90 days at most.'),
+                             (['AS64500', '400d'], 'A window reaches back 90 days at most.'),
+                             (['AS64500', 'forever'], 'A window is a number of days or weeks ("90d", "12w") or a start date ("2026-10-01").')):
+            with self.subTest(params=params):
+                message, urls = self._urls(params)
+                self.assertEqual(message['text'], text)
+                self.assertEqual(urls, [])
+
+    def test_the_bound_is_a_setting(self):
+        message, _ = self._urls(['AS64500', '91d'], {'MAX_WINDOW_DAYS': 365})
+        self.assertNotIn('at most', message['text'])
+
+
 HISTORY_END = '2026-12-21T16:00:00'
 
 
