@@ -329,8 +329,21 @@ AI:
   reply got an answer from: a source that returned data, or "no data", is not
   asked again, and one that failed or was cut by the budget is. The model is
   told so. The same holds for the lookup rules.
+- An indicator the message asks not to look up is left out of the plan: a
+  phrase such as "do not", "don't", "skip", "no need to", "avoid", "ignore" or
+  "leave out", then, up to the next comma, "but", "instead", "then" or the end
+  of the sentence, the indicator itself or a noun for its type ("Do not resolve
+  the hostnames" covers every domain in the message). It stays approved, and
+  the model is told the plan skipped it and to look it up only if the message
+  asks for that lookup: a phrase read wrongly ("don't trust VirusTotal on
+  203.0.113.7, check it with abuseipdb") costs the plan's lookups, not the one
+  the analyst asked for.
+- The plan and the rules stop `lookup_plan_reserve` (2) lookups short of
+  `max_tool_calls_per_turn`, so the model has those for what the analyst asked.
+  A lookup this cuts is named in the `Incomplete` line like any other budget cut.
+  The plan always keeps at least one; `0` lets it spend the whole turn.
 - The model reads the results and may add lookups of its own, for detail, with
-  what is left of `max_tool_calls_per_turn`. Keep a plan shorter than that limit.
+  what is left of `max_tool_calls_per_turn`.
 - A planned lookup is checked like any other: a module that is blocked, or that
   the user may not use in the channel, is left out and the refusal is logged.
 - A message that names several indicators shares one budget. The plan is dealt

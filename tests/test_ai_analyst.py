@@ -2864,7 +2864,7 @@ class LookupPlanTests(unittest.IsolatedAsyncioTestCase):
         # indicator gets the first module, and the one that lost its second says so.
         poster = StubPoster()
         executor = StubExecutor(self.TABLE)
-        config = dict(self.PLAN, max_tool_calls_per_turn=3)
+        config = dict(self.PLAN, max_tool_calls_per_turn=3, lookup_plan_reserve=0)
         await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster, executor=executor,
                                config=config), '@ai check a.example.com and b.example.com')
         self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls],
@@ -2888,7 +2888,7 @@ class LookupPlanTests(unittest.IsolatedAsyncioTestCase):
         # crtsh is blocked: it was never going to run, budget or no budget, so
         # the answer is not short of a source it normally has.
         poster = StubPoster()
-        config = dict(self.PLAN, max_tool_calls_per_turn=2, blocked_modules=['crtsh'])
+        config = dict(self.PLAN, max_tool_calls_per_turn=2, lookup_plan_reserve=0, blocked_modules=['crtsh'])
         await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster,
                                executor=StubExecutor(self.TABLE), config=config),
                       '@ai check a.example.com and b.example.com')
@@ -3051,7 +3051,7 @@ class LookupRuleTests(unittest.IsolatedAsyncioTestCase):
     async def test_rules_spend_the_turn_budget_and_a_cut_lookup_is_named(self):
         poster = StubPoster()
         executor = await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE},
-                                   dict(self.CONFIG, max_tool_calls_per_turn=4), poster=poster)
+                                   dict(self.CONFIG, max_tool_calls_per_turn=4, lookup_plan_reserve=0), poster=poster)
         self.assertEqual([c['module'] for c in executor.calls],
                          ['abuseipdb', 'ipinfo', 'greynoise', 'proxycheck'])
         reply = _reply_post(poster)
@@ -3208,6 +3208,87 @@ class PlanRepeatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([c['module'] for c in executor.calls],
                          ['abuseipdb', 'ipinfo', 'proxycheck', 'vpndetection'])
 
+
+
+class PlanExclusionTests(unittest.IsolatedAsyncioTestCase):
+    """An indicator the message asks not to look up stays out of the plan, and stays approved (#542)."""
+
+    PLAN = {'lookup_plan': {'domain': ['circlpdns', 'crtsh']}}
+    LIVE = ('@ai Do not resolve the hostnames. I already know about the relationship between '
+            'host-a.example.com and host-b.example.com. Look into the netblocks only.')
+
+    def _excluded(self, message):
+        return ai_analyst.excluded_indicators(message, ai_analyst.extract_indicators(message))
+
+    def test_a_noun_for_the_type_covers_every_indicator_of_it(self):
+        self.assertEqual(self._excluded(self.LIVE), {'host-a.example.com', 'host-b.example.com'})
+        self.assertEqual(self._excluded('no need to check the hashes 44d88612fea8a8f36de82e1278abb02f'),
+                         {'44d88612fea8a8f36de82e1278abb02f'})
+
+    def test_the_phrase_covers_what_follows_it_up_to_a_comma_or_a_but(self):
+        self.assertEqual(self._excluded('skip 203.0.113.7 but look up 203.0.113.8'), {'203.0.113.7'})
+        self.assertEqual(self._excluded("don't look up evil.example.com, check 203.0.113.7"), {'evil.example.com'})
+        self.assertEqual(self._excluded('check evil.example.com. Do not look up the IPs: 203.0.113.7'), {'203.0.113.7'})
+
+    def test_doubt_and_history_are_not_exclusions(self):
+        for message in ('not sure about 203.0.113.7, check it', 'never seen evil.example.com before',
+                        "Don't worry, check the hostnames host-a.example.com"):
+            with self.subTest(message=message):
+                self.assertEqual(self._excluded(message), set())
+
+    async def test_the_plan_leaves_them_out_and_the_model_is_told(self):
+        executor, llm = StubExecutor(), FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, executor=executor, config=self.PLAN), self.LIVE)
+        self.assertEqual(executor.calls, [])
+        system = llm.requests[0]['messages'][0]['content']
+        self.assertIn(ai_analyst.PLAN_EXCLUDED_NOTE.format(values='host-a.example.com, host-b.example.com'), system)
+
+    async def test_they_stay_approved_so_the_model_can_still_look_one_up(self):
+        executor = StubExecutor()
+        llm = FakeLLM([_tool_call('crtsh', 'host-a.example.com'), _answer('ok')])
+        await _handle(_analyst(llm, executor=executor, config=self.PLAN), self.LIVE)
+        self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls], [('crtsh', 'host-a.example.com')])
+
+    async def test_an_indicator_not_excluded_still_gets_the_plan(self):
+        executor, llm = StubExecutor(), FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, executor=executor, config=self.PLAN),
+                      '@ai skip host-a.example.com but check host-b.example.com')
+        self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls],
+                         [('circlpdns', 'host-b.example.com'), ('crtsh', 'host-b.example.com')])
+        self.assertNotIn('host-b.example.com', llm.requests[0]['messages'][0]['content'].split('skipped them:')[-1])
+
+
+class PlanReserveTests(unittest.IsolatedAsyncioTestCase):
+    """The plan leaves lookup_plan_reserve lookups of the turn for the model (#542)."""
+
+    PLAN = {'lookup_plan': {'domain': ['circlpdns', 'crtsh']}, 'max_tool_calls_per_turn': 4}
+    MESSAGE = '@ai check host-a.example.com and host-b.example.com'
+
+    async def _run(self, config, llm=None):
+        executor, poster = StubExecutor(), StubPoster()
+        llm = llm or FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, executor=executor, poster=poster, config=dict(self.PLAN, **config)), self.MESSAGE)
+        return executor, poster
+
+    async def test_two_are_left_by_default_and_the_cut_ones_are_named(self):
+        executor, poster = await self._run({})
+        self.assertEqual([(c['module'], c['params'][0]) for c in executor.calls],
+                         [('circlpdns', 'host-a.example.com'), ('circlpdns', 'host-b.example.com')])
+        self.assertIn('not run: lookup budget spent', _reply_post(poster)['message'])
+
+    async def test_the_model_gets_what_was_left(self):
+        llm = FakeLLM([_tool_call('crtsh', 'host-a.example.com'), _tool_call('crtsh', 'host-b.example.com', 'call_2'),
+                       _answer('ok')])
+        executor, _poster = await self._run({}, llm)
+        self.assertEqual(len(executor.calls), 4)
+
+    async def test_a_reserve_of_zero_lets_the_plan_spend_the_turn(self):
+        executor, _poster = await self._run({'lookup_plan_reserve': 0})
+        self.assertEqual(len(executor.calls), 4)
+
+    async def test_the_plan_keeps_at_least_one(self):
+        executor, _poster = await self._run({'lookup_plan_reserve': 10})
+        self.assertEqual(len(executor.calls), 1)
 
 class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
     async def _system(self, config=None):

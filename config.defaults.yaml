@@ -241,6 +241,9 @@ AI:
   #       - {when: abuseipdb, contains: ["Portscan", "Brute-force"], run: ["greynoise"]}
   #       - {when: abuseipdb, contains: ["Data Center", "VPN"], run: ["proxycheck", "vpndetection"]}
   lookup_rules: {}
+  # Lookups of each turn the plan and the rules leave for the model, for what
+  # the analyst asked. The plan always keeps at least one; 0 lets it spend all.
+  lookup_plan_reserve: 2
   max_tool_calls_per_turn: 8    # Bounds a single runaway turn.
   max_tool_calls_per_thread: 40 # Bounds a long case. Both cap paid-API spend.
   max_iterations: 6             # LLM <-> tool round-trips before the turn gives up.

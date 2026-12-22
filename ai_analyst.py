@@ -593,6 +593,40 @@ _NEGATIONS = {
 
 _MODES = ('full', 'brief')
 
+# "Do not resolve the hostnames", "skip 203.0.113.7": a phrase that asks for no
+# lookup, then, up to the next comma, "but", "instead", "then" or the end of the sentence, the indicators
+# it covers, by value or by a noun for their type (#542). It keeps them out of
+# the lookup plan only: they stay approved, so a phrase read wrongly ("don't trust
+# VirusTotal on 203.0.113.7, check it with abuseipdb") costs the plan's lookups,
+# and the model, which reads the sentence, can still run the one asked for.
+_EXCLUSION_RE = re.compile(
+    r"(?i)\b(?:do\s+not|don'?t|dont|no\s+need\s+to|skip|avoid|ignore|leave\s+out)\b"
+    r"(?P<scope>[^,;!?\n]*?)(?=[,;!?\n]|\.(?:\s|$)|\b(?:but|instead|then|however)\b|$)")
+_TYPE_NOUNS = {
+    cmdutils.DOMAIN: ('hostname', 'hostnames', 'host', 'hosts', 'domain', 'domains', 'fqdn', 'fqdns'),
+    cmdutils.IP: ('ip', 'ips', 'address', 'addresses', 'ipv4'),
+    cmdutils.IPV6: ('ipv6', 'ipv6s', 'address', 'addresses', 'ip', 'ips'),
+    cmdutils.CIDR: ('netblock', 'netblocks', 'range', 'ranges', 'prefix', 'prefixes', 'cidr', 'cidrs',
+                    'subnet', 'subnets'),
+    cmdutils.URL: ('url', 'urls', 'link', 'links'),
+    cmdutils.MD5: ('hash', 'hashes', 'md5', 'md5s'),
+    cmdutils.SHA1: ('hash', 'hashes', 'sha1', 'sha1s'),
+    cmdutils.SHA256: ('hash', 'hashes', 'sha256', 'sha256s'),
+    cmdutils.ASN: ('as', 'asn', 'asns', 'ases'),
+    cmdutils.CVE: ('cve', 'cves', 'vulnerability', 'vulnerabilities'),
+}
+
+
+def excluded_indicators(text, named):
+    """The indicators of `named` ({value: type}) the message asks not to look up (#542)."""
+    excluded = set()
+    for match in _EXCLUSION_RE.finditer(text or ''):
+        scope = match.group('scope')
+        excluded.update(value for value in extract_indicators(scope) if value in named)
+        words = {word.strip(_STRIP).lower() for word in scope.split()}
+        excluded.update(value for value, kind in named.items() if words & set(_TYPE_NOUNS.get(kind, ())))
+    return excluded
+
 
 def _strip_bind(text, bind):
     """Lowercase the message and drop a leading bind mention, if present."""
@@ -1837,6 +1871,12 @@ PLAN_NOTE = ('The bot ran its standard lookups on every indicator in this messag
 PLAN_SKIPPED_NOTE = ('Standard lookups that already returned earlier in this thread were not run '
                      'again; use what the thread says about them.')
 
+# Added when the message seemed to ask for indicators not to be looked up, and the
+# plan left them out. They stay approved: the bot's reading may be wrong (#542).
+PLAN_EXCLUDED_NOTE = ('The analyst\'s message seems to ask for these not to be looked up, so the '
+                      'bot\'s standard lookups skipped them: {values}. Look one up only if the '
+                      'message asks for that lookup.')
+
 # A planned lookup that ended in one of these left the answer short of a source
 # it normally rests on. 'no data' is not among them: that is a result.
 _INCOMPLETE_STATUSES = ('failed', 'timed out', 'rate limited', 'not configured', 'key refused')
@@ -2136,6 +2176,11 @@ class AIAnalyst(object):
         # greynoise". Run by the bot too, after the plan, from the same budget.
         self.lookup_rules = normalise_lookup_rules(self.config.get('lookup_rules'),
                                                    self.lookup_plan)
+        # Lookups of the turn the plan and the rules leave for the model (#542):
+        # without them, a plan as long as the budget leaves the model none for
+        # what the analyst asked. At least one lookup is left to the plan.
+        self.lookup_plan_reserve = max(0, min(int(self.config.get('lookup_plan_reserve', 2)),
+                                              self.max_tool_calls_per_turn - 1))
         # Operator-level control, on top of the developer-level @cmdutils.aitool
         # decorator. The decorator says "this module is SAFE to expose"; these say
         # "this deployment WANTS it exposed", and are the only runtime lever --
@@ -2419,6 +2464,11 @@ class AIAnalyst(object):
         return (calls_this_turn >= self.max_tool_calls_per_turn
                 or state.tool_calls_used + calls_this_turn >= self.max_tool_calls_per_thread)
 
+    def _plan_budget_spent(self, state, calls_this_turn):
+        """Whether the next lookup of the plan or a rule would eat into what is left for the model."""
+        return (calls_this_turn >= self.max_tool_calls_per_turn - self.lookup_plan_reserve
+                or self._budget_spent(state, calls_this_turn))
+
     def _may_run(self, module, value, state, ctx):
         """Whether a planned lookup passes every gate of _run_tool_call but the budget."""
         entry = self._registry().get(module) or {}
@@ -2500,7 +2550,7 @@ class AIAnalyst(object):
         if not wanted or not rule_fires(rule, done.answered.get((rule['when'], value))):
             return
         log.info('ai: lookup rule on %s fired for %s: %s', rule['when'], value, ', '.join(wanted))
-        if not self._budget_spent(state, len(done.calls)):
+        if not self._plan_budget_spent(state, len(done.calls)):
             # Only the sources this user can ask here: the progress line is no
             # place to name one the ACL is about to refuse.
             await self._post_progress(ctx, [{'name': module, 'arguments': {'query': value}}
@@ -2512,6 +2562,10 @@ class AIAnalyst(object):
     async def _plan_lookup(self, module, value, state, ctx, sources, evidence, done):
         """One lookup of the plan or of a rule, run through _run_tool_call() and kept in `done`."""
         done.tried.add((module, value))
+        if self._plan_budget_spent(state, len(done.calls)):
+            if self._may_run(module, value, state, ctx):
+                ctx['incomplete'].append((module, value, 'not run: lookup budget spent'))
+            return
         result, did_run = await self._run_tool_call(
             module, {'query': value}, state, ctx, len(done.calls))
         if not did_run:
@@ -2814,8 +2868,13 @@ class AIAnalyst(object):
 
         sources = []      # [(module, indicator, status)] -> the compact footer
         evidence = []     # [(module, indicator, text)]   -> the `full` follow-ups
-        named = set(extract_indicators(message))
-        named.update(value for value in pending_before if value in state.authorized)
+        in_message = extract_indicators(message)
+        excluded = excluded_indicators(message, in_message)
+        if excluded:
+            log.info('ai: thread %s: plan leaves out %s: the message asks not to look them up',
+                     rootid, ', '.join(sorted(excluded)))
+        named = set(in_message) - excluded
+        named.update(value for value in pending_before if value in state.authorized and value not in excluded)
         plan_messages, calls_this_turn = await self._run_plan(
             named, state, ctx, sources, evidence)
 
@@ -2835,6 +2894,8 @@ class AIAnalyst(object):
             system_prompt = f'{system_prompt}\n\n{PLAN_NOTE}'
         if ctx.get('plan_skipped'):
             system_prompt = f'{system_prompt}\n\n{PLAN_SKIPPED_NOTE}'
+        if excluded:
+            system_prompt = f"{system_prompt}\n\n{PLAN_EXCLUDED_NOTE.format(values=', '.join(sorted(excluded)))}"
         followup_note = self._followup_note(ctx)
         if followup_note:
             system_prompt = f'{system_prompt}\n\n{followup_note}'
