@@ -238,6 +238,48 @@ class CallTests(ServiceCase):
         self.assertEqual(text, 'The domains lookup timed out.')
 
 
+WINDOWED = {'domains': FIXTURE['domains'], 'windowed': {**_module(['asn'], "return {'messages': [{'text': 'windowed saw ' + ' '.join(params)}]}\n"),
+                 'command.py': SETTINGS + textwrap.dedent('''
+                     from commands import cmdutils
+
+                     @cmdutils.handles(cmdutils.ASN)
+                     @cmdutils.takes_window
+                     @cmdutils.aitool
+                     def process(command, channel, username, params, files, conn):
+                         return {'messages': [{'text': 'windowed saw ' + ' '.join(params)}]}
+                     ''')}}
+
+
+class WindowCallTests(ServiceCase):
+    """A window after the indicator, for a module that reads one (#541)."""
+
+    def setUp(self):
+        self.tree = CommandTree(WINDOWED)
+        self.addCleanup(self.tree.close)
+
+    def test_only_a_module_that_reads_one_offers_it(self):
+        schemas = {t['name']: t['input_schema'] for t in self.service().tool_definitions()}
+        self.assertIn('window', schemas['windowed']['properties'])
+        self.assertNotIn('window', schemas['domains']['properties'])
+        self.assertEqual(schemas['windowed']['required'], ['query'])
+
+    def test_the_window_reaches_the_module_after_the_indicator(self):
+        self.assertEqual(_call(self.service(), 'windowed', {'query': 'AS64500', 'window': ' 90d '}),
+                         ('windowed saw AS64500 90d', True))
+        self.assertEqual(_call(self.service(), 'windowed', {'query': 'AS64500'}), ('windowed saw AS64500', True))
+
+    def test_a_window_that_is_not_one_or_not_read_is_refused(self):
+        service = self.service()
+        with self.assertLogs('MatterBot', level='WARNING'):
+            text, ok = _call(service, 'windowed', {'query': 'AS64500', 'window': 'forever; rm -rf'})
+        self.assertFalse(ok)
+        self.assertNotIn('windowed saw', text)
+        with self.assertLogs('MatterBot', level='WARNING'):
+            text, ok = _call(service, 'domains', {'query': 'example.com', 'window': '90d'})
+        self.assertFalse(ok)
+        self.assertIn('takes no window', text)
+
+
 class AuditTests(ServiceCase):
     def test_a_call_is_logged_with_module_argument_and_caller(self):
         with self.assertLogs('MatterBot', level='INFO') as logs:

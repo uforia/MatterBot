@@ -61,6 +61,9 @@ Every lookup takes one argument, `query`: an IP or IPv6 address, a CIDR range, a
 domain, a URL, a file hash, a CVE identifier, an AS number (`AS15169`) or an ATT&CK
 technique (`T1059.001`). Defanged indicators (`8.8.8[.]8`, `hxxps://`) are
 accepted. Anything that is not an indicator is refused before a module sees it.
+A module marked `@cmdutils.takes_window` (`ripewhois`) also takes an optional
+`window`: a number of days or weeks (`90d`, `12w`) or a start date
+(`2026-10-01`), refused when it is none of those.
 
 ## Which modules are exposed
 

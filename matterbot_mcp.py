@@ -223,10 +223,14 @@ class ToolService(object):
         for name, entry in sorted(self.exposed(key).items()):
             desc = ((entry.get('help') or {}).get('DEFAULT') or {}).get('desc') or 'No help available.'
             types = self._types(entry)
+            schema = _query_schema(f'the indicator to look up ({types})')
+            if entry.get('window'):
+                # Only the modules that read one (@cmdutils.takes_window, #541).
+                schema['properties']['window'] = {'type': 'string', 'description': cmdutils.WINDOW_DESCRIPTION}
             tools.append({
                 'name': name,
                 'description': f'{desc} Accepts: {types}',
-                'input_schema': _query_schema(f'the indicator to look up ({types})'),
+                'input_schema': schema,
             })
         tools.append({
             'name': IOC_LOOKUP,
@@ -290,7 +294,7 @@ class ToolService(object):
                 return await self._ioc_lookup(query, key), True
             if name == SEEN_BEFORE:
                 return await self._seen_before(query, key), True
-            return await self._lookup(name, query, key)
+            return await self._lookup(name, query, key, arguments.get('window'))
         except Denied as denied:
             # Audit refusals as loudly as executions.
             log.warning('mcp: DENIED tool=%r arg=%r caller=%s reason=%s',
@@ -368,14 +372,22 @@ class ToolService(object):
                          f'`{query}` is not {cmdutils.TYPES_HUMAN}, so it cannot be looked up.')
         return value, indicator_type
 
-    async def _lookup(self, name, query, key=None):
+    async def _lookup(self, name, query, key=None, window=None):
         entry = self.exposed(key).get(name) if isinstance(name, str) else None
         if not entry:
             raise Denied('not-a-tool', f'There is no `{name}` tool available.')
         value, indicator_type = self._indicator(query)
         if not cmdutils.accepts(entry, indicator_type):
             raise Denied('type', f'The `{name}` source does not accept {indicator_type} indicators.')
-        text, status = await self._run(name, entry, value, self.max_result_chars, key)
+        extra = []
+        if window not in (None, ''):
+            if not entry.get('window'):
+                raise Denied('window', f'The `{name}` source takes no window; ask without one.')
+            if cmdutils.window_days(window) is None:
+                raise Denied('window', 'The window is not one: give a number of days or weeks '
+                                       '("90d", "12w") or a start date ("2026-10-01").')
+            extra = [window.strip()]
+        text, status = await self._run(name, entry, value, self.max_result_chars, key, extra)
         await self._remember(key, value, indicator_type, name, {name: status})
         return text, status not in ('limited', 'timeout', 'error')
 
@@ -395,7 +407,7 @@ class ToolService(object):
         parts.extend(f'### {name}\n{answer}' for (name, _), (answer, _status) in zip(sources, answers))
         return '\n\n'.join(parts)
 
-    async def _run(self, name, entry, value, limit, key=None):
+    async def _run(self, name, entry, value, limit, key=None, extra=()):
         command = (entry.get('binds') or [name])[0]
         caller = self._caller(key)
         log.info('mcp: tool call module=%s command=%s arg=%s caller=%s',
@@ -403,7 +415,7 @@ class ToolService(object):
         budget = {'key': key.name, 'limits': key.limits, 'share': self.share} if key else None
         async with self._slots:
             text, status = await self.runner.run_outcome(
-                name, self.commands[name]['process'], command, 'mcp', caller, [value],
+                name, self.commands[name]['process'], command, 'mcp', caller, [value, *extra],
                 conn=None, origin='mcp', budget=budget)
         await self._record(key, name, {'cached': 'cached', 'limited': 'refused'}.get(status, 'calls'))
         if not text:

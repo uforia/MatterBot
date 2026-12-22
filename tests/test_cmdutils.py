@@ -11,6 +11,7 @@ Stdlib-only, like the module under test, so it runs under the dependency-free
 
 import json
 import sys
+import datetime
 import unittest
 from pathlib import Path
 
@@ -243,6 +244,29 @@ class RoutingBehaviourTests(unittest.TestCase):
 
     def test_domain_module_is_not_called_for_an_ip(self):
         self.assertNotIn('crtsh', self._route('8.8.8.8'))
+
+
+class WindowTests(unittest.TestCase):
+    """The window after an indicator: days, weeks or a start date in the past (#541)."""
+
+    def test_days_weeks_and_a_start_date(self):
+        today = datetime.date(2026, 12, 22)
+        for text, days in (('90d', 90), ('12W', 84), (' 7d ', 7), ('2026-10-01', 82)):
+            with self.subTest(text=text):
+                self.assertEqual(cmdutils.window_days(text, today), days)
+
+    def test_anything_else_names_no_window(self):
+        today = datetime.date(2026, 12, 22)
+        for text in ('0d', '2026-12-22', '2027-01-01', '90', '90 days', 'd', '12345d', '-5d', '', None, 90, ['90d']):
+            with self.subTest(text=text):
+                self.assertIsNone(cmdutils.window_days(text, today))
+
+    def test_the_declaration_reaches_the_registry(self):
+        @cmdutils.takes_window
+        def process(command, channel, username, params, files, conn):
+            return None
+        self.assertTrue(cmdutils.declared(process)['window'])
+        self.assertFalse(cmdutils.declared(lambda *a: None)['window'])
 
 
 class HandlesDecoratorTests(unittest.TestCase):

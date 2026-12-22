@@ -13,8 +13,9 @@ CHANS = ['any']
 CONTENTTYPE = 'application/json'
 
 # Path to the SQLite state file. Lives next to this module so all welcome
-# state is co-located with the code that uses it. Override in settings.py
-# if a different location is preferred.
+# state is co-located with the code that uses it. welcome.py reads it from
+# this file, not from settings.py. In the container image the file is a
+# symlink into the /data volume (see the Dockerfile): /app is not writable there.
 import os as _os
 DB_PATH = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'state.db')
 

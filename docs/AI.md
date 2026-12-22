@@ -122,6 +122,15 @@ not already allowed to do:
 Every tool call the AI makes is logged server-side, and so is every call it was
 **denied** — with the user, channel, module, indicator and reason.
 
+**Asking for a module by name.** "Also try crtsh" or "run `@mb` on it" names a
+module. When the model was not given that module on this turn, the bot tells it
+why, so the answer can say so in a line: the AI cannot run it here (with the
+command, when you may run it yourself), you may not use it in this channel, it
+does not take the indicators in the thread, or no indicator has been named yet.
+A bind names its module unless several modules share it (`@ioc`). A bare word
+counts only for a module the AI can use, since some module names are ordinary
+words too.
+
 **Earlier lookups.** With `Modules.seen` on, every lookup the AI runs is recorded
 for `@seen` ([Who looked before](OPERATIONS.md#who-looked-before-seen)), and the AI is
 told when the indicators in its thread were looked up before **in the same channel,
@@ -146,6 +155,14 @@ Two independent switches, and a module needs **both**:
    cannot drift from what it actually does. Deliberately **not** readable from
    `defaults.py`/`settings.py`: a config file that could set it would be able to
    widen exposure past what a developer marked safe.
+
+   A module that reads a window after the indicator (`@ripewhois AS3333 90d`)
+   also carries `@cmdutils.takes_window`. Its tool then has an optional
+   `window` argument besides `query`: a number of days or weeks (`90d`, `12w`)
+   or a start date (`2026-10-01`). A window is not an indicator and needs no
+   approval; one that is not a window, or one for a module without the
+   declaration, is refused before the module runs. How long a window may be is
+   the module's to say (`ripewhois`: `MAX_WINDOW_DAYS`, 90).
 
 2. **Operator opt-in**, in the `AI:` config block:
 
@@ -356,7 +373,12 @@ AI:
   "authentication failed") or is cut by the budget, the bot adds an
   `Incomplete: …` line under the answer,
   naming the indicator and the source. A read that rests on fewer sources than
-  usual then says so, in the same words every time.
+  usual then says so, in the same words every time. A lookup the model asks for
+  and the budget cuts is named there too, unless the same lookup already ran
+  this turn.
+- The progress line ("Checking … with …") names only the lookups that will
+  run. One that a module, an ACL, the analyst's approval or the budget is about
+  to refuse is not named, from the plan, a rule or the model alike.
 
 **Lookup rules** add sources when the plan's results call for them. A rule
 names a lookup to wait for, the words to look for in what it returned, and the

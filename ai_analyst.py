@@ -511,7 +511,42 @@ def build_tool_definitions(registry, relevant_types):
                 },
             },
         })
+        if entry.get('window'):
+            # Only the modules that read one (@cmdutils.takes_window, #541).
+            tools[-1]['function']['parameters']['properties']['window'] = {
+                'type': 'string', 'description': cmdutils.WINDOW_DESCRIPTION}
     return tools
+
+
+# Around a word that may be a module name: "try ripewhois?", "`@crtsh`".
+_REQUEST_STRIP = '.,;:!?()[]{}"\'`*_'
+
+
+def modules_requested(text, registry):
+    """The modules a message asks for by name, each once, in the order it names them.
+
+    A bind (`@ripewhois`) names its module when no other module shares it, so
+    `@ioc` names none. A bare word names a module only when it is an AI-enabled
+    one: `analyze`, `example`, `triage`, `watch` and `welcome` are module names
+    and ordinary words too. A word is the whole of a token between spaces, so
+    the name inside `ripewhois.example.com` is not one.
+    """
+    owners = {}
+    for name, entry in registry.items():
+        for bind in (entry or {}).get('binds') or ():
+            if isinstance(bind, str):
+                owners.setdefault(bind.lower(), set()).add(name)
+    found = []
+    for token in (text or '').lower().split():
+        word = token.strip(_REQUEST_STRIP)
+        if word.startswith('@'):
+            names = owners.get(word, ())
+            name = next(iter(names)) if len(names) == 1 else None
+        else:
+            name = word if (registry.get(word) or {}).get('aitool') else None
+        if name and name not in found:
+            found.append(name)
+    return found
 
 
 def _sort_part(post):
@@ -1222,6 +1257,13 @@ NO_TOOLS_NOTE = ('No lookup tools are available on this turn. Do not write a too
                  'function call of any kind. Answer from the conversation, and if a '
                  'lookup would be needed, say plainly that you cannot run one here.')
 
+# Appended when the analyst names a module the model was not given. The model is
+# told only about the tools it has, so without this it can say no more than "I
+# don't have that module", and sends the analyst off to do the lookup by hand (#544).
+REQUEST_NOTE = ('The analyst asked for these modules by name, and you were not given them on '
+                'this turn. Say so in one line each, with the reason given here. Do not tell '
+                'the analyst to find the data by hand; when the reason names a command, offer it.')
+
 DEFAULT_SYSTEM_PROMPT = """You are a threat-intelligence analyst working alongside a human analyst in a chat thread. The thread is the case.
 
 You have lookup tools backed by threat-intel sources. Use them to investigate the indicators the analyst brings you, then answer in an analyst's voice: what the evidence says, what it means, and what you would do next.
@@ -1881,6 +1923,15 @@ PLAN_EXCLUDED_NOTE = ('The analyst\'s message seems to ask for these not to be l
 # it normally rests on. 'no data' is not among them: that is a result.
 _INCOMPLETE_STATUSES = ('failed', 'timed out', 'rate limited', 'not configured', 'key refused')
 
+# A lookup that would have run but for the budget: the plan's, a rule's or the model's.
+_BUDGET_CUT = 'not run: lookup budget spent'
+
+
+def _call_query(call):
+    """The `query` argument of one of the model's tool calls, or None."""
+    arguments = call.get('arguments')
+    return arguments.get('query') if isinstance(arguments, dict) else None
+
 
 def normalise_lookup_plan(value):
     """AI.lookup_plan as {indicator type: [module, ...]}. Raises ValueError.
@@ -2415,13 +2466,24 @@ class AIAnalyst(object):
         if not cmdutils.accepts(entry, indicator_type):
             return deny('type',
                         f'The `{name}` module does not accept {indicator_type} indicators.')
+        # A window is not an indicator: it needs no approval, but it is checked
+        # like one before the module sees it (#541).
+        window = arguments.get('window')
+        params = [value]
+        if window not in (None, ''):
+            if not entry.get('window'):
+                return deny('window', f'The `{name}` module takes no window; ask without one.')
+            if cmdutils.window_days(window) is None:
+                return deny('window', f'`{window}` is not a window: give a number of days or weeks '
+                                      f'("90d", "12w") or a start date ("2026-10-01").')
+            params.append(window.strip())
 
         command = (entry.get('binds') or [name])[0]
         # Audit: every executed call and its argument, regardless of evidence mode.
         log.info('ai: tool call module=%s command=%s arg=%s user=%s channel=%s',
-                 name, command, value, ctx['username'], ctx['channame'])
+                 name, command, ' '.join(params), ctx['username'], ctx['channame'])
         try:
-            text = await self.run_tool(name, command, ctx['channame'], ctx['username'], [value])
+            text = await self.run_tool(name, command, ctx['channame'], ctx['username'], params)
         except Exception:
             # The injected runner is supposed to swallow these; belt and braces. An
             # exception string can carry a key-bearing URL, so it goes to the log and
@@ -2469,12 +2531,53 @@ class AIAnalyst(object):
         return (calls_this_turn >= self.max_tool_calls_per_turn - self.lookup_plan_reserve
                 or self._budget_spent(state, calls_this_turn))
 
-    def _may_run(self, module, value, state, ctx):
-        """Whether a planned lookup passes every gate of _run_tool_call but the budget."""
-        entry = self._registry().get(module) or {}
-        return bool(entry.get('aitool')
-                    and self.is_allowed(ctx['userid'], module, ctx['chaninfo'])
-                    and cmdutils.accepts(entry, state.authorized.get(value)))
+    def _runnable(self, module, query, state, ctx):
+        """The indicator a lookup would run on if the budget allowed it, else None.
+
+        The gates of _run_tool_call but the budget, in its order: a module the
+        operator allows, marked aitool, that this user may run here, a query that
+        is an indicator the analyst approved, of a type the module takes.
+        """
+        entry = (self._registry().get(module) or {}) if isinstance(module, str) else {}
+        if not entry.get('aitool') or not self._permitted(ctx, [module]):
+            return None
+        if not isinstance(query, str) or not query.strip():
+            return None
+        value, indicator_type = cmdutils.classify(query)
+        if indicator_type is None or value not in state.authorized:
+            return None
+        return value if cmdutils.accepts(entry, indicator_type) else None
+
+    def _announced(self, lookups, state, ctx, spent, reserve=0):
+        """Of (module, query) lookups, in the order they are about to be run, those that will run.
+
+        `spent` is the lookups this turn has run so far. A lookup a gate refuses
+        costs no budget, so the room left goes to the ones that pass, in order.
+        The progress line names only these: a lookup that is about to be refused
+        is not being checked (#543). The plan and the rules pass `reserve`, the
+        lookups they leave for the model (#542).
+        """
+        room = min(self.max_tool_calls_per_turn - reserve - spent,
+                   self.max_tool_calls_per_thread - state.tool_calls_used - spent)
+        will_run = []
+        for module, query in lookups:
+            if len(will_run) >= room:
+                break
+            if self._runnable(module, query, state, ctx) is not None:
+                will_run.append((module, query))
+        return will_run
+
+    def _budget_cut(self, ctx, module, query, state, sources):
+        """Name a lookup the budget refused under the answer, when nothing else would have.
+
+        Not one that already ran this turn: a model that repeats a planned lookup
+        leaves the answer short of nothing.
+        """
+        value = self._runnable(module, query, state, ctx)
+        entry = (module, value, _BUDGET_CUT)
+        ran = {(name, cmdutils.classify(str(asked))[0]) for name, asked, _status in sources}
+        if value is not None and (module, value) not in ran and entry not in ctx['incomplete']:
+            ctx['incomplete'].append(entry)
 
     @staticmethod
     def _tool_message(call_id, name, query, result):
@@ -2517,8 +2620,7 @@ class AIAnalyst(object):
                    for value, modules in plans if rank < len(modules)]
         if not planned:
             return [], 0
-        await self._post_progress(ctx, [{'name': module, 'arguments': {'query': value}}
-                                        for module, value in planned])
+        await self._post_progress(ctx, self._announced(planned, state, ctx, 0, self.lookup_plan_reserve))
         done = _PlanLookups()
         for module, value in planned:
             await self._plan_lookup(module, value, state, ctx, sources, evidence, done)
@@ -2550,12 +2652,8 @@ class AIAnalyst(object):
         if not wanted or not rule_fires(rule, done.answered.get((rule['when'], value))):
             return
         log.info('ai: lookup rule on %s fired for %s: %s', rule['when'], value, ', '.join(wanted))
-        if not self._plan_budget_spent(state, len(done.calls)):
-            # Only the sources this user can ask here: the progress line is no
-            # place to name one the ACL is about to refuse.
-            await self._post_progress(ctx, [{'name': module, 'arguments': {'query': value}}
-                                            for module in wanted
-                                            if self._may_run(module, value, state, ctx)])
+        await self._post_progress(ctx, self._announced(
+            [(module, value) for module in wanted], state, ctx, len(done.calls), self.lookup_plan_reserve))
         for module in wanted:
             await self._plan_lookup(module, value, state, ctx, sources, evidence, done)
 
@@ -2563,8 +2661,7 @@ class AIAnalyst(object):
         """One lookup of the plan or of a rule, run through _run_tool_call() and kept in `done`."""
         done.tried.add((module, value))
         if self._plan_budget_spent(state, len(done.calls)):
-            if self._may_run(module, value, state, ctx):
-                ctx['incomplete'].append((module, value, 'not run: lookup budget spent'))
+            self._budget_cut(ctx, module, value, state, sources)
             return
         result, did_run = await self._run_tool_call(
             module, {'query': value}, state, ctx, len(done.calls))
@@ -2572,8 +2669,8 @@ class AIAnalyst(object):
             # A lookup the budget cut leaves its indicator short of a source
             # just as a failed one does, so the answer says so. One that was
             # refused for another reason was never going to run.
-            if self._budget_spent(state, len(done.calls)) and self._may_run(module, value, state, ctx):
-                ctx['incomplete'].append((module, value, 'not run: lookup budget spent'))
+            if self._budget_spent(state, len(done.calls)):
+                self._budget_cut(ctx, module, value, state, sources)
             return
         status = _result_status(result)
         sources.append((module, value, status))
@@ -2616,6 +2713,30 @@ class AIAnalyst(object):
             for value, itype in sorted(still_pending.items()):
                 lines.append(f'- {value} ({itype})')
         return '\n'.join(lines)
+
+    def _request_note(self, ctx, state, message, offered):
+        """REQUEST_NOTE and a reason per module the message names that is not in `offered` (#544)."""
+        registry = self._get_registry() or {}
+        types = sorted(set(state.authorized.values()))
+        lines = [f'- {name}: {self._why_not_offered(ctx, name, registry[name] or {}, types)}'
+                 for name in modules_requested(message, registry) if name not in offered]
+        return '\n'.join([REQUEST_NOTE] + lines) if lines else ''
+
+    def _why_not_offered(self, ctx, name, entry, types):
+        """The first step that keeps a module from the model: the operator, the ACL, the types."""
+        may_run = name in self._permitted(ctx, [name])
+        if name not in self._registry() or not entry.get('aitool'):
+            binds = [bind for bind in entry.get('binds') or ()
+                     if isinstance(bind, str) and '`' not in bind]
+            if may_run and binds:
+                return f'the AI cannot run it here. The analyst can run `{binds[0]}` themselves.'
+            return 'the AI cannot run it here.'
+        if not may_run:
+            return f'{ctx["username"]} is not permitted to use it in this channel.'
+        if not types:
+            return 'no indicator has been named in this thread for it to look up.'
+        takes = ', '.join(entry.get('accepts') or ())
+        return f'it takes {takes} only, and the indicators here are {", ".join(types)}.'
 
     def _followup_extras(self, ctx):
         """The modules the model cannot call but may suggest, for this user and channel."""
@@ -2902,6 +3023,10 @@ class AIAnalyst(object):
         seen_note = await self._seen_context(ctx, state, posts)
         if seen_note:
             system_prompt = f'{system_prompt}\n\n{seen_note}'
+        request_note = self._request_note(
+            ctx, state, message, {tool['function']['name'] for tool in tools})
+        if request_note:
+            system_prompt = f'{system_prompt}\n\n{request_note}'
         if not tools:
             system_prompt = f'{system_prompt}\n\n{NO_TOOLS_NOTE}'
         messages = [{'role': 'system', 'content': system_prompt}]
@@ -2984,7 +3109,9 @@ class AIAnalyst(object):
             if interim:
                 await self._post_progress_text(ctx, interim)
             else:
-                await self._post_progress(ctx, tool_calls)
+                await self._post_progress(ctx, self._announced(
+                    [(call.get('name'), _call_query(call)) for call in tool_calls
+                     if isinstance(call, dict)], state, ctx, calls_this_turn))
 
             messages.append(reply['raw_message'])
             for call in tool_calls:
@@ -2995,7 +3122,7 @@ class AIAnalyst(object):
                     continue
                 name = call.get('name')
                 raw_args = call.get('arguments')
-                query = raw_args.get('query') if isinstance(raw_args, dict) else None
+                query = _call_query(call)
                 result, did_run = await self._run_tool_call(
                     name, raw_args, state, ctx, calls_this_turn)
                 if did_run:
@@ -3006,6 +3133,10 @@ class AIAnalyst(object):
                         # Only real output is worth posting as evidence; a failure
                         # note is already in the narrative.
                         evidence.append((name, query, result))
+                elif self._budget_spent(state, calls_this_turn):
+                    # Asked for, would have run, cut by the budget: the answer
+                    # says so, as it does for a planned lookup (#543).
+                    self._budget_cut(ctx, name, query, state, sources)
                 messages.append(self._tool_message(call.get('id'), name, query, result))
 
         # Fell out of the loop: the model kept asking for tools and never answered.
@@ -3020,34 +3151,20 @@ class AIAnalyst(object):
         await self.post(ctx['chanid'], model_prose(text), ctx['rootid'],
                         {PROP_KEY: PROP_PROGRESS})
 
-    async def _post_progress(self, ctx, tool_calls):
-        # One entry per indicator, with the sources asked about it: four lookups
-        # of one address used to read "Checking 1.1.1.1, 1.1.1.1, 1.1.1.1, 1.1.1.1".
-        # The module name is the model's own text, so only a real module is shown,
-        # and only one this user may run here: the lookup of any other is refused,
-        # so its indicator is not being checked with it.
-        known = self._registry()
-        lookups = {}
-        for c in tool_calls:
-            if not isinstance(c, dict):
-                continue
-            args = c.get('arguments')
-            q = args.get('query') if isinstance(args, dict) else None
-            if not isinstance(q, str) or not q:
-                continue
-            name = c.get('name')
-            real = isinstance(name, str) and name in known
-            if real and not self._permitted(ctx, [name]):
-                continue
-            modules = lookups.setdefault(q, [])
-            if real and name not in modules:
-                modules.append(name)
-        named = '; '.join(
-            f'`{sanitize_inline(q)}` with {", ".join(modules)}' if modules
-            else f'`{sanitize_inline(q)}`'
-            for q, modules in lookups.items())
-        if not named:
+    async def _post_progress(self, ctx, lookups):
+        # `lookups` are (module, query) pairs from _announced(): each will run, so
+        # each module is a real one, never just the model's text. One entry per
+        # indicator, with its sources: four lookups of one address used to read
+        # "Checking 1.1.1.1, 1.1.1.1, 1.1.1.1, 1.1.1.1".
+        by_query = {}
+        for module, query in lookups:
+            modules = by_query.setdefault(query, [])
+            if module not in modules:
+                modules.append(module)
+        if not by_query:
             return
+        named = '; '.join(f'`{sanitize_inline(query)}` with {", ".join(modules)}'
+                          for query, modules in by_query.items())
         await self.post(ctx['chanid'], f'Checking {named}…', ctx['rootid'],
                         {PROP_KEY: PROP_PROGRESS})
 

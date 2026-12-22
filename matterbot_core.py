@@ -190,6 +190,8 @@ def discover_commands(commanddir, commands=None, only=None, failed=None):
             'chans': module.settings.CHANS,
             'accepts': cmdutils.normalise_accepts(declared),
             'aitool': bool(aitool),
+            # An optional window after the indicator (@cmdutils.takes_window).
+            'window': bool(getattr(getattr(module, 'process', None), 'window', False)),
         }
     return commands
 
@@ -295,6 +297,7 @@ def tool_registry(commands):
             'accepts': entry.get('ai_accepts') or entry.get('accepts'),
             'help': entry.get('help'),
             'aitool': entry.get('aitool'),
+            'window': entry.get('window'),
         }
         for name, entry in commands.items()
     }

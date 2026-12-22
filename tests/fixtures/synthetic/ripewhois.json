@@ -2,50 +2,114 @@
  "note": "Not recorded from the API: built from the fields the module reads. tests/test_command_render.py feeds hostile text through every string in it; 'reply' is the module's reply to the answer as given.",
  "query": "193.0.6.139",
  "answer": {
-  "status": "ok",
-  "data": {
-   "records": [
-    [
+  "/whois/": {
+   "status": "ok",
+   "data": {
+    "records": [
+     [
+      {
+       "key": "inetnum",
+       "value": "193.0.0.0 - 193.0.7.255"
+      },
+      {
+       "key": "netname",
+       "value": "RIPE-NCC"
+      },
+      {
+       "key": "descr",
+       "value": "RIPE Network Coordination Centre, Amsterdam"
+      },
+      {
+       "key": "country",
+       "value": "NL"
+      }
+     ]
+    ],
+    "irr_records": [
+     [
+      {
+       "key": "descr",
+       "value": "RIPE-NCC, Example Transit, Backbone Ltd"
+      },
+      {
+       "key": "country",
+       "value": "NL, DE, BE, FR, GB, US"
+      },
+      {
+       "key": "route",
+       "value": "193.0.0.0/21"
+      },
+      {
+       "key": "origin",
+       "value": "AS3333"
+      }
+     ]
+    ]
+   }
+  },
+  "/routing-history/": {
+   "status": "ok",
+   "data": {
+    "query_starttime": "2000-08-01T00:00:00",
+    "query_endtime": "2026-12-21T16:00:00",
+    "resource": "193.0.6.139",
+    "by_origin": [
      {
-      "key": "inetnum",
-      "value": "193.0.0.0 - 193.0.7.255"
+      "origin": "3333",
+      "prefixes": [
+       {
+        "prefix": "193.0.0.0/21",
+        "timelines": [
+         {
+          "starttime": "2000-10-26T00:00:00",
+          "endtime": "2026-12-21T16:00:00"
+         }
+        ]
+       }
+      ]
      },
      {
-      "key": "netname",
-      "value": "RIPE-NCC"
-     },
-     {
-      "key": "descr",
-      "value": "RIPE Network Coordination Centre, Amsterdam"
-     },
-     {
-      "key": "country",
-      "value": "NL"
+      "origin": "64500",
+      "prefixes": [
+       {
+        "prefix": "193.0.0.0/22",
+        "timelines": [
+         {
+          "starttime": "2000-08-15T00:00:00",
+          "endtime": "2000-09-07T23:59:59"
+         }
+        ]
+       }
+      ]
      }
     ]
-   ],
-   "irr_records": [
-    [
-     {
-      "key": "descr",
-      "value": "RIPE-NCC, Example Transit, Backbone Ltd"
-     },
-     {
-      "key": "country",
-      "value": "NL, DE, BE, FR, GB, US"
-     }
-    ]
-   ]
+   }
+  },
+  "/rpki-validation/": {
+   "status": "ok",
+   "data": {
+    "status": "valid"
+   }
   }
  },
- "reply": "**RIPE WHOIS**\n\nLookup of `193.0.6.139`:\n\n| Field | Value |\n| :- | :- |\n| ***Network*** |  |\n| **Range** | `193.0.0.0 - 193.0.7.255` |\n| ***Owner*** |  |\n| **Network Name** | `RIPE-NCC` |\n| **Organisation** | `RIPE Network Coordination Centre, Amsterdam, RIPE-NCC, Example Transit, Backbone Ltd` |\n| **Country** | `NL, DE, BE, FR, GB, US` |\n**RIPE WHOIS**\n\nLookup of `193.0.6.139`:\nNetwork\n\nRange\n`193.0.0.0 - 193.0.7.255`\nOwner\n\nNetwork Name\n`RIPE-NCC`\nOrganisation\n`RIPE Network Coordination Centre, Amsterdam, RIPE-NCC, Example Transit, Backbone Ltd`\nCountry\n`NL, DE, BE, FR, GB, US`",
+ "reply": "**RIPE WHOIS**\n\nLookup of `193.0.6.139`:\n\n| Field | Value |\n| :- | :- |\n| ***Network*** |  |\n| **Range** | `193.0.0.0 - 193.0.7.255` |\n| **CIDR** | `193.0.0.0/21` |\n| **Origin AS** | `AS3333` |\n| ***Owner*** |  |\n| **Network Name** | `RIPE-NCC` |\n| **Organisation** | `RIPE Network Coordination Centre, Amsterdam, RIPE-NCC, Example Transit, Backbone Ltd` |\n| **Country** | `NL, DE, BE, FR, GB, US` |\n| ***Routing*** |  |\n| **Announced now by** | `AS3333` |\n| **Announced as** | `193.0.0.0/21` |\n| **ROA** | `valid` |\n| **Origins seen** | `2` |\n| **Seen since** | `2000-08-15T00:00:00` |\n| **History shown** | `2 of 2` |\n\n#### Who announced it, the most recent first\n\n| Origin AS | Prefix | First seen | Last seen |\n| :- | :- | :- | :- |\n| `AS3333` | `193.0.0.0/21` | `2000-10-26T00:00:00` | `now` |\n| `AS64500` | `193.0.0.0/22` | `2000-08-15T00:00:00` | `2000-09-07T23:59:59` |\n**RIPE WHOIS**\n\nLookup of `193.0.6.139`:\nNetwork\n\nRange\n`193.0.0.0 - 193.0.7.255`\nCIDR\n`193.0.0.0/21`\nOrigin AS\n`AS3333`\nOwner\n\nNetwork Name\n`RIPE-NCC`\nOrganisation\n`RIPE Network Coordination Centre, Amsterdam, RIPE-NCC, Example Transit, Backbone Ltd`\nCountry\n`NL, DE, BE, FR, GB, US`\nRouting\n\nAnnounced now by\n`AS3333`\nAnnounced as\n`193.0.0.0/21`\nROA\n`valid`\nOrigins seen\n`2`\nSeen since\n`2000-08-15T00:00:00`\nHistory shown\n`2 of 2`\nWho announced it, the most recent first\n- **Origin AS**: `AS3333` · **Prefix**: `193.0.0.0/21` · **First seen**: `2000-10-26T00:00:00` · **Last seen**: `now`\n- **Origin AS**: `AS64500` · **Prefix**: `193.0.0.0/22` · **First seen**: `2000-08-15T00:00:00` · **Last seen**: `2000-09-07T23:59:59`",
  "unreached": {
-  "status": "a status the module checks, not text it shows",
-  "data.records.0.0.key": "the name of a WHOIS field: the module picks the fields by it",
-  "data.records.0.1.key": "the name of a WHOIS field: the module picks the fields by it",
-  "data.records.0.2.key": "the name of a WHOIS field: the module picks the fields by it",
-  "data.records.0.3.key": "the name of a WHOIS field: the module picks the fields by it",
-  "data.irr_records.0.0.key": "the name of a WHOIS field: the module picks the fields by it",
-  "data.irr_records.0.1.key": "the name of a WHOIS field: the module picks the fields by it"
- }
+  "/whois/.status": "a status the module checks, not text it shows",
+  "/whois/.data.records.0.0.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/whois/.data.records.0.1.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/whois/.data.records.0.2.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/whois/.data.records.0.3.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/whois/.data.irr_records.0.0.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/whois/.data.irr_records.0.1.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/whois/.data.irr_records.0.2.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/whois/.data.irr_records.0.3.key": "the name of a WHOIS field: the module picks the fields by it",
+  "/routing-history/.status": "a status the module checks, not text it shows",
+  "/routing-history/.data.query_starttime": "the start of the history RIPEstat searched, not shown",
+  "/routing-history/.data.query_endtime": "the end of the history, compared to tell an announcement now; not shown",
+  "/routing-history/.data.resource": "the query RIPEstat echoes back; the module shows its own",
+  "/routing-history/.data.by_origin.0.prefixes.0.prefix": "a prefix that does not parse as one is left out",
+  "/routing-history/.data.by_origin.1.prefixes.0.prefix": "a prefix that does not parse as one is left out",
+  "/rpki-validation/.status": "a status the module checks, not text it shows"
+ },
+ "routes": true
 }

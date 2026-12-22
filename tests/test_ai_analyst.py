@@ -1217,12 +1217,21 @@ class ModelTextTests(unittest.IsolatedAsyncioTestCase):
         self.assertDefused(' '.join(p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)))
 
     async def test_a_query_named_in_the_progress_line_stays_in_its_code_span(self):
-        # Named before it is checked: a backtick in it must not end the span.
+        # classify() strips the query, so this one runs and is named as written:
+        # a line break in it must not end the span.
         poster = StubPoster()
-        await _handle(_analyst(FakeLLM([_tool_call('crtsh', 'x` @all `y'), _answer('Done.')]),
+        await _handle(_analyst(FakeLLM([_tool_call('crtsh', '\n\nevil.example.com'), _answer('Done.')]),
                                poster=poster), '@ai check evil.example.com')
         progress = [p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)]
-        self.assertEqual(['Checking `x @all y` with crtsh…'], progress)
+        self.assertEqual(['Checking `  evil.example.com` with crtsh…'], progress)
+
+    async def test_a_query_that_breaks_out_of_the_span_is_not_named_at_all(self):
+        # Not an indicator, so it is refused, and a refused lookup is not named (#543).
+        poster = StubPoster()
+        with self.assertLogs('MatterBot', level='WARNING'):
+            await _handle(_analyst(FakeLLM([_tool_call('crtsh', 'x` @all `y'), _answer('Done.')]),
+                                   poster=poster), '@ai check evil.example.com')
+        self.assertEqual(_posts(poster, ai_analyst.PROP_PROGRESS), [])
 
     async def test_a_query_with_a_line_break_stays_in_its_code_span_in_the_footer(self):
         # classify() strips the query, so this one runs; the footers show it as written.
@@ -2464,6 +2473,92 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
                       'domain in this channel (circlpdns, crtsh)', '\n'.join(logs.output))
 
 
+class ModulesRequestedTests(unittest.TestCase):
+    """Which modules a message asks for by name (#544)."""
+
+    def test_a_bind_names_its_module(self):
+        self.assertEqual(ai_analyst.modules_requested('@ai also run @mb on it', _registry()),
+                         ['malwarebazaar'])
+
+    def test_a_bind_several_modules_share_names_none(self):
+        self.assertEqual(ai_analyst.modules_requested('@ai try @ioc', _registry()), [])
+
+    def test_a_bare_name_counts_only_for_an_ai_enabled_module(self):
+        self.assertEqual(ai_analyst.modules_requested('also try crtsh and diceroll', _registry()),
+                         ['crtsh'])
+
+    def test_the_bind_of_a_module_that_is_not_ai_enabled_counts(self):
+        self.assertEqual(ai_analyst.modules_requested('can you @roll for me', _registry()),
+                         ['diceroll'])
+
+    def test_punctuation_around_a_name_is_dropped_and_each_is_named_once(self):
+        self.assertEqual(ai_analyst.modules_requested(
+            'try `crtsh`, then (circlpdns)? and crtsh again!', _registry()), ['crtsh', 'circlpdns'])
+
+    def test_a_name_inside_an_indicator_is_not_a_request(self):
+        self.assertEqual(ai_analyst.modules_requested(
+            'check crtsh.example.com and https://example.com/crtsh', _registry()), [])
+
+
+class ModuleRequestNoteTests(unittest.IsolatedAsyncioTestCase):
+    """A module the analyst names and the model was not given: the model is told why (#544)."""
+
+    THREAD = [{'id': 'p1', **_user('@ai check evil.example.com')},
+              {'id': 'p2', **_reply('Nothing on it.')}]
+
+    async def _system(self, message, thread=THREAD, **kwargs):
+        llm = FakeLLM([_answer('ok')])
+        await _handle(_analyst(llm, thread=list(thread), **kwargs), message)
+        return llm.requests[0]['messages'][0]['content']
+
+    async def test_a_module_that_does_not_take_the_type(self):
+        system = await self._system('@ai also try malwarebazaar please')
+        self.assertIn(ai_analyst.REQUEST_NOTE, system)
+        self.assertIn('- malwarebazaar: it takes md5, sha1, sha256 only, and the indicators '
+                      'here are domain.', system)
+
+    async def test_a_module_the_model_was_given_needs_no_note(self):
+        system = await self._system('@ai also try crtsh please')
+        self.assertNotIn(ai_analyst.REQUEST_NOTE, system)
+
+    async def test_no_note_when_no_module_is_named(self):
+        system = await self._system('@ai what else do you see?')
+        self.assertNotIn(ai_analyst.REQUEST_NOTE, system)
+
+    async def test_a_module_the_user_may_not_run_here(self):
+        system = await self._system('@ai also try crtsh please',
+                                    allowed=lambda userid, module, chaninfo: module != 'crtsh')
+        self.assertIn('- crtsh: alice is not permitted to use it in this channel.', system)
+
+    async def test_a_module_the_operator_withholds_offers_its_command(self):
+        system = await self._system('@ai also try crtsh please', config={'blocked_modules': ['crtsh']})
+        self.assertIn('- crtsh: the AI cannot run it here. The analyst can run `@crtsh` themselves.',
+                      system)
+
+    async def test_without_the_permission_no_command_is_offered(self):
+        system = await self._system('@ai also try crtsh please', config={'blocked_modules': ['crtsh']},
+                                    allowed=lambda userid, module, chaninfo: module != 'crtsh')
+        self.assertIn('- crtsh: the AI cannot run it here.', system)
+        self.assertNotIn('`@crtsh`', system)
+
+    async def test_a_module_that_is_not_ai_enabled(self):
+        system = await self._system('@ai can you @roll for me')
+        self.assertIn('- diceroll: the AI cannot run it here. The analyst can run `@roll` themselves.',
+                      system)
+
+    async def test_no_indicator_in_the_thread_yet(self):
+        system = await self._system('@ai try crtsh', thread=[])
+        self.assertIn('- crtsh: no indicator has been named in this thread for it to look up.', system)
+
+    async def test_the_live_case_ripewhois_on_an_as_number(self):
+        registry = dict(_registry(), ripewhois={
+            'binds': ['@ripewhois', '@ioc'], 'accepts': ['ip'], 'aitool': True,
+            'help': {'DEFAULT': {'desc': 'Query RIPE WHOIS.'}}})
+        thread = [{'id': 'p1', **_user('@ai AS64501')}, {'id': 'p2', **_reply('A small stub network.')}]
+        system = await self._system('@ai also try ripewhois please', thread=thread, registry=registry)
+        self.assertIn('- ripewhois: it takes ip only, and the indicators here are asn.', system)
+
+
 class NoToolsOfferedTests(unittest.IsolatedAsyncioTestCase):
     """A turn with nothing to call says so, to the model and in the log."""
 
@@ -2526,7 +2621,7 @@ class RegistryRefreshTests(unittest.TestCase):
         saved = {'binds': ['@crtsh'], 'chans': ['soc']}   # a bindmap.json entry from an older version
         saved.update(ai_analyst.cmdutils.declared(process))
         self.assertEqual(saved, {'binds': ['@crtsh'], 'chans': ['soc'],
-                                 'accepts': ['domain'], 'aitool': True, 'ai_accepts': None})
+                                 'accepts': ['domain'], 'aitool': True, 'ai_accepts': None, 'window': False})
         tools = ai_analyst.build_tool_definitions(
             {'crtsh': dict(saved, help={})}, {'domain'})
         self.assertEqual([t['function']['name'] for t in tools], ['crtsh'])
@@ -2583,10 +2678,11 @@ class FooterStatusTests(unittest.TestCase):
 
 
 class ProgressLineTests(unittest.IsolatedAsyncioTestCase):
-    async def _progress(self, calls):
-        poster = StubPoster()
+    async def _progress(self, calls, config=None, poster=None, executor=None):
+        poster = poster or StubPoster()
         reply = {'content': '', 'tool_calls': calls, 'raw_message': {'role': 'assistant'}}
-        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster),
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster,
+                               executor=executor, config=config),
                       '@ai check evil.example.com and other.example.com')
         return [p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)]
 
@@ -2607,9 +2703,105 @@ class ProgressLineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(lines, ['Checking `evil.example.com` with crtsh; `other.example.com` with crtsh…'])
 
     async def test_a_module_name_the_bot_does_not_have_is_not_posted(self):
+        # Nor is the indicator: the call is refused, so nothing is being checked (#543).
         with self.assertLogs('MatterBot', level='WARNING'):
             lines = await self._progress([self._call('<b>made-up</b>', 'evil.example.com', 1)])
-        self.assertEqual(lines, ['Checking `evil.example.com`…'])
+        self.assertEqual(lines, [])
+
+
+class AnnouncedOnlyIfRunTests(unittest.IsolatedAsyncioTestCase):
+    """The progress line names a lookup only when it will run (#543)."""
+
+    _progress = ProgressLineTests._progress
+    _call = staticmethod(ProgressLineTests._call)
+
+    async def test_a_module_that_does_not_take_the_type_is_not_named(self):
+        executor = StubExecutor()
+        lines = await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                                      self._call('malwarebazaar', 'evil.example.com', 2)],
+                                     executor=executor)
+        self.assertEqual(lines, ['Checking `evil.example.com` with crtsh…'])
+        self.assertEqual([c['module'] for c in executor.calls], ['crtsh'])
+
+    async def test_an_indicator_nobody_approved_is_not_named(self):
+        with self.assertLogs('MatterBot', level='WARNING'):
+            lines = await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                                          self._call('crtsh', 'never-mentioned.example.org', 2)])
+        self.assertEqual(lines, ['Checking `evil.example.com` with crtsh…'])
+
+    async def test_a_query_that_is_not_an_indicator_is_not_named(self):
+        with self.assertLogs('MatterBot', level='WARNING'):
+            lines = await self._progress([self._call('crtsh', 'certificates for both hosts', 1)])
+        self.assertEqual(lines, [])
+
+    async def test_lookups_past_the_turn_budget_are_not_named(self):
+        executor = StubExecutor()
+        lines = await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                                      self._call('crtsh', 'other.example.com', 2)],
+                                     config={'max_tool_calls_per_turn': 1}, executor=executor)
+        self.assertEqual(lines, ['Checking `evil.example.com` with crtsh…'])
+        self.assertEqual([c['params'] for c in executor.calls], [['evil.example.com']])
+
+    async def test_lookups_past_the_thread_budget_are_not_named(self):
+        thread = [{'id': 'p1', **_user('@ai check evil.example.com')},
+                  {'id': 'p2', **_reply('Looked.', tool_calls=39)}]
+        poster = StubPoster()
+        reply = {'content': '', 'raw_message': {'role': 'assistant'}, 'tool_calls': [
+            self._call('crtsh', 'evil.example.com', 1), self._call('circlpdns', 'evil.example.com', 2)]}
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), thread=thread, poster=poster),
+                      '@ai and now?')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `evil.example.com` with crtsh…'])
+
+    async def test_a_lookup_of_the_model_the_budget_cut_is_named_under_the_answer(self):
+        poster = StubPoster()
+        await self._progress([self._call('crtsh', 'evil.example.com', 1),
+                              self._call('crtsh', 'other.example.com', 2)],
+                             config={'max_tool_calls_per_turn': 1}, poster=poster)
+        self.assertIn('_Incomplete: `other.example.com`: crtsh (not run: lookup budget spent).',
+                      _reply_post(poster)['text'])
+
+    async def test_a_call_refused_for_another_reason_is_not_named_under_the_answer(self):
+        poster = StubPoster()
+        await self._progress([self._call('malwarebazaar', 'evil.example.com', 1)],
+                             config={'max_tool_calls_per_turn': 1}, poster=poster)
+        self.assertNotIn('Incomplete', _reply_post(poster)['text'])
+
+    async def test_after_the_plan_spent_the_budget_the_models_lookups_are_cut_and_said_so(self):
+        # The live case of #542/#543: the plan takes the whole turn, then the
+        # model asks for more. Nothing of the model's is announced; the one that
+        # would have run is named under the answer, the repeat of a planned one is not.
+        poster, executor = StubPoster(), StubExecutor()
+        reply = {'content': '', 'raw_message': {'role': 'assistant'}, 'tool_calls': [
+            self._call('crtsh', 'evil.example.com', 1), self._call('circlpdns', 'evil.example.com', 2)]}
+        await _handle(_analyst(FakeLLM([reply, _answer('Done.')]), poster=poster, executor=executor,
+                               config={'lookup_plan': {'domain': ['circlpdns']},
+                                       'max_tool_calls_per_turn': 1}),
+                      '@ai check evil.example.com')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `evil.example.com` with circlpdns…'])
+        self.assertEqual([c['module'] for c in executor.calls], ['circlpdns'])
+        text = _reply_post(poster)['text']
+        self.assertIn('_Incomplete: `evil.example.com`: crtsh (not run: lookup budget spent).', text)
+        self.assertNotIn('circlpdns (not run', text)
+
+    async def test_the_plan_names_only_the_lookups_that_fit_the_budget(self):
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), poster=poster,
+                               config={'lookup_plan': {'domain': ['circlpdns', 'crtsh']},
+                                       'max_tool_calls_per_turn': 3, 'lookup_plan_reserve': 0}),
+                      '@ai check a.example.com and b.example.com')
+        self.assertEqual([p['text'] for p in _posts(poster, ai_analyst.PROP_PROGRESS)],
+                         ['Checking `a.example.com` with circlpdns, crtsh; `b.example.com` with circlpdns…'])
+
+    async def test_a_plan_with_no_budget_left_posts_no_progress_line(self):
+        thread = [{'id': 'p1', **_user('@ai check evil.example.com')},
+                  {'id': 'p2', **_reply('Looked.', tool_calls=40)}]
+        poster = StubPoster()
+        await _handle(_analyst(FakeLLM([_answer('ok')]), thread=thread, poster=poster,
+                               config={'lookup_plan': {'domain': ['circlpdns']}}),
+                      '@ai check other.example.com')
+        self.assertEqual(_posts(poster, ai_analyst.PROP_PROGRESS), [])
 
 
 class HackertargetNoticeTests(unittest.TestCase):
@@ -3093,6 +3285,17 @@ class LookupRuleTests(unittest.IsolatedAsyncioTestCase):
         progress = [post['text'] for post in _posts(poster, 'progress')]
         self.assertIn('with greynoise…', progress[1])
 
+    async def test_a_rule_names_only_the_lookups_that_fit_the_budget(self):
+        # Four lookups: the plan's two, greynoise, proxycheck. vpndetection is
+        # cut, so the second rule's line does not name it (#543).
+        poster = StubPoster()
+        await self._ask({'abuseipdb': self.ABUSE, 'ipinfo': self.TABLE},
+                        dict(self.CONFIG, max_tool_calls_per_turn=4, lookup_plan_reserve=0), poster=poster)
+        self.assertEqual([post['text'] for post in _posts(poster, 'progress')],
+                         ['Checking `45.56.127.98` with abuseipdb, ipinfo…',
+                          'Checking `45.56.127.98` with greynoise…',
+                          'Checking `45.56.127.98` with proxycheck…'])
+
     def test_a_malformed_rule_is_rejected_at_startup(self):
         plan = {'ip': ['abuseipdb']}
         for bad in (
@@ -3289,6 +3492,52 @@ class PlanReserveTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_plan_keeps_at_least_one(self):
         executor, _poster = await self._run({'lookup_plan_reserve': 10})
         self.assertEqual(len(executor.calls), 1)
+
+
+
+def _window_registry():
+    return dict(_registry(), ripewhois={'binds': ['@ripewhois'], 'accepts': ['asn'], 'aitool': True, 'window': True,
+                                        'help': {'DEFAULT': {'desc': 'RIPEstat.'}}})
+
+
+class WindowArgumentTests(unittest.IsolatedAsyncioTestCase):
+    """A module that reads a window is offered one; it is checked and passed after the indicator (#541)."""
+
+    def test_only_a_module_that_reads_one_is_offered_a_window(self):
+        tools = {t['function']['name']: t['function']['parameters']
+                 for t in ai_analyst.build_tool_definitions(_window_registry(), {'asn', 'domain'})}
+        self.assertEqual(tools['ripewhois']['properties']['window']['description'], ai_analyst.cmdutils.WINDOW_DESCRIPTION)
+        self.assertEqual(tools['ripewhois']['required'], ['query'])
+        self.assertNotIn('window', tools['crtsh']['properties'])
+
+    async def _ask(self, *calls):
+        executor = StubExecutor()
+        llm = FakeLLM([*calls, _answer('ok')])
+        await _handle(_analyst(llm, executor=executor, registry=_window_registry()), '@ai what does AS64500 announce?')
+        return executor, llm
+
+    async def test_the_window_goes_to_the_module_after_the_indicator(self):
+        call = _tool_call('ripewhois', 'AS64500')
+        call['tool_calls'][0]['arguments']['window'] = ' 90d '
+        executor, _llm = await self._ask(call)
+        self.assertEqual([c['params'] for c in executor.calls], [['AS64500', '90d']])
+
+    async def test_a_window_that_is_not_one_is_refused_and_nothing_runs(self):
+        call = _tool_call('ripewhois', 'AS64500')
+        call['tool_calls'][0]['arguments']['window'] = 'since forever'
+        with self.assertLogs('MatterBot', level='WARNING'):
+            executor, llm = await self._ask(call)
+        self.assertEqual(executor.calls, [])
+        self.assertIn('is not a window', json.dumps(llm.requests[-1]['messages']))
+
+    async def test_a_window_for_a_module_that_reads_none_is_refused(self):
+        call = _tool_call('circlpdns', '203.0.113.7')
+        call['tool_calls'][0]['arguments']['window'] = '90d'
+        executor = StubExecutor()
+        with self.assertLogs('MatterBot', level='WARNING'):
+            await _handle(_analyst(FakeLLM([call, _answer('ok')]), executor=executor), '@ai check 203.0.113.7')
+        self.assertEqual(executor.calls, [])
+
 
 class VerdictAgeLimitTests(unittest.IsolatedAsyncioTestCase):
     async def _system(self, config=None):

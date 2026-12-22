@@ -35,6 +35,7 @@ RUN useradd --uid 1000 --create-home app \
  && ln -s /data/matterfeed.log /app/matterfeed.log \
  && ln -s /data/matterbot-state.db /app/matterbot-state.db \
  && ln -s /data/matterfeed-posts.db /app/matterfeed-posts.db \
+ && ln -s /data/welcome-state.db /app/commands/welcome/state.db \
  && ln -s /dev/shm/config.yaml /app/config.yaml \
  && chmod +x /app/docker-entrypoint.sh
 USER app
