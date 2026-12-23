@@ -9,9 +9,17 @@ known exploits, whether exploitation is reported, CISA and VulnCheck KEV, the
 most mature exploit, threat actors, ransomware families, botnets and EPSS.
 `tone` danger for an exploited or critical CVE, warning for a high one. Then
 at most `MAX_REFERENCES` references, a link each.
+
+An IPv4 address or a domain: what VulnCheck C2 Intelligence (the free `vulncheck-c2`
+index) has seen of it as command-and-control or attacker infrastructure, as one
+table of at most `MAX_C2_RECORDS` records, most recently seen first: the IP and
+hostname, port, classification, source (VulnCheck's scanning or its canaries), ASN,
+country and when it was first and last seen. `tone` danger when a record is
+classified as C2 or attacker infrastructure.
 """
 
 from commands import cmdutils
+from matterbot_formatting import sanitize_inline
 import logging
 import re
 import requests
@@ -30,6 +38,11 @@ _STRIP_RE = re.compile('[`|\n\r\'"]')
 _SOURCE = 'VulnCheck'
 _MARKDOWN = 'x-mb:markdown'
 _FAILED = 'The VulnCheck lookup failed; see the bot log for details.'
+_C2_INDEX = 'vulncheck-c2'
+_USAGE = 'Please give a CVE ID, an IPv4 address or a domain, such as `CVE-2021-44228` or `198.51.100.7`.'
+# What the index is searched by, per indicator type: the docs give `ip` (IPv4 only) and `hostname`.
+_C2_PARAMS = {cmdutils.IP: 'ip', cmdutils.DOMAIN: 'hostname'}
+_MALICIOUS = ('attacker-infrastructure', 'attack-infrastructure', 'canary-attacker')
 _CVSS = (('cvssMetricV40', 'v4.0'), ('cvssMetricV31', 'v3.1'), ('cvssMetricV30', 'v3.0'), ('cvssMetricV2', 'v2'))
 
 
@@ -122,10 +135,10 @@ def _extract_cve_object(payload):
     return None
 
 
-def _ask(base, index, cve_id, headers):
-    """(status, the answer or None): an index searched for the CVE."""
-    with requests.get(base + 'index/' + index, params={'cve': cve_id}, headers=headers, allow_redirects=False,
-                      timeout=(10, 30)) as response:
+def _ask(base, index, cve_id, headers, params=None):
+    """(status, the answer or None): an index searched for the CVE, or by `params` when given."""
+    with requests.get(base + 'index/' + index, params=params or {'cve': cve_id}, headers=headers,
+                      allow_redirects=False, timeout=(10, 30)) as response:
         if response.status_code != 200:
             return response.status_code, None
         return 200, response.json()
@@ -207,14 +220,83 @@ def _reply(cve_id, cve_obj, exploits):
     return {'source': _SOURCE, 'responses': responses}
 
 
-@cmdutils.ai_accepts(cmdutils.CVE)
+def _joined(value):
+    if isinstance(value, list):
+        return ', '.join(str(item) for item in value if item not in (None, ''))
+    return value
+
+
+def _malicious(record):
+    """A classification that is attacker infrastructure, not one such as cdn, scanner or honeypot."""
+    labels = record.get('classifications') if isinstance(record.get('classifications'), list) else []
+    return any(isinstance(label, str) and (label.startswith('c2') or label in _MALICIOUS) for label in labels)
+
+
+def _c2_record(record):
+    """One table row: every record has the same fields, a missing value an empty one.
+
+    A scan record has an IP and often its reverse-DNS hostname; a canary record can have
+    only a hostname."""
+    values = (
+        ('IP', record.get('ip'), 'ipv4-addr' if record.get('ip') else None),
+        ('Hostname', record.get('hostname'), 'domain-name' if record.get('hostname') else None),
+        ('Port', record.get('port'), None),
+        ('Classification', _joined(record.get('classifications')), None),
+        ('Source', _joined(record.get('source')), None),
+        ('ASN', record.get('asn'), None),
+        ('Country', record.get('country_code') or record.get('country'), None),
+        ('First seen', record.get('first_seen'), None),
+        ('Last seen', record.get('last_seen'), None),
+    )
+    fields = []
+    for name, value, stix in values:
+        field = {'name': name, 'value': '' if value is None else value}
+        if stix:
+            field['stixtype'] = stix
+        fields.append(field)
+    return {'fields': fields}
+
+
+def _c2(base, query, querytype, headers):
+    """What VulnCheck C2 Intelligence has seen of an IPv4 address or a domain."""
+    status, payload = _ask(base, _C2_INDEX, None, headers, params={_C2_PARAMS[querytype]: query})
+    if status == 401:
+        return _text('VulnCheck: authentication failed — check API token.')
+    if status in (402, 403):
+        return _text(f'VulnCheck: API token does not have access to the {_C2_INDEX} index.')
+    if status != 200:
+        return _text(f"VulnCheck returned HTTP {int(status)}.")
+    data = payload.get('data') if isinstance(payload, dict) else None
+    if not isinstance(data, list) or not all(isinstance(record, dict) for record in data):
+        return _text(f"VulnCheck: unrecognised response shape for `{sanitize_inline(query)}`.")
+    if not data:
+        return _text(f"VulnCheck C2 Intelligence has no record of `{sanitize_inline(query)}`. "
+                     'It keeps a scan hit for 30 days after it was last seen.')
+    most = _setting('MAX_C2_RECORDS', 10)
+    meta = payload.get('_meta') if isinstance(payload.get('_meta'), dict) else {}
+    total = meta.get('total_documents')
+    total = total if isinstance(total, int) and not isinstance(total, bool) and total >= len(data) else len(data)
+    shown = data[:most]
+    section = {'preamble': f"VulnCheck C2 Intelligence for `{sanitize_inline(query)}`:", 'render': 'table',
+               'records': [_c2_record(record) for record in shown]}
+    # Red for attacker infrastructure; a record classified only as, say, cdn or scanner is not one.
+    if any(_malicious(record) for record in shown):
+        section['tone'] = 'danger'
+    responses = [section]
+    if total > len(shown):
+        responses.append({'preamble': 'The %d most recently seen of %d records.' % (len(shown), total), 'records': []})
+    return {'source': _SOURCE, 'responses': responses}
+
+
+@cmdutils.ai_accepts(cmdutils.CVE, cmdutils.IP, cmdutils.DOMAIN)
 @cmdutils.aitool
 def process(command, channel, username, params, files, conn):
     if not params:
-        return _text('Please give a CVE ID, such as `CVE-2021-44228`.')
+        return _text(_USAGE)
     cve_id = _normalize_cve(params[0])
-    if not cve_id:
-        return _text(f"VulnCheck: `{_plain(params[0])}` is not a valid CVE identifier (expected `CVE-YYYY-NNNN+`).")
+    query, querytype = cmdutils.classify(params[0])
+    if not cve_id and querytype not in _C2_PARAMS:
+        return _text(f"VulnCheck: `{_plain(params[0])}` is not a CVE ID, an IPv4 address or a domain.")
 
     cfg = getattr(settings, 'APIURL', {}).get('vulncheck', {})
     token = cfg.get('key') or ''
@@ -227,14 +309,24 @@ def process(command, channel, username, params, files, conn):
         'User-Agent': 'MatterBot VulnCheck module',
     }
 
+    if not cve_id:
+        try:
+            return _c2(base, query, querytype, headers)
+        except requests.RequestException:
+            log.exception("vulncheck request failed")
+            return _text(_FAILED)
+        except ValueError:
+            log.exception("vulncheck returned non-JSON")
+            return _text('VulnCheck returned a non-JSON response.')
+
     cve_obj, status = None, None
     try:
         for index in DETAIL_INDEXES:
             status, payload = _ask(base, index, cve_id, headers)
             if status == 401:
                 return _text('VulnCheck: authentication failed — check API token.')
-            if status in (403, 404):
-                # The key may not read this index, or it has no such CVE: try the next one.
+            if status in (402, 403, 404):
+                # The key may not read this index (a free token gets 402), or it has no such CVE: try the next one.
                 continue
             if status != 200:
                 return _text(f"VulnCheck returned HTTP {int(status)}.")
@@ -252,7 +344,7 @@ def process(command, channel, username, params, files, conn):
         log.exception("vulncheck returned non-JSON")
         return _text('VulnCheck returned a non-JSON response.')
     if not cve_obj:
-        if status == 403:
+        if status in (402, 403):
             return _text('VulnCheck: API token does not have access to the CVE indexes '
                          '(free tier may not include vulncheck-nvd2).')
         return _text(f"VulnCheck: no record for `{cve_id}`.")
