@@ -28,7 +28,8 @@ MAX_CONFIGS = 5
 _SAMPLE_ID_RE = re.compile(r'[0-9]{6}-[A-Za-z0-9]{10}')
 _TTP_RE = re.compile(r'T\d{4}(\.\d{3})?')
 _WALLET_RES = (re.compile(r'0x[a-fA-F0-9]{40}'), re.compile(r'[13][a-km-zA-HJ-NP-Z1-9]{25,34}'),
-               re.compile(r'X[1-9A-HJ-NP-Za-km-z]{33}'), re.compile(r'4[0-9AB][1-9A-HJ-NP-Za-km-z]{93}'))
+               re.compile(r'X[1-9A-HJ-NP-Za-km-z]{33}'), re.compile(r'4[0-9AB][1-9A-HJ-NP-Za-km-z]{93}'),
+               re.compile(r'(?:nano|xrb)_[13][13-9a-km-uw-z]{59}'))
 _SEARCH_TYPES = {cmdutils.IP: 'ip', cmdutils.IPV6: 'ip', cmdutils.DOMAIN: 'domain', cmdutils.URL: 'url',
                  cmdutils.MD5: 'md5', cmdutils.SHA1: 'sha1', cmdutils.SHA256: 'sha256'}
 _HASHES = (('MD5', 'md5', 'file:hashes.MD5'), ('SHA1', 'sha1', 'file:hashes.SHA-1'),

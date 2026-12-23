@@ -17,7 +17,7 @@ HELP = {
         'desc': 'Query the Triage API for various types of information. Searches somewhat follow the format as laid out by '
                 'the [Tria.ge documentation](https://tria.ge/docs/cloud-api/search/#search-operators). Two fields can be '
                 'specified: `query:...` and `filter:...`. `query:` can be any of the type `MD5`, `SHA1`, `SHA256`, '
-                '`SHA512`, `URL`, `IPv4`, `IPv6`, `Domain/Host`, or a `BTC/ETH/DASH/XMR` cryptocoin wallet string - the bot will auto-detect this. '
+                '`SHA512`, `URL`, `IPv4`, `IPv6`, `Domain/Host`, or a `BTC/ETH/DASH/XMR/XNO (Nano)` cryptocoin wallet string - the bot will auto-detect this. '
                 'For example: `query:5ff465afaabcbf0150d1a3ab2c2e74f3a4426467 filter:family:wannacry and from:2024-08-03 '
                 'to:2024-08-06` will show all entries related to the given hash, matching the family and within the given timespan. '
                 'A value without `query:` is the query. A search shows the samples it finds as a table, the first ten, with the '

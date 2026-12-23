@@ -121,6 +121,8 @@ class QueryTests(unittest.TestCase):
                               (['query:https://www.example.com/a?b=1&c=2'], 'url:www.example.com/a?b=1&c=2'),
                               (['query:hxxp://www.example[.]com/x'], 'url:www.example.com/x'),
                               (['query:0x0000000000000000000000000000000000000000'], 'wallet:0x0000000000000000000000000000000000000000'),
+                              (['query:nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3'],
+                               'wallet:nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3'),
                               (['192.0.2.10'], 'ip:192.0.2.10'),
                               (['query:192.0.2.10', 'filter:family:emotet', 'and', 'from:2026-12-01'],
                                'ip:192.0.2.10 and family:emotet and from:2026-12-01'),
