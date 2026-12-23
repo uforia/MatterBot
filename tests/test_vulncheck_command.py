@@ -163,16 +163,23 @@ class RecordTests(unittest.TestCase):
 
 class LookupTests(unittest.TestCase):
     def test_nist_nvd2_when_the_key_may_not_read_vulncheck_nvd2(self):
-        text, _, sent = _run([CVE], {'vulncheck-nvd2': (403, {}), 'nist-nvd2': (200, _nvd())})
-        self.assertEqual([index for index, _, _ in sent], ['vulncheck-nvd2', 'nist-nvd2', 'exploits'])
-        self.assertIn('| **CVSS v3.1** | `10.0 / CRITICAL` |', text)
+        # A free community token gets 402 Payment Required for vulncheck-nvd2 and exploits
+        # (api.vulncheck.com, 2026-12-23); 403 is kept for a key without the right.
+        for status in (402, 403):
+            with self.subTest(status=status):
+                text, _, sent = _run([CVE], {'vulncheck-nvd2': (status, {}), 'nist-nvd2': (200, _nvd()),
+                                             'exploits': (status, {})})
+                self.assertEqual([index for index, _, _ in sent], ['vulncheck-nvd2', 'nist-nvd2', 'exploits'])
+                self.assertIn('| **CVSS v3.1** | `10.0 / CRITICAL` |', text)
+                self.assertNotIn('Exploitation', text)
 
     def test_no_record_and_no_access(self):
         self.assertEqual(_run([CVE], {})[0], 'VulnCheck: no record for `CVE-2021-44228`.')
         self.assertEqual(_run([CVE], {'vulncheck-nvd2': (404, {}), 'nist-nvd2': (404, {})})[0],
                          'VulnCheck: no record for `CVE-2021-44228`.')
-        self.assertTrue(_run([CVE], {'vulncheck-nvd2': (403, {}), 'nist-nvd2': (403, {})})[0]
-                        .startswith('VulnCheck: API token does not have access'))
+        for status in (402, 403):
+            self.assertTrue(_run([CVE], {'vulncheck-nvd2': (status, {}), 'nist-nvd2': (status, {})})[0]
+                            .startswith('VulnCheck: API token does not have access'))
 
     def test_what_vulncheck_answered_is_said(self):
         self.assertEqual(_run([CVE], {'vulncheck-nvd2': (401, {})})[0], 'VulnCheck: authentication failed — check API token.')
