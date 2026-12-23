@@ -12,9 +12,10 @@ at most `MAX_REFERENCES` references, a link each.
 
 An IPv4 address or a domain: what VulnCheck C2 Intelligence (the free `vulncheck-c2`
 index) has seen of it as command-and-control or attacker infrastructure, as one
-table of at most `MAX_C2_RECORDS` records, most recently seen first: the address,
-port, classification, source (VulnCheck's scanning or its canaries), ASN, country
-and when it was first and last seen. `tone` danger for any record.
+table of at most `MAX_C2_RECORDS` records, most recently seen first: the IP and
+hostname, port, classification, source (VulnCheck's scanning or its canaries), ASN,
+country and when it was first and last seen. `tone` danger when a record is
+classified as C2 or attacker infrastructure.
 """
 
 from commands import cmdutils
@@ -41,7 +42,7 @@ _C2_INDEX = 'vulncheck-c2'
 _USAGE = 'Please give a CVE ID, an IPv4 address or a domain, such as `CVE-2021-44228` or `198.51.100.7`.'
 # What the index is searched by, per indicator type: the docs give `ip` (IPv4 only) and `hostname`.
 _C2_PARAMS = {cmdutils.IP: 'ip', cmdutils.DOMAIN: 'hostname'}
-_C2_STIX = {cmdutils.IP: 'ipv4-addr', cmdutils.DOMAIN: 'domain-name'}
+_MALICIOUS = ('attacker-infrastructure', 'attack-infrastructure', 'canary-attacker')
 _CVSS = (('cvssMetricV40', 'v4.0'), ('cvssMetricV31', 'v3.1'), ('cvssMetricV30', 'v3.0'), ('cvssMetricV2', 'v2'))
 
 
@@ -225,12 +226,20 @@ def _joined(value):
     return value
 
 
-def _c2_record(record, stixtype):
-    """One table row: every record has the same fields, a missing value an empty one."""
-    address = record.get('ip') or record.get('hostname')
-    host_type = 'ipv4-addr' if record.get('ip') else 'domain-name'
+def _malicious(record):
+    """A classification that is attacker infrastructure, not one such as cdn, scanner or honeypot."""
+    labels = record.get('classifications') if isinstance(record.get('classifications'), list) else []
+    return any(isinstance(label, str) and (label.startswith('c2') or label in _MALICIOUS) for label in labels)
+
+
+def _c2_record(record):
+    """One table row: every record has the same fields, a missing value an empty one.
+
+    A scan record has an IP and often its reverse-DNS hostname; a canary record can have
+    only a hostname."""
     values = (
-        ('Address', address, host_type if address else None),
+        ('IP', record.get('ip'), 'ipv4-addr' if record.get('ip') else None),
+        ('Hostname', record.get('hostname'), 'domain-name' if record.get('hostname') else None),
         ('Port', record.get('port'), None),
         ('Classification', _joined(record.get('classifications')), None),
         ('Source', _joined(record.get('source')), None),
@@ -267,12 +276,15 @@ def _c2(base, query, querytype, headers):
     meta = payload.get('_meta') if isinstance(payload.get('_meta'), dict) else {}
     total = meta.get('total_documents')
     total = total if isinstance(total, int) and not isinstance(total, bool) and total >= len(data) else len(data)
-    section = {'preamble': f"VulnCheck C2 Intelligence for `{sanitize_inline(query)}`:", 'render': 'table', 'tone': 'danger',
-               'records': [_c2_record(record, _C2_STIX[querytype]) for record in data[:most]]}
+    shown = data[:most]
+    section = {'preamble': f"VulnCheck C2 Intelligence for `{sanitize_inline(query)}`:", 'render': 'table',
+               'records': [_c2_record(record) for record in shown]}
+    # Red for attacker infrastructure; a record classified only as, say, cdn or scanner is not one.
+    if any(_malicious(record) for record in shown):
+        section['tone'] = 'danger'
     responses = [section]
-    shown = min(most, len(data))
-    if total > shown:
-        responses.append({'preamble': 'The %d most recently seen of %d records.' % (shown, total), 'records': []})
+    if total > len(shown):
+        responses.append({'preamble': 'The %d most recently seen of %d records.' % (len(shown), total), 'records': []})
     return {'source': _SOURCE, 'responses': responses}
 
 
