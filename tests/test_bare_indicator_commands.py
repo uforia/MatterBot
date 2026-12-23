@@ -92,14 +92,22 @@ class QualysTests(unittest.TestCase):
 
 class CveAndAsnTests(unittest.TestCase):
     def test_a_bare_cve_is_looked_up(self):
-        for module, ending in (('vulncheck', '/index/vulncheck-nvd2?cve=CVE-2021-44228'), ('opencve', '/cve/CVE-2021-44228')):
+        for module, ending, types in (('vulncheck', '/index/vulncheck-nvd2?cve=CVE-2021-44228', ['cve', 'ip', 'domain']),
+                                      ('opencve', '/cve/CVE-2021-44228', ['cve'])):
             with self.subTest(module=module):
                 _, urls, declared = _run(module, ['CVE-2021-44228'])
                 self.assertTrue(urls and urls[0].endswith(ending), urls)
-                self.assertEqual(declared['ai_accepts'], ['cve'])
+                self.assertEqual(declared['ai_accepts'], types)
         _, urls, declared = _run('euvd', ['CVE-2021-44228'])
         self.assertIn('search?text=CVE-2021-44228', urls[0])
         self.assertEqual(declared['ai_accepts'], ['cve'])
+
+    def test_vulncheck_looks_up_a_bare_ipv4_address_or_domain_in_its_c2_index(self):
+        for word, ending in (('198.51.100.7', '/index/vulncheck-c2?ip=198.51.100.7'),
+                             ('c2.example.com', '/index/vulncheck-c2?hostname=c2.example.com')):
+            with self.subTest(word=word):
+                urls = _run('vulncheck', [word])[1]
+                self.assertTrue(urls and urls[0].endswith(ending), urls)
 
     def test_query_types_work_as_before(self):
         self.assertTrue(_run('opencve', ['cve', 'CVE-2021-44228'])[1][0].endswith('/cve/CVE-2021-44228'))
