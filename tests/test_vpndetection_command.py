@@ -144,8 +144,25 @@ class VpndetectionTests(unittest.TestCase):
             with self.subTest(status=status):
                 self.assertIn('Failed VPNDetection lookup', _run('8.8.8.8', payload, status)[0]['text'])
 
-    def test_an_answer_without_any_field(self):
-        self.assertEqual(_run('8.8.8.8', {'ip': '8.8.8.8'})[0]['text'], 'VPNDetection has no data for `8.8.8.8`.')
+    def test_an_answer_without_the_detection_flags_is_a_failed_lookup(self):
+        # Every real answer carries the is_* flags, a bogon's too: one without them is no
+        # vpndetection answer, and a "no data" reply would read as a clean address.
+        for payload in ({}, {'ip': '8.8.8.8'}, {'error': 'not a valid IP address'},
+                        {'error': {'message': 'Invalid value.'}}, {'ip': '8.8.8.8', 'hostname': 'dns.google'}):
+            with self.subTest(payload=payload):
+                text = _run('8.8.8.8', payload)[0]['text']
+                self.assertIn('Failed VPNDetection lookup', text)
+                self.assertNotIn('no data', text)
+
+    def test_a_bogon_answer_still_shows_its_flags(self):
+        # Recorded from api.vpndetection.io for 192.0.2.1 (TEST-NET-1): flags set, the rest empty.
+        bogon = {'ip': '192.0.2.1', 'is_bogon': True, 'is_vpn': False, 'is_relay': False, 'is_tor': False,
+                 'is_anycast': False, 'relay': {}, 'tor': {},
+                 'location': {'country': '', 'country_name': '', 'timezone': ''},
+                 'asn': {'asn': 0, 'name': '', 'domain': '', 'prefix': ''}, 'hostname': ''}
+        message = _run('192.0.2.1', bogon)[0]
+        self.assertNotIn('Failed', message.get('text', ''))
+        self.assertIn('| **Bogon** | :exclamation: |', _rows(message))
 
     def test_anything_but_an_address_asks_nothing(self):
         for value in ('example.com', 'hello'):
