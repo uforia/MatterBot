@@ -6,7 +6,7 @@ APIURL = {
     'vpndetection':
         {
             'url': 'https://api.vpndetection.io/',
-            'key': None, # Not needed: lookups are free and unlimited without a key (https://vpndetection.io/terms#no-key)
+            'key': None, # Optional: lookups are free without one
         },
 }
 CONTENTTYPE = 'application/json'
