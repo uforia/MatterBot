@@ -262,7 +262,7 @@ def _c2(base, query, querytype, headers):
     status, payload = _ask(base, _C2_INDEX, None, headers, params={_C2_PARAMS[querytype]: query})
     if status == 401:
         return _text('VulnCheck: authentication failed — check API token.')
-    if status == 403:
+    if status in (402, 403):
         return _text(f'VulnCheck: API token does not have access to the {_C2_INDEX} index.')
     if status != 200:
         return _text(f"VulnCheck returned HTTP {int(status)}.")
@@ -325,8 +325,8 @@ def process(command, channel, username, params, files, conn):
             status, payload = _ask(base, index, cve_id, headers)
             if status == 401:
                 return _text('VulnCheck: authentication failed — check API token.')
-            if status in (403, 404):
-                # The key may not read this index, or it has no such CVE: try the next one.
+            if status in (402, 403, 404):
+                # The key may not read this index (a free token gets 402), or it has no such CVE: try the next one.
                 continue
             if status != 200:
                 return _text(f"VulnCheck returned HTTP {int(status)}.")
@@ -344,7 +344,7 @@ def process(command, channel, username, params, files, conn):
         log.exception("vulncheck returned non-JSON")
         return _text('VulnCheck returned a non-JSON response.')
     if not cve_obj:
-        if status == 403:
+        if status in (402, 403):
             return _text('VulnCheck: API token does not have access to the CVE indexes '
                          '(free tier may not include vulncheck-nvd2).')
         return _text(f"VulnCheck: no record for `{cve_id}`.")
