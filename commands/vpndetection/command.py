@@ -78,11 +78,12 @@ def process(command, channel, username, params, files, conn):
             if response.status_code != 200:
                 return failed
             answer = response.json()
-        if not isinstance(answer, dict):
+        # Every real answer carries the detection flags, a bogon's too. Without them it
+        # is an error body or no vpndetection answer at all: a failed lookup, never a
+        # card that would read as a clean address.
+        if not isinstance(answer, dict) or not any(key in answer for key, _ in _FLAGS):
             return failed
         fields = _fields(answer)
-        if not fields:
-            return {'messages': [{'text': f'VPNDetection has no data for `{query}`.'}]}
         section = {'preamble': f'Lookup of `{query}`:', 'records': [{'fields': fields}]}
         # A VPN, a Tor exit or a privacy relay is what this lookup is for: the card says so in amber.
         if any(answer.get(key) for key in ('is_vpn', 'is_tor', 'is_relay')):

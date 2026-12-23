@@ -360,7 +360,7 @@
   },
   "vpndetection": {
    "exposed": 1,
-   "echo-breakout": 2
+   "echo-breakout": 1
   },
   "vulncheck": {
    "exposed": 8,
