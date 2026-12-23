@@ -42,11 +42,16 @@ EXPLOITS = {'_meta': {'total_documents': 1}, 'data': [{
 
 USAGE = 'Please give a CVE ID, an IPv4 address or a domain, such as `CVE-2021-44228` or `198.51.100.7`.'
 
-# Shaped as https://docs.vulncheck.com/community/c2-intelligence/schema gives them: a
-# Target Intelligence (scan) record and a Canary Intelligence (honeypot) one.
+# A Target Intelligence (scan) record as api.vulncheck.com answered for a Sliver server
+# (2026-12-23), its IP replaced by a documentation one; a scan record with its reverse-DNS
+# hostname; and a Canary Intelligence record as the schema page gives it.
 SCAN = {'ip': '198.51.100.7', 'port': 443, 'asn': 'AS16509', 'country': 'United States', 'country_code': 'US',
         'classifications': ['c2:sliver'], 'source': ['target-intel'], 'first_seen': '2026-11-02T22:01:30.89Z',
         'last_seen': '2026-11-09T22:05:06.504Z', 'updated_at': '2026-11-10T12:40:17.817Z'}
+SCAN_RDNS = {'ip': '192.0.2.9', 'hostname': 'li1742-207.members.linode.com', 'port': 443, 'asn': 'AS63949',
+             'country': 'United States', 'country_code': 'US', 'classifications': ['c2:sliver'],
+             'source': ['target-intel'], 'first_seen': '2026-12-15T23:43:16.541Z',
+             'last_seen': '2026-12-22T23:44:09.242Z', 'updated_at': '2026-12-23T03:10:17.696Z'}
 CANARY = {'hostname': 'c2.example.com', 'port': 443, 'classifications': ['attacker-infrastructure'],
           'source': ['canary-intel'], 'first_seen': '2026-11-10T01:51:35Z', 'last_seen': '2026-11-10T20:25:04Z',
           'updated_at': '2026-11-10T20:25:23.15487516Z'}
@@ -191,15 +196,23 @@ class C2Tests(unittest.TestCase):
                 self.assertIs(sent[0][2]['allow_redirects'], False)
 
     def test_a_scan_and_a_canary_record_as_one_table(self):
-        text, reply, _ = _run(['198.51.100.7'], {'vulncheck-c2': (200, _c2(SCAN, CANARY))})
+        text, reply, _ = _run(['198.51.100.7'], {'vulncheck-c2': (200, _c2(SCAN, SCAN_RDNS, CANARY))})
         self.assertTrue(text.startswith('**VulnCheck**\n\nVulnCheck C2 Intelligence for `198.51.100.7`:'), text)
-        for expected in ('| Address | Port | Classification | Source | ASN | Country | First seen | Last seen |',
-                         '| `198[.]51.100.7` | `443` | `c2:sliver` | `target-intel` | `AS16509` | `US` '
+        for expected in ('| IP | Hostname | Port | Classification | Source | ASN | Country | First seen | Last seen |',
+                         '| `198[.]51.100.7` | - | `443` | `c2:sliver` | `target-intel` | `AS16509` | `US` '
                          '| `2026-11-02T22:01:30.89Z` | `2026-11-09T22:05:06.504Z` |',
-                         '| `c2[.]example.com` | `443` | `attacker-infrastructure` | `canary-intel` | - | - '
+                         '| `192[.]0.2.9` | `li1742-207[.]members.linode.com` | `443` | `c2:sliver` |',
+                         '| - | `c2[.]example.com` | `443` | `attacker-infrastructure` | `canary-intel` | - | - '
                          '| `2026-11-10T01:51:35Z` | `2026-11-10T20:25:04Z` |'):
             self.assertIn(expected, text)
         self.assertEqual(reply['responses'][0]['tone'], 'danger')
+
+    def test_only_attacker_infrastructure_is_red(self):
+        for labels, tone in ((['cdn'], None), (['scanner', 'honeypot'], None), (['canary-attacker'], 'danger'),
+                             (['attacker-infrastructure'], 'danger'), (['c2:havoc'], 'danger'), ([], None)):
+            with self.subTest(labels=labels):
+                _, reply, _ = _run(['198.51.100.7'], {'vulncheck-c2': (200, _c2(dict(SCAN, classifications=labels)))})
+                self.assertEqual(reply['responses'][0].get('tone'), tone)
 
     def test_no_record_says_how_long_vulncheck_keeps_one(self):
         self.assertEqual(_run(['198.51.100.7'], {'vulncheck-c2': (200, _c2())})[0],
@@ -217,7 +230,7 @@ class C2Tests(unittest.TestCase):
         hostile = dict(SCAN, classifications=['c2 | @channel `x` [a](https://evil.example)'], country_code='U\nS')
         text, _, _ = _run(['198.51.100.7'], {'vulncheck-c2': (200, _c2(hostile))})
         row = next(line for line in text.split('\n') if 'channel' in line)
-        self.assertEqual(row.count(' | '), 7, row)
+        self.assertEqual(row.count(' | '), 8, row)
         self.assertIn('| `c2 ¦ @channel x [a](https://evil.example)` |', row)  # one cell, one code span
         self.assertIn('| `U S` |', row)
 

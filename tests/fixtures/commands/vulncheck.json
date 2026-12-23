@@ -1,0 +1,97 @@
+{
+  "query": "3.145.168.65",
+  "answer": {
+    "_meta": {
+      "timestamp": "2026-12-23T12:23:22.460621656Z",
+      "index": "vulncheck-c2",
+      "limit": 100,
+      "total_documents": 1,
+      "sort": "last_seen",
+      "parameters": [
+        {
+          "name": "date",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "date",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "updatedAtStartDate",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "updatedAtEndDate",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "lastModStartDate",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "lastModEndDate",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "pubStartDate",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "pubEndDate",
+          "format": "YYYY-MM-DD"
+        },
+        {
+          "name": "ip"
+        },
+        {
+          "name": "hostname"
+        },
+        {
+          "name": "port"
+        },
+        {
+          "name": "asn",
+          "format": "AS[0-9]+"
+        },
+        {
+          "name": "country"
+        },
+        {
+          "name": "country_code"
+        },
+        {
+          "name": "classifications",
+          "format": "(c2|scanner|proxy|attack-infrastructure|honeypot|mcp|cdn|sector|canary-attacker)[:<value>]"
+        },
+        {
+          "name": "source",
+          "format": "target-intel|canary-intel"
+        }
+      ],
+      "order": "desc",
+      "page": 1,
+      "total_pages": 1,
+      "max_pages": 6,
+      "first_item": 1,
+      "last_item": 1
+    },
+    "data": [
+      {
+        "ip": "3.145.168.65",
+        "port": 443,
+        "asn": "AS16509",
+        "country": "United States",
+        "country_code": "US",
+        "classifications": [
+          "c2:sliver"
+        ],
+        "source": [
+          "target-intel"
+        ],
+        "first_seen": "2026-11-02T22:01:30.89Z",
+        "last_seen": "2026-12-14T22:05:05.669Z",
+        "updated_at": "2026-12-15T12:36:24.233Z"
+      }
+    ]
+  }
+}
